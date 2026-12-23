@@ -102,6 +102,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.center-order` | `code` or `name` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.center` | The last center opened |
+| `artcc.turned` | Turned charts: file name and degrees |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
 ## Test

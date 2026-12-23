@@ -146,12 +146,72 @@
     openChart = { center, airport, chart };
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
     addRecent(center, airport, chart);
-    drawViewer(url);
+    drawViewer();
     drawCharts();
     drawPins();
   }
 
-  function drawViewer(url) {
+  // ---- Turned charts ----
+  // Each turned chart is saved as { file name: degrees }. The FAA keeps a chart's file name from cycle to cycle.
+  const TURNED_KEY = `${SAVED}turned`;
+  const ONE_PAGE = ["apd", "star", "iap", "dp", "dau"]; // the others can have more pages, which a turned chart cannot show
+  const MAX_ZOOM = 6;
+  function readTurned() {
+    let turned;
+    try { turned = JSON.parse(store.get(TURNED_KEY)); } catch { /* unreadable, start again */ }
+    return turned && typeof turned === "object" && !Array.isArray(turned) ? turned : {};
+  }
+  const turnOf = ([type, , file]) => {
+    const degrees = readTurned()[file];
+    return ONE_PAGE.includes(type) && [90, 180, 270].includes(degrees) ? degrees : 0;
+  };
+  function turnChart([, , file], degrees) {
+    const turned = readTurned();
+    if (degrees) turned[file] = degrees; else delete turned[file];
+    store.set(TURNED_KEY, JSON.stringify(turned));
+    drawViewer(degrees);
+    document.querySelector("#viewer .turn").focus();
+  }
+
+  // The page cannot reach the browser's PDF viewer to turn a chart in it. So it turns the whole viewer,
+  // hides the viewer's sideways toolbar, and does the zooming and scrolling itself.
+  function turnedChart(pdf, degrees) {
+    const sheet = make("div", "sheet");
+    const box = make("div", `turned${degrees === 180 ? "" : " sideways"}`);
+    let zoom = 1;
+    const zoomBy = (factor, x = box.clientWidth / 2, y = box.clientHeight / 2) => {
+      const left = (box.scrollLeft + x) / sheet.offsetWidth;
+      const top = (box.scrollTop + y) / sheet.offsetHeight;
+      zoom = Math.min(MAX_ZOOM, Math.max(1, zoom * factor));
+      sheet.style.setProperty("--zoom", zoom);
+      box.scrollTo(left * sheet.offsetWidth - x, top * sheet.offsetHeight - y); // keep the same spot in place
+    };
+    pdf.data += "#toolbar=0&navpanes=0&view=Fit";
+    pdf.style.setProperty("--turn", `${degrees}deg`);
+    box.tabIndex = 0;
+    sheet.append(pdf);
+    box.append(sheet);
+    box.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey) return; // plain scrolling
+      event.preventDefault();
+      const { left, top } = box.getBoundingClientRect();
+      zoomBy(Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) / 500), event.clientX - left, event.clientY - top);
+    }, { passive: false });
+    box.onpointerdown = (event) => { if (event.button === 0 && event.pointerType === "mouse") box.setPointerCapture(event.pointerId); };
+    box.onpointermove = (event) => { if (box.hasPointerCapture(event.pointerId)) box.scrollBy(-event.movementX, -event.movementY); };
+    const zoomButton = (text, label, factor) => {
+      const button = make("button", "", text);
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.onclick = () => zoomBy(factor);
+      return button;
+    };
+    return [box, zoomButton("−", "Zoom out", 0.8), zoomButton("+", "Zoom in", 1.25)];
+  }
+
+  function drawViewer(degrees = turnOf(openChart.chart)) {
+    const { chart } = openChart;
+    const url = SITE.base + encodeURIComponent(chart[2]);
     const title = make("div", "title");
     title.append(make("span", "", chartTitle()));
     const link = make("a", "", "Open at FAA");
@@ -164,7 +224,14 @@
     pdf.data = url;
     pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
-    $("viewer").replaceChildren(title, pdf);
+    const [shown, ...zoomButtons] = degrees ? turnedChart(pdf, degrees) : [pdf];
+    if (ONE_PAGE.includes(chart[0])) {
+      const turn = make("button", "turn", "Rotate");
+      turn.title = "Turn the chart to the right. It opens this way from now on";
+      turn.onclick = () => turnChart(chart, (degrees + 90) % 360);
+      link.before(...zoomButtons, turn);
+    }
+    $("viewer").replaceChildren(title, shown);
   }
 
   // ---- Pins ----

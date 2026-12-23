@@ -118,7 +118,16 @@ main { flex: 1; display: flex; min-height: 0; }
 /* Viewer */
 #viewer { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #viewer .title { display: flex; gap: 12px; padding: 4px 10px; font-size: 12px; background: var(--row); }
-#viewer .title a { margin-left: auto; color: var(--link); white-space: nowrap; }
+#viewer .title span { margin-right: auto; }
+#viewer .title a { color: var(--link); white-space: nowrap; }
+#viewer .title button { min-width: 24px; margin: -2px 0; padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; }
+#viewer .title button:hover { background: var(--hover); color: var(--bright); }
+/* A turned chart. Sideways, the viewer's width and height trade places. */
+.turned { flex: 1; min-height: 0; overflow: auto; container-type: size; background: #333; cursor: grab; touch-action: pan-x pan-y; }
+.turned:active { cursor: grabbing; }
+.turned .sheet { position: relative; overflow: hidden; width: calc(100cqw * var(--zoom, 1)); height: calc(100cqh * var(--zoom, 1)); }
+#viewer .turned object { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%) rotate(var(--turn)); pointer-events: none; background: none; }
+#viewer .turned.sideways object { width: calc(100cqh * var(--zoom, 1)); height: calc(100cqw * var(--zoom, 1)); }
 #viewer object { flex: 1; width: 100%; min-height: 0; background: #fff; }
 #viewer object p { color: #111827; padding: 16px; }
 
