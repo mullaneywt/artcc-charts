@@ -90,7 +90,39 @@ class ParseTest(unittest.TestCase):
         render.write_site(load(sample.write(self.folder / "faa")), site)
         airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
         self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
-        self.assertIn('"ZDV","C",[]]', airports)  # COS has an arrival, but no code for it
+        self.assertIn('"ZDV","C",[["star","DBRRY1","DBRRY ONE"]]]', airports)  # a code formed from the name
+
+    def test_missing_procedure_codes_are_formed(self):
+        """Procedures without an FAA code get one from a five-letter name or their airport, or none if unsure."""
+        def airport(ident, name, city, letter, *charts):
+            """Make an airport with departures, each given as a name or as a name and its FAA code."""
+            pairs = [chart if isinstance(chart, tuple) else (chart, "") for chart in charts]
+            made = [parse.Chart("dp", chart_name, "X.PDF", code) for chart_name, code in pairs]
+            return parse.Airport(ident, "", name, city, "CO", made, letter)
+        airports = [
+            airport("APA", "CENTENNIAL", "DENVER", "D", "DENVER THREE"),
+            airport("DEN", "DENVER INTL", "DENVER", "B", "DENVER THREE", "DENVER THREE, CONT.1", ("PLAINS TWO", "PLAIN2")),
+            airport("FNL", "NORTHERN COLORADO RGNL", "LOVELAND", "D", "DENVER THREE"),  # not in Denver, same procedure
+            airport("MDW", "CHICAGO MIDWAY INTL", "CHICAGO", "C", "MIDWAY EIGHT", "BESSA TWO (RNAV)", "DEVLN 1", "COPTER PRIDE TWO"),
+            airport("NTU", "OCEANA NAS (APOLLO SOUCEK FIELD)", "VIRGINIA BEACH", "D", "OCEANA SIX", "APOLLO FOUR"),
+            airport("ABQ", "ALBUQUERQUE INTL SUNPORT", "ALBUQUERQUE", "C", ("SUNPORT ONE", "ABQ1"), "ALBUQUERQUE THREE"),
+            airport("BDN", "BEND MUNI", "BEND", "E", "CINDER ONE", "RNAV DP AAUP")]
+        parse.add_missing_codes(airports)
+        self.assertEqual({a.ident: [c.code for c in a.charts] for a in airports}, {
+            "APA": ["DEN3"], "DEN": ["DEN3", "DEN3", "PLAIN2"], "FNL": ["DEN3"],
+            "MDW": ["MDW8", "BESSA2", "DEVLN1", "PRIDE2"],
+            "NTU": ["", ""],  # two procedures are named after this airport
+            "ABQ": ["ABQ1", ""],  # the FAA uses this airport's identifier for another procedure
+            "BDN": ["", ""]})  # not named after the airport, and no revision
+
+    def test_procedure_codes_in_the_data_files(self):
+        """A chart with a code has it as a fourth part, and the others keep the three parts they always had."""
+        site = self.folder / "site"
+        render.write_site(load(sample.write(self.folder / "faa")), site)
+        text = (site / "data" / "ZDV.js").read_text(encoding="utf-8")
+        self.assertIn('["dp","PLAINS TWO","09077PLAINS.PDF","PLAIN2"]', text)
+        self.assertIn('["star","DBRRY ONE","DBRRY.PDF","DBRRY1"]', text)
+        self.assertIn('["min","TAKEOFF MINIMUMS","SW1TO.PDF"]', text)
 
     def test_override_and_capital_cycle(self):
         """Overrides move an airport, and a capitalized 'Cycle' attribute still works."""

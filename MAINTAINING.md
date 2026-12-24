@@ -100,6 +100,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| How departures and arrivals without an FAA code get one, such as DEN3 | `add_missing_codes` in `parse.py` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
@@ -121,7 +122,7 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 - **Names used in two places.** The `id` and `data-` names in the templates are looked up in the
   JavaScript, and class names in the CSS. Search the whole project before you rename one.
 - **The data files.** `render.py` writes lists that the JavaScript reads by position, such as
-  `[type, name, PDF]`. Change both sides together.
+  `[type, name, PDF, code]`. Change both sides together.
 - **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
   what changed in the FAA's data before you loosen a limit in `config.py`.
 
