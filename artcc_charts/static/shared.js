@@ -204,7 +204,7 @@ function setUpSearch(here) {
 
   // Which of two results comes first. Each line only decides when the ones before it are equal.
   const byOrder = (a, b) =>
-    a.tier - b.tier // whole codes first, wherever they are: DEN the airport before DEN3 the procedure
+    a.tier - b.tier // whole codes first, wherever they are: JFK the airport before JFK5 the procedure
     || (a.airport.center !== here) - (b.airport.center !== here) // then everything in this center
     || a.rank - b.rank // then the better match, with airports before procedures. See PROCEDURE_RANK
     || (a.airport.airspace < b.airport.airspace ? -1 : a.airport.airspace > b.airport.airspace ? 1 : 0); // then Class B before C, D and E

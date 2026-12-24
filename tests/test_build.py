@@ -84,6 +84,14 @@ class ParseTest(unittest.TestCase):
             with self.subTest(type=chart_type, filed=filed):
                 self.assertEqual(parse._procedure_code(chart_type, filed), code)
 
+    def test_search_finds_procedure_codes(self):
+        """The search data lists each airport's procedures that have a code, once, whatever their number of pages."""
+        site = self.folder / "site"
+        render.write_site(load(sample.write(self.folder / "faa")), site)
+        airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
+        self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
+        self.assertIn('"ZDV","C",[["star","DBRRY1","DBRRY ONE"]]]', airports)  # a code formed from the name
+
     def test_missing_procedure_codes_are_formed(self):
         """Procedures without an FAA code get one from a five-letter name or their airport, or none if unsure."""
         def airport(ident, name, city, letter, *charts):
@@ -114,9 +122,6 @@ class ParseTest(unittest.TestCase):
         text = (site / "data" / "ZDV.js").read_text(encoding="utf-8")
         self.assertIn('["dp","PLAINS TWO","09077PLAINS.PDF","PLAIN2"]', text)
         self.assertIn('["star","DBRRY ONE","DBRRY.PDF","DBRRY1"]', text)
-        # The search gets first pages with a code only.
-        airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
-        self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
         self.assertIn('["min","TAKEOFF MINIMUMS","SW1TO.PDF"]', text)
 
     def test_override_and_capital_cycle(self):
