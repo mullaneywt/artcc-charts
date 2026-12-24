@@ -131,7 +131,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 
 | Name | Holds |
 | --- | --- |
-| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term). An entry with a name over 200 characters is skipped, here and in the next one |
 | `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
 | `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
 | `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
@@ -146,7 +146,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
-| `artcc.center` | The last center opened |
+| `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
 ## If a build fails

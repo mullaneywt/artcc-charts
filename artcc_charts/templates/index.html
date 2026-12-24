@@ -16,7 +16,8 @@ function openCharts() {
   // Reopen the last center used, unless the visitor asked for this list.
   try {
     var last = localStorage.getItem(STORAGE_PREFIX + "center");
-    if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
+    // Only a center this site has. A stored one that is gone would send every visit to a missing page.
+    if ({{ centers|list|tojson }}.indexOf(last) >= 0 && location.hash !== "#all") location.replace(last + ".html");
   } catch (e) {}
 {% endif %}
 }

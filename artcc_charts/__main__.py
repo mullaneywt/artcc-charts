@@ -121,10 +121,23 @@ def load_previous(out: Path) -> dict | None:
         return None
     except ValueError:  # damaged
         summary = None
-    if isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys():
+    if is_summary(summary):
         return summary
     print(f"Note: {out / 'build.json'} is damaged, so this build is not compared with the last one")
     return None
+
+
+def is_summary(summary) -> bool:
+    """True if this is a build summary with values of the right kinds, which the checks can compare with."""
+    def is_count(value) -> bool:
+        """True for a whole number that is not negative. Python counts True and False as numbers."""
+        return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+    return (isinstance(summary, dict) and isinstance(summary.get("cycle"), str)
+            and isinstance(summary.get("centers"), dict)
+            # A count that is missing is read as 0, which every comparison passes.
+            and all(isinstance(counts, dict) and is_count(counts.get("charts", 0)) and is_count(counts.get("airports", 0))
+                    for counts in summary["centers"].values()))
 
 
 def site_entries(folder: Path) -> set[str]:

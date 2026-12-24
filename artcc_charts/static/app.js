@@ -46,6 +46,7 @@
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
+  const MAX_STORED_TEXT = 200; // characters in a stored chart name. A longer one is not ours, and is skipped
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   // byId("charts") is short for document.getElementById("charts").
   const byId = (id) => document.getElementById(id);
@@ -55,9 +56,12 @@
   // Turns each chart of a center from [type, name, pdf], as in the data file, into { type, name, pdf }.
   // Several pins may ask for one center, so a center that was done already is left alone.
   const namedCenters = new Set();
+  // Filled by chartKey, further down. Here because the next function empties it.
+  const chartKeys = new Map();
   function nameChartParts(center) {
     if (namedCenters.has(center)) return;
     namedCenters.add(center);
+    chartKeys.clear(); // stored names may match a chart of this center now
     for (const airport of Object.values(window.CHARTS[center])) {
       airport.charts = airport.charts.map(([type, name, pdf]) => ({ type, name, pdf }));
     }
@@ -94,9 +98,16 @@
   // gone, because the FAA made the chart shorter, this gives the first page.
   const findChart = (airport, type, name) => {
     const charts = airport?.charts.filter((c) => c.type === type) ?? [];
-    const { name: first, page } = pageOf(name);
-    return charts.find((c) => c.name === name) ?? charts.find((c) => nameForLink(type, c.name) === nameForLink(type, name))
-      ?? (page > 1 ? findChart(airport, type, first) : undefined);
+    if (!charts.length) return undefined;
+    // A loop, and never more than a few rounds: a stored name can be any text, of any length.
+    for (let wanted = name, rounds = 0; rounds < 5; rounds++) {
+      const inLink = nameForLink(type, wanted);
+      const chart = charts.find((c) => c.name === wanted) ?? charts.find((c) => nameForLink(type, c.name) === inLink);
+      const { name: first, page } = pageOf(wanted);
+      if (chart || page === 1) return chart;
+      wanted = first;
+    }
+    return undefined;
   };
   // Shared links may use the revision-free name, or the full name used by older links.
   const chartFromLink = (airport, type, name) => {
@@ -549,6 +560,8 @@
       && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
       && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
       && typeof p.airport === "string" && typeof p.name === "string"
+      // The FAA's longest names are under 100 characters, and the build cuts them at 200.
+      && p.airport.length <= MAX_STORED_TEXT && p.name.length <= MAX_STORED_TEXT
       && (p.expires == null || Number.isFinite(p.expires))
       && (p.opened == null || Number.isFinite(p.opened))
       && (p.added == null || Number.isFinite(p.added)))
@@ -557,14 +570,34 @@
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
   const currentName = (center, airport, type, name) => findChart(airportIn(center, airport), type, name)?.name ?? name;
   // True if a pin or a recent chart is for this chart, whatever its revision number.
+  // The same text for every stored name of one chart: its name in this cycle, as in a link. Finding it means
+  // looking through the airport's charts, and a page draw asks thousands of times, so each answer is kept
+  // in chartKeys until another center's charts arrive.
+  function chartKey(center, airport, type, name) {
+    const id = [center, airport, type, name].join("\n");
+    let key = chartKeys.get(id);
+    if (key === undefined) {
+      if (chartKeys.size > 20000) chartKeys.clear(); // far more than any visitor's pins and recent charts
+      key = nameForLink(type, currentName(center, airport, type, name));
+      chartKeys.set(id, key);
+    }
+    return key;
+  }
   const pinMatches = (p, center, airport, type, name) => p.center === center && p.airport === airport && p.type === type
-    && nameForLink(type, currentName(center, airport, type, p.name)) === nameForLink(type, currentName(center, airport, type, name));
+    && chartKey(center, airport, type, p.name) === chartKey(center, airport, type, name);
   // Pins that have not expired. The expired ones disappear from storage at the next change.
   // Two pins become one if their pages did. A long-term pin wins over a short-term one.
   function readPins() {
     const pins = readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
-    return pins.filter((p, at) => !pins.some((other, otherAt) => other !== p && pinMatches(other, p.center, p.airport, p.type, p.name)
-      && (!other.expires === !p.expires ? otherAt < at : !other.expires)));
+    // The pin to keep for each chart: the first long-term one, or else the first. Looked up by chart,
+    // because comparing every pin with every other one takes seconds once there are thousands.
+    const chartOf = (p) => [p.center, p.airport, p.type, chartKey(p.center, p.airport, p.type, p.name)].join("\n");
+    const kept = new Map();
+    for (const p of pins) {
+      const other = kept.get(chartOf(p));
+      if (!other || (other.expires && !p.expires)) kept.set(chartOf(p), p);
+    }
+    return pins.filter((p) => kept.get(chartOf(p)) === p);
   }
 
   // Stores the pins, and shows them.
@@ -852,16 +885,16 @@
       return;
     }
     if (!type) return;
-    const chart = chartFromLink(airportIn(CENTER, airportId), type, name);
-    // Keep the linked chart in the list, also when another type is shown first.
-    if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
-    // On a phone a chart opens in its own tab, which browsers only allow after a click.
+    let chart = chartFromLink(airportIn(CENTER, airportId), type, name);
     const LATER_PAGE = /-cont-\d+$/;
     if (!chart && LATER_PAGE.test(name)) { // that page is gone, so try the first one
-      history.replaceState(null, "", location.hash.replace(LATER_PAGE, ""));
-      openFromLink();
-      return;
+      // Looked up here, once. Reading the address again could go round forever, because a link can
+      // spell the page number in a way that the address keeps (%31 for 1).
+      chart = chartFromLink(airportIn(CENTER, airportId), type, name.replace(LATER_PAGE, ""));
+      if (chart) history.replaceState(null, "", hashOf(airportId, chart));
     }
+    // Keep the linked chart in the list, also when another type is shown first.
+    if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
     if (!chart) {
       const message = `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
       closeChart(message);
