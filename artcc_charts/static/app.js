@@ -584,7 +584,9 @@
     if (missingOffline(chart)) {
       title.classList.add("missing");
       showChartBox(null);
-      viewer.append(make("p", "hint",
+      // Right under the title, above the box of kept charts. That box keeps its room while its charts
+      // are hidden, so a message after it would land at the bottom of the viewer.
+      title.after(make("p", "hint",
         "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
       drawDarkChart();
       return;
