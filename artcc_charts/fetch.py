@@ -248,9 +248,14 @@ def _cache_stat(target: Path, parent_fd: int | None = None) -> os.stat_result | 
 
 def _same_file(before: os.stat_result | None, after: os.stat_result | None) -> bool:
     """True if a conditional response still refers to the cached file we asked about."""
-    return (before is None and after is None) or (before is not None and after is not None
-            and (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
-            == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+    if before is None or after is None:
+        return before is after
+    # Windows gives one ctime for a path and another for the same file once it is open, so it says
+    # nothing there. Comparing it would refuse every FAA file.
+    if os.name != "nt" and before.st_ctime_ns != after.st_ctime_ns:
+        return False
+    return (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) \
+        == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
 
 
 def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"",
