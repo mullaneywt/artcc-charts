@@ -1,0 +1,59 @@
+# Checks once a day that the FAA's files still look the way the site expects, and opens an issue if
+# they do not. See artcc_charts/check_formats.py for what it checks, and report-formats.sh for the issue.
+#
+# It builds and publishes nothing. GitHub runs the schedule with the copy on main, so a change on dev
+# has no effect until it is released.
+name: Check the FAA's file formats
+
+on:
+  schedule:
+    # Minute, hour (UTC), then * for every day, month and weekday. GitHub often starts it hours late,
+    # which does not matter here.
+    - cron: "43 13 * * *"
+  workflow_dispatch:
+
+# One at a time, so that two runs cannot both open an issue.
+concurrency:
+  group: check-formats
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Keeps the FAA's files from one day to the next. The check then only asks whether they changed,
+      # and downloads about 10 MB when they did. GitHub never replaces a saved copy, so each day saves
+      # its own, and starts from the newest one. GitHub drops the old ones after a week.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: faa-formats-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: faa-formats-
+      # The next step needs to know how this one ended, so a failure does not stop the job here.
+      - name: Check the files
+        id: check
+        run: |
+          status=0
+          python -m artcc_charts.check_formats --report changed.txt || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        if: ${{ !cancelled() }}
+        run: bash .github/report-formats.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.check.outputs.status }}
+          REPORT: changed.txt
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}

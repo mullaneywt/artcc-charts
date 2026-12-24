@@ -132,8 +132,8 @@ class SiteData:
     index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970
 
 
-def read_index(path: Path) -> ChartIndex:
-    """Read the FAA's XML chart index into airports, each with its charts in display order."""
+def read_index_xml(path: Path) -> ET.Element:
+    """Read the FAA's XML chart index safely, and return its outermost element."""
     # The file is nested like this:
     # <digital_tpp cycle="2612" from_edate=... to_edate=...>
     #   <state_code ID="CO"> <city_name ID="DENVER">
@@ -158,9 +158,14 @@ def read_index(path: Path) -> ChartIndex:
     if encoding and encoding.group(2).lower() != "utf-8":
         raise RuntimeError("the FAA index must be UTF-8 XML")
     try:
-        root = ET.fromstring(text)
+        return ET.fromstring(text)
     except ET.ParseError as error:
         raise RuntimeError(f"the FAA's chart index cannot be read: {error}") from error
+
+
+def read_index(path: Path) -> ChartIndex:
+    """Read the FAA's XML chart index into airports, each with its charts in display order."""
+    root = read_index_xml(path)
     # The FAA has changed the capitalization of these attributes before.
     header = {key.lower(): clean(value) for key, value in root.attrib.items()}
     # The cycle becomes part of every chart's address.

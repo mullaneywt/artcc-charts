@@ -437,16 +437,21 @@ def reject_wrong_file(path: Path) -> None:
             os.close(parent_fd)
 
 
-def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
-    """Get a cycle's three FAA files and return where each one is."""
+def faa_files(cycle: Cycle, cache: Path) -> dict[str, tuple[str, Path]]:
+    """Return the address of each of a cycle's three FAA files, and where its copy is kept."""
     folder = cache / cycle.id
     # The airport files are named after the first day of the cycle, such as 26_Nov_2026.
     date = f"{cycle.start:%d_%b_%Y}"
-    files = {
-        "metafile": download(METAFILE_URL.format(cycle=cycle.id), folder / "metafile.xml"),
-        "airports": download(NASR_URL.format(date=date, group="APT"), folder / "apt.zip"),
-        "airspace": download(NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
+    return {
+        "metafile": (METAFILE_URL.format(cycle=cycle.id), folder / "metafile.xml"),
+        "airports": (NASR_URL.format(date=date, group="APT"), folder / "apt.zip"),
+        "airspace": (NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
     }
+
+
+def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
+    """Get a cycle's three FAA files and return where each one is."""
+    files = {name: download(url, path) for name, (url, path) in faa_files(cycle, cache).items()}
     for path in files.values():
         reject_wrong_file(path)
     return files
