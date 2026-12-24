@@ -500,9 +500,10 @@
   };
 
   // Empties the box. The caller redraws the list.
-  const clearFind = () => { findBox.value = ""; };
+  const clearFind = () => { findBox.value = ""; byId("find-clear").hidden = true; };
   // Runs at every key press.
   findBox.oninput = () => {
+    byId("find-clear").hidden = !findBox.value;
     drawFilters();
     drawCharts();
     byId("list").scrollTop = 0;
@@ -510,15 +511,18 @@
     const count = document.querySelectorAll("#charts .chart").length;
     announce(count ? `${count} chart${count > 1 ? "s" : ""} found` : "No chart found");
   };
+  // Empties the box and shows all charts again, with the keyboard back in the box.
+  const showAllAgain = () => { clearFind(); findBox.oninput(); findBox.focus(); };
+  byId("find-clear").onclick = showAllAgain;
   // Enter opens the first chart, and Escape empties the box.
   findBox.onkeydown = (event) => {
     if (event.key === "Enter" && findWords().length) document.querySelector("#charts .open")?.click();
-    if (event.key === "Escape" && findBox.value) { event.preventDefault(); clearFind(); findBox.oninput(); }
+    if (event.key === "Escape" && findBox.value) { event.preventDefault(); showAllAgain(); }
   };
   // The / key goes to the box, unless something is being typed. It cannot work while the keyboard is in the
   // PDF, because the browser's PDF viewer gets the keys then.
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || findBox.hidden) return;
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || byId("find-row").hidden) return;
     if (event.target.closest?.("input, select, textarea")) return;
     event.preventDefault();
     findBox.select();
@@ -552,7 +556,7 @@
     airportId = filter = null;
     document.title = PAGE_TITLE;
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
-    for (const id of ["heading", "pin-airport", "filters", "find"]) byId(id).hidden = true;
+    for (const id of ["heading", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
     clearFind();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
@@ -601,7 +605,7 @@
     const present = new Set(charts.map((c) => c.type));
     // While finding a chart, no type is on, because charts of every type can show.
     const shown = findWords().length ? null : shownType();
-    findBox.hidden = groupPages(charts).length <= FEW_CHARTS;
+    byId("find-row").hidden = groupPages(charts).length <= FEW_CHARTS;
     const box = byId("filters");
     box.hidden = present.size < 2;
     redraw(box, [["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {

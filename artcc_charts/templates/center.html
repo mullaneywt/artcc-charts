@@ -67,7 +67,10 @@
     {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
     <div id="filter-row">
       <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
-      <input id="find" type="search" placeholder="Find chart" title="Find a chart at this airport. Press / to type here" aria-label="Find a chart at this airport" aria-keyshortcuts="/" autocomplete="off" spellcheck="false" hidden>
+      <div id="find-row" hidden>
+        <input id="find" type="search" placeholder="Find chart" title="Find a chart at this airport. Press / to type here" aria-label="Find a chart at this airport" aria-keyshortcuts="/" autocomplete="off" spellcheck="false">
+        <button id="find-clear" title="Show all charts again" aria-label="Clear, and show all charts again" hidden>×</button>
+      </div>
     </div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>

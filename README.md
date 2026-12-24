@@ -27,7 +27,7 @@ flying or air traffic control.
   all runways** brings them back sooner.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
-  Enter opens the first chart, and Escape clears it.
+  Enter opens the first chart, and Escape or the **×** clears it.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.

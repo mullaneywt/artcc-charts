@@ -217,10 +217,17 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #filters, .switches, .runways-row, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
 /* The chart type buttons, with the box to find a chart at the right end. It goes below them if there is no room. */
 #filter-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px 8px; padding-top: 5px; }
+#find-row { position: relative; flex: 1 1 80px; min-width: 0; max-width: 240px; margin-left: auto; }
 #find {
-  flex: 1 1 80px; min-width: 0; max-width: 240px; height: calc(24px + 2 * var(--step)); margin-left: auto; padding: 0 6px;
+  display: block; width: 100%; height: calc(24px + 2 * var(--step)); padding: 0 6px;
   border: 1px solid var(--line); border-radius: 0; background: var(--page); font-size: calc(13px + var(--step)); color: var(--bright);
 }
+/* The × at the right end, while something is typed. Chrome's own × is hidden, because it is faint and Firefox may have none. */
+#find::-webkit-search-cancel-button { display: none; }
+#find-row:has(#find-clear:not([hidden])) #find { padding-right: 26px; }
+#find-clear { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; font-size: calc(18px + var(--step)); line-height: 1; text-align: center; color: var(--text); }
+#find-clear:hover { background: var(--hover); color: var(--bright); }
+#find-clear:focus-visible { outline-offset: -2px; }
 #find::placeholder { color: var(--muted); opacity: 1; }
 #filters button, .switches button, .runways-row button, .title .pages a {
   padding: 0 5px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted);
@@ -503,7 +510,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 }
 /* Touch screens have no hover, so the pin always shows. */
 @media (hover: none) {
-  #find { flex-basis: 120px; font-size: 16px; } /* with less, iPhones zoom in on the box */
+  #find-row { flex-basis: 120px; }
+  #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
   .chart .set-pin { opacity: 1; right: 0; top: 0; bottom: 0; width: 30px; height: auto; background: none !important; }
 }
