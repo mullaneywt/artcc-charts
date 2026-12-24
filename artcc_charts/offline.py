@@ -14,8 +14,10 @@ old. build.json and data/site.js list these as "carried", and the viewer tells t
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
+import stat
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -26,7 +28,7 @@ from statistics import median
 from .config import CHART_BASE, CORRECTION_AFTER_SECONDS, MAX_MISSING_CHARTS, ALWAYS_DOWNLOAD_TYPES
 from .cycle import Cycle
 from .fetch import Connection, NotAtFAA, download, last_changed
-from .parse import SiteData
+from .parse import PDF_NAME, SiteData
 
 # The folder for the PDFs, inside the offline copy and inside the cache.
 FOLDER = "charts"
@@ -52,7 +54,11 @@ def find_reusable_charts(data: SiteData, cycle: Cycle, previous: dict | None, ol
     # There is no old copy, or it is a normal site without PDFs.
     if not previous or "offline" not in previous:
         return set(), set()
-    have = {path.name for path in (old / FOLDER).glob("*")}
+    folder = old / FOLDER
+    if folder.is_symlink() or not folder.is_dir():
+        return set(), set()
+    have = {path.name for path in folder.iterdir() if PDF_NAME.fullmatch(path.name)
+            and not path.is_symlink() and path.is_file()}
     # Same cycle: everything is good, and the old dates are the ones already recorded.
     if previous["cycle"] == cycle.id:
         return have, have & set(previous["offline"]["carried"])
@@ -158,12 +164,103 @@ def collect_charts(data: SiteData, cycle: Cycle, previous: dict | None, old: Pat
     return SavedCharts(files, sorted(keep & has_old_dates), sorted(missing), len(to_get) - len(missing))
 
 
-def copy_charts_into_site(saved: SavedCharts, site: Path) -> None:
-    """Put the gathered PDFs into the new site folder."""
+_PLAIN_FDS = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") \
+    and {os.open, os.link, os.stat, os.unlink} <= os.supports_dir_fd
+
+
+def _directory_fd(path: Path) -> int | None:
+    """Open each directory without following a link inserted in an ancestor."""
+    absolute = Path(os.path.abspath(path))
+    if not _PLAIN_FDS:
+        if any(part.is_symlink() for part in (absolute, *absolute.parents)):
+            raise OSError("a chart folder contains a link")
+        return None
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(absolute.anchor, flags)
+    try:
+        for part in absolute.parts[1:]:
+            try:
+                next_fd = os.open(part, flags, dir_fd=fd)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                    raise
+                # Some systems name their temporary folder through a system-owned link
+                # (for example /var). It cannot be replaced by a regular user.
+                link = os.stat(part, dir_fd=fd, follow_symlinks=False)
+                parent = os.fstat(fd)
+                if not stat.S_ISLNK(link.st_mode) or link.st_uid != 0 or parent.st_uid != 0 \
+                        or parent.st_mode & 0o022:
+                    raise
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _copy_chart(source: Path, target: Path, destination_fd: int | None) -> None:
+    """Reuse a regular PDF without following a link at either path."""
+    if not PDF_NAME.fullmatch(source.name) or source.name != target.name:
+        raise OSError("not a plain PDF name")
+    parent_fd = _directory_fd(source.parent)
+    try:
+        if parent_fd is None and source.is_symlink():
+            raise OSError("saved chart is a link")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        source_fd = os.open(source.name if parent_fd is not None else source, flags,
+                            **({"dir_fd": parent_fd} if parent_fd is not None else {}))
+        try:
+            source_stat = os.fstat(source_fd)
+            if not stat.S_ISREG(source_stat.st_mode):
+                raise OSError("saved chart is not a regular file")
+            # A hard link keeps the file's date and takes no extra space. Never follow a link
+            # substituted at the source pathname between the open and the link operation.
+            linked = False
+            if parent_fd is not None and destination_fd is not None and os.link in os.supports_follow_symlinks:
+                try:
+                    os.link(source.name, target.name, src_dir_fd=parent_fd, dst_dir_fd=destination_fd,
+                            follow_symlinks=False)
+                    linked = True
+                except FileExistsError:
+                    raise
+                except OSError:
+                    pass  # a drive without hard links gets a copy from the open descriptor
+            if linked:
+                made = os.stat(target.name, dir_fd=destination_fd, follow_symlinks=False)
+                if not stat.S_ISREG(made.st_mode) or (made.st_dev, made.st_ino) != (
+                        source_stat.st_dev, source_stat.st_ino):
+                    raise OSError("saved chart changed while it was being linked")
+                return
+            create = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            target_fd = os.open(target.name if destination_fd is not None else target, create, 0o644,
+                                **({"dir_fd": destination_fd} if destination_fd is not None else {}))
+            with os.fdopen(target_fd, "wb") as out, os.fdopen(os.dup(source_fd), "rb") as opened:
+                shutil.copyfileobj(opened, out)
+                out.flush()
+                if os.utime in os.supports_fd:
+                    os.utime(out.fileno(), ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
+        finally:
+            os.close(source_fd)
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
+
+
+def copy_charts_into_site(saved: SavedCharts, site: Path) -> set[str]:
+    """Put the gathered PDFs into the new site folder and return their relative names."""
     folder = site / FOLDER
     folder.mkdir()
-    for name, source in saved.files.items():
-        try:
-            os.link(source, folder / name)  # a second name for the same file, which takes no extra space
-        except OSError:  # some drives cannot do that, so make a real copy
-            shutil.copy2(source, folder / name)
+    written = {f"{FOLDER}/"}
+    destination_fd = _directory_fd(folder)
+    try:
+        for name, source in saved.files.items():
+            if not PDF_NAME.fullmatch(name):
+                raise OSError("not a plain PDF name")
+            _copy_chart(source, folder / name, destination_fd)
+            written.add(f"{FOLDER}/{name}")
+    finally:
+        if destination_fd is not None:
+            os.close(destination_fd)
+    return written

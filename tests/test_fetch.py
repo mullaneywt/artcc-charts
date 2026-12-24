@@ -209,13 +209,206 @@ class DownloadTest(unittest.TestCase):
 class InputGuardTest(unittest.TestCase):
     """Refuse malformed or oversized responses without a network connection."""
 
+    def test_preexisting_part_link_cannot_receive_a_download(self):
+        """An old predictable .part link must not overwrite the file it points to."""
+        class Response(io.BytesIO):
+            headers = {"Content-Length": str(len(BODY)), "Last-Modified": FIRST}
+
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            target = folder / "file"
+            victim = folder / "personal.txt"
+            victim.write_text("keep")
+            part = folder / "file.part"
+            try:
+                part.symlink_to(victim)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+            with mock.patch.object(fetch, "_open", return_value=Response(BODY)):
+                self.assertEqual(fetch.download("https://example.invalid/file", target, quiet=True), target)
+            self.assertEqual(target.read_bytes(), BODY)
+            self.assertEqual(victim.read_text(), "keep")
+            self.assertTrue(part.is_symlink())
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file", "file.part", "personal.txt"})
+
+    def test_linked_cache_parent_is_rejected_before_a_request(self):
+        """A cached file below a user link cannot supply metadata or receive a download."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            outside = folder / "outside"
+            outside.mkdir()
+            victim = outside / "file"
+            victim.write_bytes(b"external")
+            cache = folder / "cache"
+            cache.mkdir()
+            target = cache / "cycle" / "file"
+            try:
+                target.parent.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+            with mock.patch.object(fetch, "_open") as opened, \
+                    self.assertRaisesRegex(RuntimeError, "unsafe cache folder"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            opened.assert_not_called()
+            self.assertEqual(victim.read_bytes(), b"external")
+
+    def test_cache_parent_swap_cannot_redirect_a_download_or_304(self):
+        """A directory replaced by a link during the request stays outside every cache operation."""
+        class Response(io.BytesIO):
+            headers = {"Content-Length": str(len(BODY))}
+
+        for not_modified in (False, True):
+            with self.subTest(not_modified=not_modified), tempfile.TemporaryDirectory() as name:
+                folder = Path(name)
+                outside = folder / "outside"
+                outside.mkdir()
+                victim = outside / "file"
+                victim.write_bytes(b"external")
+                target = folder / "cache" / "cycle" / "file"
+                target.parent.mkdir(parents=True)
+                moved = folder / "moved"
+                if not_modified:
+                    target.write_bytes(b"cached")
+
+                def swap_parent(*args, **kwargs):
+                    target.parent.rename(moved)
+                    target.parent.symlink_to(outside, target_is_directory=True)
+                    if not_modified:
+                        raise urllib.error.HTTPError(args[0], 304, "Not Modified", {}, None)
+                    return Response(BODY)
+
+                with mock.patch.object(fetch, "_open", side_effect=swap_parent):
+                    self.assertEqual(fetch.download("https://example.invalid/file", target, quiet=True), target)
+                self.assertEqual(victim.read_bytes(), b"external")
+                self.assertEqual((moved / "file").read_bytes(), b"cached" if not_modified else BODY)
+                self.assertEqual({p.name for p in moved.iterdir()}, {"file"})
+
+    def test_cache_parent_swap_cannot_redirect_invalid_file_deletion(self):
+        """Rejecting a damaged cache file cannot delete a file beyond a swapped parent."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            outside = folder / "outside"
+            outside.mkdir()
+            victim = outside / "bad.zip"
+            victim.write_bytes(b"external")
+            target = folder / "cache" / "cycle" / "bad.zip"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"bad cache")
+            moved = folder / "moved"
+
+            def swap_parent(_):
+                target.parent.rename(moved)
+                target.parent.symlink_to(outside, target_is_directory=True)
+                return False
+
+            with mock.patch.object(fetch.zipfile, "is_zipfile", side_effect=swap_parent), \
+                    self.assertRaisesRegex(RuntimeError, "FAA sent something else"):
+                fetch.reject_wrong_file(target)
+            self.assertEqual(victim.read_bytes(), b"external")
+            self.assertFalse((moved / "bad.zip").exists())
+
+    def test_cached_link_is_rejected_before_and_after_a_304(self):
+        """A conditional response cannot bless a link at the cached target path."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            target = folder / "file"
+            victim = folder / "personal.txt"
+            victim.write_text("keep")
+            try:
+                target.symlink_to(victim)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+            with mock.patch.object(fetch, "_open") as opened, \
+                    self.assertRaisesRegex(RuntimeError, "unsafe cached file"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            opened.assert_not_called()
+            target.unlink()
+            target.write_bytes(BODY)
+
+            def replace_with_link(*args, **kwargs):
+                target.unlink()
+                target.symlink_to(victim)
+                raise urllib.error.HTTPError(args[0], 304, "Not Modified", {}, None)
+
+            with mock.patch.object(fetch, "_open", side_effect=replace_with_link), \
+                    self.assertRaisesRegex(RuntimeError, "unsafe cached file"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            self.assertEqual(victim.read_text(), "keep")
+            self.assertTrue(target.is_symlink())
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file", "personal.txt"})
+
+    def test_failed_attempts_leave_no_temporary_files(self):
+        """A retry replaces the cache atomically and leaves no temporary file behind."""
+        class Response(io.BytesIO):
+            def __init__(self, length):
+                super().__init__(BODY)
+                self.headers = {"Content-Length": length, "Last-Modified": FIRST}
+
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            target = folder / "file"
+            target.write_bytes(b"old")
+            with mock.patch.object(fetch, "ATTEMPTS", 1), \
+                    mock.patch.object(fetch, "_open", return_value=Response("bad")), \
+                    self.assertRaisesRegex(RuntimeError, "invalid Content-Length"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            self.assertEqual(target.read_bytes(), b"old")
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file"})
+            with mock.patch.object(fetch, "_open", side_effect=[Response("bad"), Response(str(len(BODY)))]), \
+                    mock.patch.object(fetch.time, "sleep"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            self.assertEqual(target.read_bytes(), BODY)
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file"})
+
+    def test_cache_changed_in_place_is_not_overwritten(self):
+        """A file changed while a response arrives is kept, even if its inode is the same."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            target = folder / "file"
+            target.write_bytes(b"old")
+
+            class Response(io.BytesIO):
+                headers = {"Content-Length": str(len(BODY))}
+
+                def read(self, size=-1):
+                    if target.read_bytes() == b"old":
+                        target.write_bytes(b"changed while downloading")
+                    return super().read(size)
+
+            with mock.patch.object(fetch, "ATTEMPTS", 1), \
+                    mock.patch.object(fetch, "_open", return_value=Response(BODY)), \
+                    self.assertRaisesRegex(RuntimeError, "cached file changed"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            self.assertEqual(target.read_bytes(), b"changed while downloading")
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file"})
+
+    def test_replaced_temporary_path_is_not_published(self):
+        """A different file placed at the temporary path cannot replace the cache."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            target = folder / "file"
+            target.write_bytes(b"old")
+
+            class Response(io.BytesIO):
+                headers = {"Content-Length": str(len(BODY))}
+
+                def __exit__(self, *args):
+                    partial, = folder.glob(".*.part")
+                    partial.unlink()
+                    partial.write_bytes(b"replacement")
+                    return super().__exit__(*args)
+
+            with mock.patch.object(fetch, "ATTEMPTS", 1), \
+                    mock.patch.object(fetch, "_open", return_value=Response(BODY)), \
+                    self.assertRaisesRegex(RuntimeError, "temporary file changed"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            self.assertEqual(target.read_bytes(), b"old")
+            self.assertEqual({p.name for p in folder.iterdir()}, {"file"})
+
     def test_malformed_response_headers_fail_cleanly(self):
         """An invalid length or date fails as a download error and leaves no target file."""
         class Response(io.BytesIO):
-            """An answer with the headers given."""
-
             def __init__(self, headers):
-                """Keep the headers, and give BODY as the content."""
                 super().__init__(BODY)
                 self.headers = headers
 
@@ -233,18 +426,14 @@ class InputGuardTest(unittest.TestCase):
     def test_connection_drain_has_a_limit(self):
         """An oversized remainder or error response closes the connection after a bounded read."""
         class EndlessResponse:
-            """An answer that never ends, which notes how much of it was read."""
-
             headers = {}
             reason = "error"
 
             def __init__(self, status):
-                """Start with nothing read."""
                 self.status = status
                 self.requested = []
 
             def read(self, size):
-                """Give as much as is asked for."""
                 self.requested.append(size)
                 return b"x" * size
 

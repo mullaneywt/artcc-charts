@@ -443,7 +443,7 @@
   function openInViewer(center, airport, chart) {
     const url = SITE.base + encodeURIComponent(chart.pdf) + bookmark(airport, chart);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
-    if (phone.matches) window.open(missingOffline(chart) ? SITE.faa + encodeURIComponent(chart.pdf) : url,
+    if (phone.matches) window.open(missingOffline(chart) ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url,
       "_blank", "noopener");
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
@@ -545,8 +545,13 @@
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     // Skip damaged entries, so that one cannot stop the page.
-    return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
-      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string")
+    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object"
+      && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
+      && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
+      && typeof p.airport === "string" && typeof p.name === "string"
+      && (p.expires == null || Number.isFinite(p.expires))
+      && (p.opened == null || Number.isFinite(p.opened))
+      && (p.added == null || Number.isFinite(p.added)))
       .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
   }
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
@@ -744,7 +749,8 @@
   }
   // Stored airports that are still in this center, and pins that have not expired.
   const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
-  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => isEcho(p?.airport) && (!p.expires || p.expires > Date.now()));
+  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && isEcho(p.airport)
+    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
   // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {
@@ -854,7 +860,9 @@
     if (!chart && LATER_PAGE.test(name)) { // that page is gone, so try the first one
       history.replaceState(null, "", location.hash.replace(LATER_PAGE, ""));
       openFromLink();
-    } else if (!chart) {
+      return;
+    }
+    if (!chart) {
       const message = `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
       closeChart(message);
       // A phone shows no viewer, so the message goes above the list.

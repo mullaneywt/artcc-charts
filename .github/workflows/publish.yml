@@ -13,10 +13,8 @@
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
 #
-# Nothing here changes the repository, so main can have rules that only let pull requests in.
-#
-# GitHub always runs the copy of this file on main. A change to it on dev has no effect until
-# it is released to main.
+# Scheduled and dev-triggered runs use the copy on main. Run it manually on main.
+# A change to this workflow on dev has no effect until it is released to main.
 name: Update and publish charts
 
 on:
@@ -47,6 +45,7 @@ permissions: {}
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -195,7 +194,7 @@ jobs:
 
   deploy:
     needs: [build, pages]
-    if: ${{ !cancelled() && needs.pages.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.pages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write  # only for the last step
@@ -221,7 +220,7 @@ jobs:
   # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
   report:
     needs: [build, dev, pages, deploy]
-    if: ${{ !cancelled() }}
+    if: ${{ github.ref == 'refs/heads/main' && needs.build.result != 'skipped' && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -230,6 +229,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
       - run: bash .github/report-update.sh
         env:

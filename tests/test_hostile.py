@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest import mock
 
 from artcc_charts import __main__ as cli
 from artcc_charts import checks
+from artcc_charts import parse
 from artcc_charts.cycle import Cycle
 from tests import sample
 from tests.test_build import NOW, load
@@ -29,6 +31,20 @@ class HostileTest(unittest.TestCase):
             for end, count in (("12/24/26", 0), ("12/24/99", 1)):
                 data = load(sample.write(self.folder, index_edit=lambda text: text.replace("12/24/26", end)))
                 self.assertEqual(len(checks.find_problems(data, Cycle(data.start), None)), count, end)
+
+    @unittest.skipIf(os.name == "nt", "directory links require privileges on Windows")
+    def test_cached_faa_files_reject_linked_parent(self):
+        """Parsing must not follow a cache cycle redirected outside the cache."""
+        files = sample.write(self.folder / "outside")
+        cache = self.folder / "cache"
+        cache.mkdir()
+        (cache / "2612").symlink_to(files["metafile"].parent, target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            parse.read_index(cache / "2612" / "metafile.xml")
+        with self.assertRaises(RuntimeError):
+            parse.read_airports(cache / "2612" / "apt.zip")
+        with self.assertRaises(RuntimeError):
+            parse.read_airspace_classes(cache / "2612" / "cls_arsp.zip")
 
     def test_faa_text_cannot_give_orders_to_github(self):
         """GitHub obeys a log line that starts with ::, so FAA text must never start a line."""

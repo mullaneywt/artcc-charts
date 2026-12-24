@@ -18,7 +18,7 @@ SUMMARY = json.dumps({"cycle": "2612", "centers": {"ZDV": {"airports": 125, "cha
 class LiveSummaryTest(unittest.TestCase):
     """What the script does with each answer from the site."""
 
-    def run_script(self, status, body="", moved=False):
+    def run_script(self, status, body="", moved=False, root_status=404):
         """Run the script against a pretend site. Return its exit code and the file it wrote, or None."""
         class Site(BaseHTTPRequestHandler):
             """A site that gives one answer."""
@@ -30,9 +30,14 @@ class LiveSummaryTest(unittest.TestCase):
                     self.send_header("Location", "/moved/build.json")
                     self.end_headers()
                     return
-                self.send_response(status if self.path.split("?")[0].endswith("/build.json") else 400)
+                path = self.path.split("?")[0]
+                self.send_response(status if path.endswith("/build.json") else root_status if path == "/charts/" else 400)
+                self.send_header("Content-Length", str(len(body.encode())))
                 self.end_headers()
-                self.wfile.write(body.encode())
+                try:
+                    self.wfile.write(body.encode())
+                except BrokenPipeError:
+                    pass  # curl can stop at the declared size limit before reading the body
 
             def log_message(self, *_):
                 """Keep the test's output quiet."""
@@ -56,13 +61,32 @@ class LiveSummaryTest(unittest.TestCase):
             return done.returncode, out.read_text() if left else None
 
     def test_reads_the_summary(self):
-        """The site's summary is saved, also when the site has moved to another address."""
+        """The site's valid summary is saved."""
         self.assertEqual(self.run_script(200, SUMMARY), (0, SUMMARY))
-        self.assertEqual(self.run_script(200, SUMMARY, moved=True), (0, SUMMARY))
+
+    def test_rejects_http_redirect(self):
+        """Redirects must use HTTPS even when the first test address is local HTTP."""
+        code, saved = self.run_script(200, SUMMARY, moved=True)
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(saved)
 
     def test_nothing_published_yet(self):
         """The first publish has nothing to compare with, and goes ahead."""
-        self.assertEqual(self.run_script(404, "Not found"), (0, None))
+        self.assertEqual(self.run_script(404, "Not found", root_status=404), (0, None))
+
+    def test_missing_summary_on_existing_site_stops_build(self):
+        """A missing build.json cannot bypass chart-count checks when the site is online."""
+        for root_status in (200, 500):
+            with self.subTest(root_status=root_status):
+                code, saved = self.run_script(404, "Not found", root_status=root_status)
+                self.assertNotEqual(code, 0)
+                self.assertIsNone(saved)
+
+    def test_oversized_summary_stops_build(self):
+        """A large response cannot fill the build runner's disk before JSON validation."""
+        code, saved = self.run_script(200, "x" * 1048577)
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(saved)
 
     def test_anything_else_stops_the_build(self):
         """A site that does not answer properly is never replaced without the comparison."""
