@@ -100,6 +100,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
@@ -160,6 +161,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
+| `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |

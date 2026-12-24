@@ -64,7 +64,11 @@
       <h1 id="heading" hidden></h1>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
-    <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
+    {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
+    <div id="filter-row">
+      <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
+      <input id="find" type="search" placeholder="Find chart" title="Find a chart at this airport. Press / to type here" aria-label="Find a chart at this airport" aria-keyshortcuts="/" autocomplete="off" spellcheck="false" hidden>
+    </div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>
   {# The right side: the open chart. #}

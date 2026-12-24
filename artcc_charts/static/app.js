@@ -8,6 +8,8 @@
 //   ---- Airport codes               The FAA/ICAO switch
 //   ---- Charts with several pages   The numbered page buttons
 //   ---- Kinds of approach           The ILS, RNP, GPS... switches at busy airports
+//   ---- Runways in use              The wheel that hides the approaches to some runways
+//   ---- Finding a chart             The box that finds a chart by its name
 //   ---- Current page state          Which airport and chart are open, and drawing the chart list
 //   ---- Chart viewer                Opening a PDF
 //   ---- Pins                        Short-term and long-term pins
@@ -18,7 +20,7 @@
 //   ---- Center menu                 Switching to another ARTCC
 //   ---- Links and page start        Reading the address, the expiry warning, and what runs first
 //
-// HOW IT WORKS. Clicks change something stored in the browser or one of the three values under
+// HOW IT WORKS. Clicks change something stored in the browser or one of the values under
 // "Current page state". Then a draw... function builds that part of the page again from scratch:
 //   drawCharts    the chart list      drawPins    the pinned and recent charts
 //   drawEcho      the ECHO airports   drawCodes   everything that shows an airport code
@@ -46,6 +48,8 @@
   const EXPIRED_CLOSED_KEY = `${STORAGE_PREFIX}expired-closed`; // when the warning about expired charts was closed
   const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
+  const RUNWAYS_OFF_KEY = `${STORAGE_PREFIX}runways-off.`; // plus an airport: the runways switched off there
+  const FEW_CHARTS = 12; // with more than this, an airport gets the box to find a chart
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
   const MAX_STORED_TEXT = 200; // characters in a stored chart name. A longer one is not ours, and is skipped
@@ -325,11 +329,177 @@
     return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches };
   }
 
+  // ---- Runways in use ----
+  // The wheel beside the Approaches heading opens a panel with a button for each runway. The approaches to
+  // a runway that is switched off are hidden, on top of what the switches for the kinds hide.
+
+  // Approaches to the airport and not to one runway, such as VOR-A, or LOC/DME-E at ASE, go under this
+  // button. It counts as a runway everywhere below, and is stored in visitors' browsers, so do not rename it.
+  const FIELD = "FIELD";
+  // The buttons that an approach belongs to. None for the notes for PRM approaches, which always show.
+  const runwayButtonsOf = (name) => {
+    const runways = runwaysOf(name);
+    return runways.length || /^PRM AAUP/.test(name) ? runways : [FIELD];
+  };
+  // The buttons for these approaches, in order: 16L before 16R, L, C, R as they lie side by side, and FIELD last.
+  // A runway without a letter stands for all sides, so it gets no button if there are any with one.
+  function runwaysIn(groups) {
+    const all = [...new Set(groups.flatMap(([{ name }]) => runwayButtonsOf(name)))];
+    const number = (runway) => runway === FIELD ? 99 : parseInt(runway, 10);
+    const side = (runway) => "LCR".indexOf(runway.at(-1)); // -1 without a letter
+    return all.filter((runway) => !all.some((other) => other !== runway && other.startsWith(runway)))
+      .sort((a, b) => number(a) - number(b) || side(a) - side(b));
+  }
+
+  // The runways that the visitor switched off at this airport. Those are what is stored, not the ones
+  // that are on, so that a runway the airport gets later shows.
+  function savedRunwaysOff() {
+    let list;
+    try { list = JSON.parse(store.get(RUNWAYS_OFF_KEY + airportId)); } catch { /* unreadable, so all are on */ }
+    return Array.isArray(list) ? list : [];
+  }
+  // Stores them, or nothing when all are on. Then the list is redrawn, so "focus" says which element
+  // keyboard users should be on afterwards.
+  function saveRunwaysOff(list, focus) {
+    if (list.length) store.set(RUNWAYS_OFF_KEY + airportId, JSON.stringify(list)); else store.remove(RUNWAYS_OFF_KEY + airportId);
+    drawCharts();
+    document.querySelector(focus)?.focus();
+  }
+
+  // What the runway settings do to an airport's approaches. Gives:
+  //   inUse   the approaches to runways that are on
+  //   wheel   the button for the heading, if there is more than one runway to choose from
+  //   below   what goes under the heading: the open panel, or a line that says what is hidden
+  function pickRunways(groups) {
+    const all = runwaysIn(groups);
+    if (all.length < 2) return { inUse: groups, below: [] };
+    const saved = savedRunwaysOff();
+    const off = all.filter((runway) => saved.includes(runway));
+    const on = all.filter((runway) => !off.includes(runway));
+    const isOn = (runway) => on.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway)));
+    const inUse = !off.length ? groups : groups.filter((pages) => {
+      const runways = runwayButtonsOf(pages[0].name);
+      // The notes for PRM approaches always stay. So does the open chart.
+      return !runways.length || runways.some(isOn) || pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
+    });
+    const below = runwayPanelOpen ? [runwayPanel(all, off)] : off.length ? [runwayNote(on, off)] : [];
+    return { inUse, wheel: wheelButton(off.length > 0), below };
+  }
+
+  // The drawing on the button: a ring, and around it a dashed one whose eight dashes are the teeth.
+  const WHEEL_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.1" stroke-width="2.2"/><circle cx="8" cy="8" r="6.2" stroke-width="2.6" stroke-dasharray="2.43 2.44"/></svg>';
+  // The button that opens and closes the panel. It is colored while some runways are off.
+  function wheelButton(someOff) {
+    const button = make("button", someOff ? "wheel some-off" : "wheel");
+    button.title = "Choose runways";
+    button.setAttribute("aria-label", someOff ? "Choose runways. Some are hidden" : "Choose runways");
+    button.setAttribute("aria-expanded", String(runwayPanelOpen));
+    button.innerHTML = WHEEL_ICON;
+    button.onclick = () => {
+      runwayPanelOpen = !runwayPanelOpen;
+      drawCharts();
+      document.querySelector(".wheel")?.focus();
+    };
+    return button;
+  }
+
+  // The panel: All, None, and a button for each runway.
+  function runwayPanel(all, off) {
+    const panel = make("div", "runways");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", "Runways in use");
+    const top = make("div", "runways-top");
+    top.append(make("span", "", "Runways in use"));
+    // Adds All or None. "list" holds the runways that will be off after a click.
+    const addLink = (label, title, list) => {
+      const button = make("button", "text-button", label);
+      button.title = title;
+      button.dataset.runways = label;
+      button.onclick = () => saveRunwaysOff(list, `[data-runways="${label}"]`);
+      top.append(button);
+    };
+    addLink("All", "Show every runway", []);
+    addLink("None", "Hide every runway, to then pick a few", all);
+    const row = make("div", "runways-row");
+    row.append(...all.map((runway) => {
+      const button = make("button", "", runway);
+      button.title = runway === FIELD ? "Approaches without a runway, such as VOR-A" : `Approaches to runway ${runway}`;
+      const isOff = off.includes(runway);
+      button.dataset.runway = runway;
+      button.setAttribute("aria-pressed", String(!isOff));
+      button.onclick = () => saveRunwaysOff(isOff ? off.filter((other) => other !== runway) : [...off, runway], `[data-runway="${runway}"]`);
+      return button;
+    }));
+    panel.append(top, row);
+    return panel;
+  }
+
+  // The line that shows while runways are off and the panel is closed, so that a choice made some time ago
+  // does not go unnoticed. It names the runways that show or the ones that do not, whichever are fewer.
+  function runwayNote(on, off) {
+    const note = make("p", "off-note", !on.length ? "No runway is picked. "
+      : on.length <= off.length ? `Only ${on.join(", ")}. ` : `Hidden: ${off.join(", ")}. `);
+    const button = make("button", "text-button", "Show all runways");
+    button.onclick = () => saveRunwaysOff([], ".wheel");
+    note.append(button);
+    return note;
+  }
+
+  // ---- Finding a chart ----
+  // While something is typed in the box, the list shows every chart whose name matches, also those that
+  // the chart type buttons, the switches or the runway settings hide.
+  const findBox = byId("find");
+  const findWords = () => findBox.value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const NUMBER_WORDS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"];
+  // The words that find a chart: those of its name, and each side of a runway like 28L/R. Runways also without
+  // their zero, 4L for 04L. BAYLR SIX also as BAYLR6, the way procedures are typed.
+  function wordsOf({ type, name }) {
+    const words = [...name.toUpperCase().split(/[^A-Z0-9]+/), ...runwaysOf(name)];
+    if (type === "dp" || type === "star") {
+      const [, start, number] = name.match(/^(.+?) (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)\b/) ?? [];
+      const digit = NUMBER_WORDS.includes(number) ? String(NUMBER_WORDS.indexOf(number) + 1) : number;
+      if (start) words.push(digit, start.replace(/[^A-Z0-9]/g, "") + digit);
+    }
+    return [...words, ...words.filter((word) => /^0\d/.test(word)).map((word) => word.slice(1))];
+  }
+  // True if each typed word is the start of a word of the chart: "ils 16" finds ILS OR LOC RWY 16L.
+  const isFound = ([chart], typed) => {
+    const words = wordsOf(chart);
+    return typed.every((start) => words.some((word) => word.startsWith(start)));
+  };
+
+  // Empties the box. The caller redraws the list.
+  const clearFind = () => { findBox.value = ""; };
+  // Runs at every key press.
+  findBox.oninput = () => {
+    drawFilters();
+    drawCharts();
+    byId("list").scrollTop = 0;
+    if (!findWords().length) return;
+    const count = document.querySelectorAll("#charts .chart").length;
+    announce(count ? `${count} chart${count > 1 ? "s" : ""} found` : "No chart found");
+  };
+  // Enter opens the first chart, and Escape empties the box.
+  findBox.onkeydown = (event) => {
+    if (event.key === "Enter" && findWords().length) document.querySelector("#charts .open")?.click();
+    if (event.key === "Escape" && findBox.value) { event.preventDefault(); clearFind(); findBox.oninput(); }
+  };
+  // The / key goes to the box, unless something is being typed. It cannot work while the keyboard is in the
+  // PDF, because the browser's PDF viewer gets the keys then.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || findBox.hidden) return;
+    if (event.target.closest?.("input, select, textarea")) return;
+    event.preventDefault();
+    findBox.select();
+    findBox.focus();
+  });
+
   // ---- Current page state ----
   // Everything that changes while the page is open, apart from what is stored in the browser.
   let airportId = null; // the airport whose charts are listed, by FAA identifier
   let openChart = null; // the chart in the viewer: { center, airport, chart }. Can be from another airport
   let filter = null; // the chart type clicked above the list, or "all". null until one is clicked
+  let runwayPanelOpen = false; // whether the wheel's panel of runways is open. Closes when another airport opens
   // A title with the airport code, such as DEN ILS OR LOC RWY 16L.
   const chartTitle = (name = openChart.chart.name) => `${displayCode(openChart.center, openChart.airport)} ${name}`;
   // True if "a", which has the form of openChart, is this chart. Also works when it is null.
@@ -351,7 +521,8 @@
     airportId = filter = null;
     document.title = PAGE_TITLE;
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
-    for (const id of ["heading", "pin-airport", "filters"]) byId(id).hidden = true;
+    for (const id of ["heading", "pin-airport", "filters", "find"]) byId(id).hidden = true;
+    clearFind();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
 
@@ -359,7 +530,7 @@
   function showAirport(id) {
     const airport = airportIn(CENTER, id);
     if (!airport) return false;
-    if (id !== airportId) filter = null;
+    if (id !== airportId) { filter = null; runwayPanelOpen = false; clearFind(); }
     airportId = id;
     document.title = `${displayCode(CENTER, id)} · ${CENTER}`;
     document.querySelectorAll("[data-airport]").forEach((tab) => {
@@ -392,18 +563,21 @@
     return window.CHARTS[CENTER][airportId].charts.some((c) => c.type === type) ? type : "all";
   }
 
-  // The buttons that show one chart type. Hidden if the airport has only one.
+  // The buttons that show one chart type, hidden if the airport has only one, and the box beside them.
   function drawFilters() {
     if (!airportId) return;
-    const present = new Set(window.CHARTS[CENTER][airportId].charts.map((c) => c.type));
-    const shown = shownType();
+    const charts = window.CHARTS[CENTER][airportId].charts;
+    const present = new Set(charts.map((c) => c.type));
+    // While finding a chart, no type is on, because charts of every type can show.
+    const shown = findWords().length ? null : shownType();
+    findBox.hidden = groupPages(charts).length <= FEW_CHARTS;
     const box = byId("filters");
     box.hidden = present.size < 2;
     redraw(box, [["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
       const button = make("button", "", SITE.short[type] ?? label);
       button.title = type === "all" ? "Show every chart" : `Show only ${label}`;
       button.setAttribute("aria-pressed", String(type === shown));
-      button.onclick = () => { filter = type; drawFilters(); drawCharts(); };
+      button.onclick = () => { filter = type; clearFind(); drawFilters(); drawCharts(); };
       return button;
     }));
   }
@@ -440,22 +614,41 @@
     const pins = readPins();
     const charts = window.CHARTS[CENTER][airportId].charts;
     const only = shownType();
-    redraw(byId("charts"), Object.entries(SITE.types).flatMap(([type, label]) => {
+    const typed = findWords();
+    // The heading of a chart type. "extras" go at its right end.
+    const headingOf = (type, label, count, ...extras) => {
+      const heading = make("div", `kind t-${type}`);
+      heading.append(make("h2", "", label), make("small", "", count), ...extras.filter(Boolean));
+      return heading;
+    };
+    const boxesOf = (groups) => {
+      const boxes = make("div", "boxes");
+      boxes.append(...groups.map((pages) => chartBox(pins, pages)));
+      return boxes;
+    };
+    const parts = Object.entries(SITE.types).flatMap(([type, label]) => {
       const groups = groupPages(charts.filter((c) => c.type === type));
+      if (typed.length) {
+        const found = groups.filter((pages) => isFound(pages, typed));
+        return found.length ? [headingOf(type, label, `${found.length}/${groups.length}`), boxesOf(found)] : [];
+      }
       // Leave out types that the airport does not have, or that are filtered out.
       if (!groups.length || (only !== "all" && only !== type)) return [];
-      const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
-      const heading = make("div", `kind t-${type}`);
-      heading.append(make("h2", "", label), make("small", "", switches ? `${shown.length}/${groups.length}` : groups.length));
-      if (switches) heading.append(switches);
-      const boxes = make("div", "boxes");
-      boxes.append(...shown.map((pages) => chartBox(pins, pages)));
+      if (type !== "iap") return [headingOf(type, label, groups.length), boxesOf(groups)];
+      // Approaches show if both their kind and their runway are on.
+      const { shown: ofKinds, switches } = pickApproaches(groups);
+      const { inUse, wheel, below } = pickRunways(groups);
+      const shown = ofKinds.filter((pages) => inUse.includes(pages));
+      const count = switches || shown.length < groups.length ? `${shown.length}/${groups.length}` : groups.length;
+      const heading = headingOf(type, label, count, switches, wheel);
       // Also after someone changed the switches, because the FAA may have added a kind since. Not when
-      // everything is off, which hides every runway.
-      const hidden = switches && savedKinds()?.length !== 0 ? hiddenRunways(groups, shown) : [];
-      if (!hidden.length) return [heading, boxes];
-      return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
-    }));
+      // everything is off, which hides every runway. Runways switched off with the wheel have a line of their own.
+      const hidden = switches && savedKinds()?.length !== 0 ? hiddenRunways(inUse, shown) : [];
+      if (hidden.length) below.push(make("p", "off-note", `Switched off: ${hidden.join(", ")}`));
+      return [heading, ...below, boxesOf(shown)];
+    });
+    if (typed.length && !parts.length) parts.push(make("p", "hint", "No chart found at this airport."));
+    redraw(byId("charts"), parts);
   }
 
   // ---- Chart viewer ----
