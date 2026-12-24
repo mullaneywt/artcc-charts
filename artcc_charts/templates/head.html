@@ -23,7 +23,9 @@ var pagePath = location.pathname;
 try { pagePath = decodeURIComponent(pagePath); } catch (e) {}
 var isDev = pagePath.includes("/dev/");
 var STORAGE_PREFIX = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
-if (isDev) document.documentElement.classList.add("dev");
+// The DEV COPY label is only for the published dev copy. A copy opened from a folder whose path happens
+// to hold /dev/ (C:\dev\charts) is not one. Its saved data keeps the name it already has, so nothing is lost.
+if (isDev && location.protocol !== "file:") document.documentElement.classList.add("dev");
 // Runs before the page is drawn, so that it never flashes in the wrong colors or text size.
 function applyLook() {
   var colors, text;

@@ -957,7 +957,8 @@
   function openFromLink() {
     let parts;
     try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
-    const [code, linkedType, name] = parts;
+    // Links are written in small letters. One typed by hand may not be (#DEN/IAP/ILS-OR-LOC-RWY-16L).
+    const [code, linkedType, name] = parts.map((part, i) => i ? part.toLowerCase() : part);
     const type = currentType(linkedType, name);
     if (!code) return;
     const airports = window.CHARTS[CENTER];
