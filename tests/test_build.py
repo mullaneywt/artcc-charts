@@ -572,6 +572,15 @@ class SampleTest(unittest.TestCase):
 class FetchTest(unittest.TestCase):
     """What happens to FAA files of the wrong kind."""
 
+    def test_good_files_with_the_faas_date_are_accepted(self):
+        """A download is dated by the FAA after it is written, which must not look like a change."""
+        with tempfile.TemporaryDirectory() as name:
+            files = sample.write(Path(name) / "2612")
+            for path in files.values():
+                os.utime(path, (1790000000, 1790000000))
+            with mock.patch.object(fetch, "download", side_effect=lambda url, target: target):
+                self.assertEqual(fetch.fetch_cycle(Cycle.at(NOW), Path(name)), files)
+
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
         for wrong in (None, "metafile", "airports", "airspace"):

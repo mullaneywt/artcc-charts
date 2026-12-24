@@ -259,6 +259,7 @@ class InputGuardTest(unittest.TestCase):
             opened.assert_not_called()
             self.assertEqual(victim.read_bytes(), b"external")
 
+    @unittest.skipUnless(fetch._CACHE_DIR_FDS, "Windows does not let anyone replace a file or folder that is in use")
     def test_cache_parent_swap_cannot_redirect_a_download_or_304(self):
         """A directory replaced by a link during the request stays outside every cache operation."""
         class Response(io.BytesIO):
@@ -292,6 +293,7 @@ class InputGuardTest(unittest.TestCase):
                 self.assertEqual((moved / "file").read_bytes(), b"cached" if not_modified else BODY)
                 self.assertEqual({p.name for p in moved.iterdir()}, {"file"})
 
+    @unittest.skipUnless(fetch._CACHE_DIR_FDS, "Windows does not let anyone replace a file or folder that is in use")
     def test_cache_parent_swap_cannot_redirect_invalid_file_deletion(self):
         """Rejecting a damaged cache file cannot delete a file beyond a swapped parent."""
         with tempfile.TemporaryDirectory() as name:
@@ -398,6 +400,7 @@ class InputGuardTest(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"changed while downloading")
             self.assertEqual({p.name for p in folder.iterdir()}, {"file"})
 
+    @unittest.skipUnless(fetch._CACHE_DIR_FDS, "Windows does not let anyone replace a file or folder that is in use")
     def test_replaced_temporary_path_is_not_published(self):
         """A different file placed at the temporary path cannot replace the cache."""
         with tempfile.TemporaryDirectory() as name:

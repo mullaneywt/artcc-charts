@@ -15,6 +15,7 @@ SUMMARY = json.dumps({"cycle": "2612", "centers": {"ZDV": {"airports": 125, "cha
 
 
 @unittest.skipUnless(all(map(shutil.which, ("bash", "curl", "jq"))), "needs bash, curl and jq, which GitHub's runners have")
+@unittest.skipIf(os.name == "nt", "GitHub runs this script on Linux only")
 class LiveSummaryTest(unittest.TestCase):
     """What the script does with each answer from the site."""
 

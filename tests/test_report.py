@@ -32,6 +32,7 @@ def issue(number, title, author=BOT) -> dict:
 
 
 @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "needs bash and jq, which GitHub's runners have")
+@unittest.skipIf(os.name == "nt", "GitHub runs this script on Linux only")
 class ReportTest(unittest.TestCase):
     """Which issue commands each outcome of a publish run leads to."""
 
