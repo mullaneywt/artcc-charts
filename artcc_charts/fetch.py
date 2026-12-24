@@ -37,6 +37,7 @@ HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 # No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
 MAX_BYTES = 200_000_000
+# The most to read of an answer nobody needs, to keep its connection for the next request.
 MAX_DRAIN_BYTES = 1_000_000
 
 

@@ -90,6 +90,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | A size or spacing | `static/style.css`. Change the first number in `calc(...)`, and check all three text sizes |
 | Text on the About page | `templates/about.html` |
 | Text on the first page | `templates/index.html`, and `static/index.js` for "Your centers" and similar headings |
+| Add a page | Put its template in `templates/`, and its name in `OTHER_PAGES` in `render.py` |
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
 | Which center an airport is under | `overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |

@@ -31,10 +31,11 @@ from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
                     read_index, read_overrides)
-from .render import write_site
+from .render import OTHER_PAGES, write_site
 
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
+# The entry of build.json that lists every file of the site. See mark_site_files.
 MANIFEST_KEY = "files"
 # Files that macOS and Windows add on their own to a folder that someone has looked into. They are
 # nobody's work, so they do not make a folder one that must be kept, and they go when it is replaced.
@@ -114,7 +115,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", "about.html", "preferences.html"}
+        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", *OTHER_PAGES}
         if summary:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())

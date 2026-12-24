@@ -208,7 +208,7 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.glob("Z*.html")), ["ZAN.html", "ZDV.html", "ZOB.html"])
             self.assertEqual(run(), (0, False))
             before = (out / "ZDV.html").read_text()
-            self.assertEqual(run("--force", broken=["ZDV DEN", "ZDV COS", "ZOB CLE", "ZAN ANC"]), (1, True))
+            self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
             # With enough centers, one chart that does not open is only noted.
             with mock.patch.object(cli, "CENTERS_PER_BROKEN_CHART", 3):
@@ -252,6 +252,17 @@ class CommandTest(unittest.TestCase):
             self.assertTrue(cli.is_safe_to_replace(folder))
             (folder / "data" / "site.js").write_text("window.SITE={")  # stopped during the write
             self.assertTrue(cli.is_safe_to_replace(folder))
+
+    def test_a_new_page_needs_no_other_change(self):
+        """A page added to OTHER_PAGES is recognized as ours, so the site that has it can be replaced."""
+        with tempfile.TemporaryDirectory() as name:
+            site = Path(name) / "site"
+            render.write_site(load(sample.write(Path(name) / "faa")), site)
+            self.assertTrue(cli.is_safe_to_replace(site))
+            (site / "help.html").write_text("a page")
+            self.assertFalse(cli.is_safe_to_replace(site))
+            with mock.patch.object(cli, "OTHER_PAGES", (*cli.OTHER_PAGES, "help.html")):
+                self.assertTrue(cli.is_safe_to_replace(site))
 
     def test_files_the_system_adds_do_not_stop_a_build(self):
         """Looking into a site with Finder or Explorer leaves files behind, and the site can still be rebuilt."""

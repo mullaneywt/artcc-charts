@@ -38,6 +38,9 @@ HERE = Path(__file__).parent
 # Where head.html leaves room for the page's policy, and the scripts written inside a page.
 POLICY_MARK = "@@policy@@"
 INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+# The pages beside the first page and the center pages. To add one, put its template in templates/ and
+# its name here. __main__.py also reads this, to know which files in a site folder are ours.
+OTHER_PAGES = ("about.html", "preferences.html")
 
 
 def _script(target: Path, statement: str, value) -> None:
@@ -143,8 +146,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
     (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
-    # To add a page, put its template in templates/ and its name here.
-    for name in ("about.html", "preferences.html"):
+    for name in OTHER_PAGES:
         (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

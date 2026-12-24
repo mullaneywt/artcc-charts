@@ -212,7 +212,10 @@ class InputGuardTest(unittest.TestCase):
     def test_malformed_response_headers_fail_cleanly(self):
         """An invalid length or date fails as a download error and leaves no target file."""
         class Response(io.BytesIO):
+            """An answer with the headers given."""
+
             def __init__(self, headers):
+                """Keep the headers, and give BODY as the content."""
                 super().__init__(BODY)
                 self.headers = headers
 
@@ -230,14 +233,18 @@ class InputGuardTest(unittest.TestCase):
     def test_connection_drain_has_a_limit(self):
         """An oversized remainder or error response closes the connection after a bounded read."""
         class EndlessResponse:
+            """An answer that never ends, which notes how much of it was read."""
+
             headers = {}
             reason = "error"
 
             def __init__(self, status):
+                """Start with nothing read."""
                 self.status = status
                 self.requested = []
 
             def read(self, size):
+                """Give as much as is asked for."""
                 self.requested.append(size)
                 return b"x" * size
 
