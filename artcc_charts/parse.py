@@ -42,6 +42,10 @@ IDENT = re.compile(r"[A-Z0-9]{2,5}")
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 # The short code of a procedure, such as BAYLR6: up to six letters or digits, and the revision number.
 PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
+# The revision number that ends a procedure's name, as a word or a digit: DENVER THREE, or DEVLN 1.
+NUMBER_WORDS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE")
+# A procedure's name and its revision, without what may follow: COPTER PRIDE TWO, CONT.1 gives PRIDE and TWO.
+PROCEDURE_NAME = re.compile(rf"(?:COPTER )?(.+?) ({'|'.join(NUMBER_WORDS)}|[1-9])(?=[ ,]|$)")
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 200_000_000  # the FAA's airport file is about 10 MB
 MAX_XML_BYTES = 50_000_000  # the chart index is about 16 MB
@@ -227,11 +231,62 @@ def _procedure_code(chart_type: str, filed: str) -> str:
     """Return the short code of a departure or arrival, such as BAYLR6, or an empty string if it has none."""
     # The FAA writes the code and a fix with a dot between them, in the order they are flown:
     # BAYLR6.BAYLR for a departure, and AALLE.AALLE4 for an arrival. Charts print it the same way.
-    # It cannot be worked out from the name: ALBUQUERQUE THREE is ABQ3. Procedures without one, such as
-    # DENVER THREE, have none on the printed chart either, so nothing is made up for them.
+    # Some procedures, such as DENVER THREE, have none, on the printed chart either. See add_missing_codes.
     first, _, last = filed.partition(".")
     code = {"dp": first, "star": last}.get(chart_type, "")
     return code if PROCEDURE_CODE.fullmatch(code) else ""
+
+
+def _plain(text: str) -> str:
+    """Return a name as words of letters and digits only, so that O'HARE and OHARE are the same."""
+    return " ".join(re.sub(r"[^A-Z0-9]+", " ", text.upper().replace("'", "")).split())
+
+
+def add_missing_codes(airports: list[Airport]) -> None:
+    """Form a short code for departures and arrivals that the FAA lists without one, such as DEN3 for DENVER THREE.
+
+    Controllers type the revision as a digit. What comes before it follows two rules, tried in this order:
+      1. A name of five letters is used as it is: BESSA TWO is BESSA2. In cycle 2613 this gives the FAA's
+         own code for nearly all procedures that have both.
+      2. A procedure named after an airport it serves gets that airport's identifier: DENVER THREE is DEN3,
+         at every airport that has it. The FAA itself does this for most, but not all, such procedures.
+    Other names get no code, because the FAA shortens them in ways that cannot be guessed. The FAA's own
+    codes are never changed. The airports need their airspace class, which picks DEN among Denver's airports.
+    """
+    # Each procedure, by type, name and revision, with every page of it: (airport, chart).
+    procedures: dict[tuple, list] = {}
+    for airport in airports:
+        for chart in airport.charts:
+            match = PROCEDURE_NAME.match(chart.name) if chart.type in ("dp", "star") else None
+            if match:
+                name, number = match.groups()
+                digit = number if number.isdigit() else str(NUMBER_WORDS.index(number) + 1)
+                procedures.setdefault((chart.type, _plain(name), digit), []).append((airport, chart))
+
+    # The names of the procedures that would use an airport's identifier. With two, such as OCEANA and
+    # APOLLO at NTU, neither gets it, because one code must not mean two procedures.
+    names_by_ident: dict[str, set] = {}
+    formed = []  # (identifier, digit, name, pages) of each procedure to name after an airport
+    for (_, name, digit), pages in procedures.items():
+        if any(chart.code for _, chart in pages):
+            for _, chart in pages:
+                names_by_ident.setdefault(chart.code[:-1], set()).add(name)
+        elif re.fullmatch(r"[A-Z]{5}", name):
+            for _, chart in pages:
+                chart.code = name + digit
+        else:
+            named = {airport.ident: airport.airspace_class for airport, _ in pages
+                     if name == _plain(airport.city) or f" {name} " in f" {_plain(airport.name)} "}
+            # Of several airports, the one in the highest class of airspace, if there is only one.
+            best = [ident for ident, letter in named.items() if letter == min(named.values())]
+            for ident in best:
+                names_by_ident.setdefault(ident, set()).add(name)
+            if len(best) == 1:
+                formed.append((best[0], digit, name, pages))
+    for ident, digit, name, pages in formed:
+        if names_by_ident[ident] == {name}:
+            for _, chart in pages:
+                chart.code = ident + digit
 
 
 def read_csv(zip_path: Path, file_name: str, columns: list[str]) -> list[dict[str, str]]:
@@ -314,6 +369,7 @@ def sort_airports_into_centers(index: ChartIndex, responsible: dict[str, str], t
             excluded.append((airport.ident, center))
         else:
             unplaced.append((airport.ident, center))
+    add_missing_codes(list(index.airports.values()))
     for airports in centers.values():
         # Identifiers made of letters first, as on the ZDV site.
         # Class B first, then C, D and E, each in alphabetical order.

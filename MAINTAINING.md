@@ -99,6 +99,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| How departures and arrivals without an FAA code get one, such as DEN3 | `add_missing_codes` in `parse.py` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
