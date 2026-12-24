@@ -50,7 +50,8 @@
   --warn: #f87171; /* warnings, and the DEV COPY label */
 
   /* Airport codes, by airspace class. Class E uses --text. */
-  --class-b: #ef4444; --class-c: #0284c7; --class-d: #22c55e;
+  --class-b: #f55f5f; --class-c: #0c98d8; --class-d: #22c55e;
+  --procedure: #facc15; /* procedure codes in the search results, unlike any airport's color */
 
   /* Chart types. The names are our codes from CHART_TYPES in config.py. */
   --apd: #22c55e; /* airport diagram */
@@ -86,6 +87,7 @@
   --line: #a3a3a3; --text: #303030; --muted: #595959; --bright: #0a0a0a;
   --mark: #404040; --link: #0369a1; --warn: #b91c1c;
   --class-b: #c81e1e; --class-c: #0369a1; --class-d: #166534;
+  --procedure: #8f5f00;
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
   --chart: #cccccc; --chart-on: #b0b0b0; --chart-tint: 0%; --chart-text: #0a0a0a;
@@ -120,6 +122,12 @@ body {
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+/* Text for screen readers only. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* "Skip to charts", out of view until the Tab key reaches it. */
+#skip { position: absolute; left: 6px; top: -60px; z-index: 20; padding: 6px 13px; border: 1px solid var(--line); background: var(--panel-background); color: var(--bright); }
+#skip:focus { top: 6px; }
+#list:focus { outline: none; }
 
 /* ==== Rows across the top ==== */
 .bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--bar-background); padding: calc(3px + 2 * var(--step)) calc(6px - 2 * var(--step)); }
@@ -138,17 +146,24 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-c { color: var(--class-c); }
 .class-d { color: var(--class-d); }
 .class-e { color: var(--text); }
+.procedure { color: var(--procedure); }
 /* One height for all three. A menu otherwise takes its height from the font, which differs by computer. */
 #center, #codes, #search { height: calc(34px + 2 * var(--step)); }
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
 #center { margin-right: 8px; }
 .center-name { margin-right: 12px; color: var(--bright); }
+/* The bar that says the charts have expired has its text on the left and a × at the right end. The × is as
+   high as the bar, and at least 44px wide, to be easy to hit. Colors are further down. */
+#expired { display: flex; justify-content: space-between; gap: 12px; }
+#expired button { flex: none; width: 44px; margin: -6px -12px -6px 0; text-align: center; font-size: calc(20px + var(--grow)); line-height: 1; }
+#expired button:hover { background: #7f1d1d; }
+#expired button:focus-visible { outline-color: #fff; outline-offset: -3px; }
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
-/* The bar that says the charts have expired. */
-#expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
+/* The bars that say the charts have expired, and that pins could not be saved. */
+#expired, #not-saved { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
 /* ==== Search ==== */
 .search { position: relative; flex: 0 1 340px; }
@@ -159,7 +174,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
   background: var(--panel-background); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow));
 }
 #results a, #results p { display: block; margin: 0; padding: 6px 10px; color: var(--text); text-decoration: none; }
-#results a:hover, #results a.selected { background: var(--hover); }
+/* The page color, not --hover, on which the red and blue codes would be hard to read. */
+#results a:hover, #results a.selected { background: var(--page); }
+#results a.selected { box-shadow: inset 3px 0 var(--link); }
 #results small { color: var(--muted); }
 
 /* ==== Pins ==== */
@@ -179,8 +196,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin.active > button:first-child { font-weight: 800; }
 .pin b { color: var(--bright); }
 .pin small { color: var(--muted); }
+.pin:is(.active, :hover) :is(small, button + button) { color: var(--text); }
 /* A pinned chart that is not in this cycle. */
 .pin.gone > button:first-child { text-decoration: line-through; color: var(--muted); }
+.pin > button + button { min-width: 24px; min-height: 24px; }
 .pin .set-pin { display: grid; place-items: center; }
 .pin .set-pin svg { width: 12px; }
 #clear-short { margin-left: auto; color: var(--muted); }
@@ -203,6 +222,8 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 }
 #filters button:hover, .switches button:hover, .title .pages a:hover { color: var(--bright); }
 #filters button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+/* A line under the ones that are on, as under the open airport, because the colors alone differ little. */
+#filters button[aria-pressed="true"], .switches button[aria-pressed="true"], #codes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--mark); }
 /* The kinds of approach (ILS, RNP...), at the right end of the Approaches heading. */
 .switches { margin-left: auto; }
 .switches button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }
@@ -211,6 +232,8 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .kind::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--chart-color); }
 .kind h2 { margin: 0; font-size: calc(14px + var(--step)); font-weight: 600; color: var(--bright); }
 .kind small { font-size: calc(13px + var(--step)); color: var(--muted); }
+/* The runways whose approaches are all switched off. */
+.off-note { margin: 0 0 calc(6px + 2 * var(--step)); font-size: calc(13px + var(--step)); color: var(--muted); }
 /* The chart buttons: as many beside each other as fit, each at least 124px wide. */
 .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: calc(8px + 2 * var(--step)) calc(7px + var(--step)); }
 /* Messages in place of the list or a chart. */
@@ -226,6 +249,7 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .chart:has(.set-pin.on) { padding-right: 18px; } /* keeps the name clear of the pin */
 .chart > div { min-width: 0; overflow-wrap: anywhere; }
 .chart .open { color: var(--chart-text); text-decoration: none; white-space: pre-line; }
+.chart .offline-missing { display: block; color: var(--muted); font-size: calc(11px + var(--step)); }
 .chart .open::after { content: ""; position: absolute; inset: -1px; } /* the whole button opens the chart */
 .chart:hover { background: var(--lit); }
 .chart.active { background: var(--lit); border-color: var(--chart-color); box-shadow: inset 0 0 0 1px var(--chart-color), var(--chart-shadow); }
@@ -260,11 +284,17 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #dark-chart-button:hover { color: var(--bright); }
 #dark-chart-button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
 #dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#viewer .title.missing .at-faa { margin-left: auto; }
 #viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
 /* The PDF. White, because that is what shows before it loads. */
-.pdf { flex: 1; position: relative; display: flex; min-height: 0; }
+/* .pdfs fills the viewer below the title. Each chart kept loaded has a .pdf box of that full size, one on top
+   of the other. Only the open one is seen: app.js marks the others "kept". They are hidden with visibility,
+   not with display, because a browser unloads a PDF that is not laid out. */
+.pdfs { flex: 1; position: relative; min-height: 0; }
+.pdf { position: absolute; inset: 0; display: flex; }
+.pdf.kept { visibility: hidden; }
 .pdf object { flex: 1; width: 100%; background: #fff; }
 .pdf object p { color: #111827; padding: 16px; }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
@@ -386,7 +416,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .centers input:checked + span { border-color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); color: var(--text); }
 .centers input:checked + span b { color: var(--bright); }
 #storage-off { margin-bottom: 8px; color: var(--warn); }
-#clear-confirm { text-align: right; }
+#clear-buttons { display: flex; justify-content: flex-end; gap: 6px; } /* wraps on phones, below */
+#clear-confirm, #clear-done { text-align: right; }
 #clear-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
 #clear-done { font-size: calc(14px + var(--step)); }
 
@@ -433,6 +464,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
+  #clear-buttons { flex-wrap: wrap; }
   #list { width: 100%; }
   #viewer { display: none; }
   #results { width: 100%; }

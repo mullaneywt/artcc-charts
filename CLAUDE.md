@@ -1,0 +1,87 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+ARTCC Charts is a static site of FAA terminal charts for all 21 ARTCCs, used by VATSIM controllers
+during a session. A Python script turns FAA data into HTML and JavaScript files. There is no server,
+database, bundler or linter. The only dependencies are Jinja and MarkupSafe, and CI uses Python 3.13.
+
+[MAINTAINING.md](MAINTAINING.md) has the table of common changes and the file to edit for each, the
+saved browser data, the release steps, the build error messages and a glossary. Read it before
+changing anything. [BUILDING.md](BUILDING.md) covers the build options and offline copies.
+
+## Commands
+
+    pip install -r requirements.txt
+    python -m unittest                                    # all tests, no network needed
+    python -m unittest tests.test_build                   # one file
+    python -m unittest tests.test_build.CycleTest.test_known_cycles
+    python -m artcc_charts --centers ZDV --force          # quick build of one center, into site/
+    python -m artcc_charts --force                        # all centers, plus the ZDV site in site/zdv/
+
+- Without `--force`, a build does nothing if `site/` already has the current cycle, even when the code changed.
+- With one center you get the single-center version (no center menu). Check changes to the menu, the
+  first page or search in a full build too.
+- A build downloads about 10 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
+  the FAA to a minimum.
+- The tests hardly touch the browser code. After changing JavaScript, HTML or CSS, open `site/index.html`
+  in a browser, use the affected feature, and look for errors in the console.
+
+## Branches
+
+- Branch from `dev` and open pull requests against `dev`. Do not commit directly to `dev` without the
+  owner's approval, and never commit or merge to `main`.
+- `main` is the live site, and a push to it publishes. `dev` reaches it through a release pull request,
+  which the owner approves and which must be a merge commit, not a squash.
+- `publish.yml` on `main` publishes everything, including the dev copy (`dev.yml` only starts it). A
+  change to `publish.yml` or the scripts in `.github/` on `dev` has no effect until it is released.
+- In `publish.yml`, the dev branch builds in its own job so that unreleased code cannot touch the live
+  site. Keep it that way.
+
+## Architecture
+
+`__main__.py` runs `fetch.py` → `parse.py` → `checks.py` → `render.py`. The new site is written to
+`site.new/` and swapped in only when complete, so a failed download or check leaves the old site up.
+`build.json` is written last and marks a folder as a finished site. The next build compares itself with
+it. Do not edit or rely on `last-build.json`: only the publish workflow uses it, and it is being retired.
+
+`offline.py` runs only with `--offline`. The live site never uses it.
+
+In the browser, a center page such as `ZDV.html` loads, in order, the script inside `head.html`,
+`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js` and `app.js`. These are
+plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
+because the site must also work opened from a folder.
+
+`app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
+function rebuilds that part of the page from scratch.
+
+The same code makes four published sites (full, ZDV only, and a dev copy of each) on one web address.
+`STORAGE_PREFIX` in `head.html` keeps their saved data apart, so build every storage key from it.
+
+## Things that break easily
+
+- **Saved browser data.** Pins, recent charts and preferences must survive every change. Do not rename
+  keys or change their formats without still reading the old ones. The codes in `CHART_TYPES`, `CENTERS`
+  and `APPROACH_KINDS` are saved too. List new keys in MAINTAINING.md.
+- **Files of two versions.** Browsers keep files for ten minutes, so pages ask for every script, style
+  and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
+  (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
+- **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
+- **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, and
+  scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
+  handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
+- **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in
+  `render.py` writes a preload line for every `<script src="..."></script>` right after it. It finds only tags
+  written exactly like that. Without the lines the scripts load one after another, about three times slower.
+- **FAA text is untrusted.** `parse.py` cleans it, Jinja escapes it, and the JavaScript adds it with
+  `make()` or `textContent`, never `innerHTML`.
+- **Failed checks.** Find out what changed in the FAA's data before loosening a limit in `config.py`.
+
+## Conventions
+
+- The owner wants people to be able to maintain this code by hand. Every Python module, class, method and
+  function needs at least a one-line docstring, tests included. Comment the other languages as generously,
+  and use `{# #}` in templates so that comments do not reach visitors.
+- Keep comments, MAINTAINING.md and BUILDING.md in step with the code. README.md is only for the site's visitors.
+- Use ZDV as the example and default ARTCC in documentation and options, unless told otherwise.

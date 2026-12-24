@@ -1,14 +1,31 @@
 {# Goes inside the <head> of every page: the styles, and a script that must run before anything is
    drawn. It is written in older JavaScript (var, and function in place of arrows) like the other
    scripts inside the pages. STORAGE_PREFIX and applyLook are used by all of the files in static/. #}
+{# render.py writes the policy in place of the mark. An offline copy is opened from a folder, where
+   browsers do not agree on what a policy means, so it has none. The line after it keeps the address of
+   the page from being sent to the FAA with each chart.
+   render.py also writes, in place of the second mark, a line for each script file at the bottom of the
+   page, which starts loading them all at once. Without those lines, Chrome and Edge load them one after
+   another on a page with a policy, which is much slower. Keep the mark right after the policy. #}
+{% if not offline %}
+<meta http-equiv="Content-Security-Policy" content="@@policy@@">
+@@preloads@@
+{% endif %}
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v={{ version }}">
 <script>
 // Every copy of the site shares one web address, so each saves under its own names:
 // artcc. for the full site, artcc-zdv. for a single center, artcc-dev. for the dev copy.
-var isDev = location.pathname.includes("/dev/");
+// Decoded first, because a server also answers to /%64ev/, which is /dev/ spelled another way. Without
+// this, the dev copy opened that way would use the live site's saved data.
+var pagePath = location.pathname;
+try { pagePath = decodeURIComponent(pagePath); } catch (e) {}
+var isDev = pagePath.includes("/dev/");
 var STORAGE_PREFIX = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
-if (isDev) document.documentElement.classList.add("dev");
+// The DEV COPY label is only for the published dev copy. A copy opened from a folder whose path happens
+// to hold /dev/ (C:\dev\charts) is not one. Its saved data keeps the name it already has, so nothing is lost.
+if (isDev && location.protocol !== "file:") document.documentElement.classList.add("dev");
 // Runs before the page is drawn, so that it never flashes in the wrong colors or text size.
 function applyLook() {
   var colors, text;
@@ -16,8 +33,9 @@ function applyLook() {
     colors = localStorage.getItem(STORAGE_PREFIX + "colors");
     text = localStorage.getItem(STORAGE_PREFIX + "text-size");
   } catch (e) {}
-  document.documentElement.dataset.colors = colors || "dark";
-  document.documentElement.dataset.text = text || "normal";
+  // Anything else, such as a damaged value, counts as no choice. Name a new color scheme or text size here too.
+  document.documentElement.dataset.colors = /^(blue|dark|light)$/.test(colors) ? colors : "dark";
+  document.documentElement.dataset.text = /^(smaller|normal|larger)$/.test(text) ? text : "normal";
 }
 applyLook();
 try {
@@ -28,4 +46,19 @@ try {
 } catch (e) {}
 window.addEventListener("storage", applyLook);
 window.addEventListener("pageshow", applyLook);
+// Browsers keep each file of the site for ten minutes, so just after an update a visitor can have files
+// of two versions, which do not work together. VERSION is the build that wrote this page (see _version
+// in render.py). The page adds it to the address of each file it loads, as in app.js?v=..., so a new
+// page always gets new files. An old page can still be sent a new file. Each page calls this right
+// after data/site.js, which names its own build, and an old page then loads itself again, once.
+var VERSION = "{{ version }}";
+function checkVersion() {
+  if (!window.SITE || !SITE.version || SITE.version === VERSION) return;
+  try {
+    // Remembered for this tab, so that a server which keeps sending the old page cannot make it reload forever.
+    if (sessionStorage.getItem(STORAGE_PREFIX + "reloaded") === SITE.version) return;
+    sessionStorage.setItem(STORAGE_PREFIX + "reloaded", SITE.version);
+  } catch (e) { return; }
+  location.reload();
+}
 </script>

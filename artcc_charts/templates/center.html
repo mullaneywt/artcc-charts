@@ -12,6 +12,8 @@
 {% include "head.html" %}
 </head>
 <body data-center="{{ center }}">
+{# Seen only while a keyboard user is on it, to get past the rows of airports. #}
+<button id="skip">Skip to charts</button>
 <header>
   <div class="bar menu">
 {# A single-center site shows its name in place of the menu. The menu stays, hidden, for app.js. #}
@@ -29,7 +31,7 @@
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
     <div class="search">
-      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
+      <input id="search" type="search" placeholder="Find airport or procedure" aria-label="Find an airport or a procedure code{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
       <div id="results" hidden></div>
     </div>
   </div>
@@ -45,23 +47,24 @@
   </nav>
   {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
-  <div class="bar echo" id="echo" hidden>
+  <div id="not-saved" role="alert" hidden>Your pins could not be saved, because this browser's storage is full or switched off. Changes to them are lost when you leave this page.</div>
+  <div class="bar echo" id="echo" role="group" aria-label="ECHO airports" hidden>
 {# The full list behind the ECHO button. #}
 {% for a in echo_airports %}
     <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
   </div>
-  <div class="bar pins" id="pins" aria-label="Pinned charts" hidden></div>
-  <div class="bar pins" id="recent" aria-label="Recent charts" hidden></div>
+  <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
+  <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
 </header>
 <main>
   {# The left side: the airport name, the chart type buttons and the charts. #}
-  <section id="list" aria-label="Charts">
+  <section id="list" aria-label="Charts" tabindex="-1">
     <div class="airport">
       <h1 id="heading" hidden></h1>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
-    <div id="filters" hidden></div>
+    <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>
   {# The right side: the open chart. #}
@@ -91,10 +94,11 @@
 </svg>
 {% include "footer.html" %}
 <noscript><p class="hint">This site needs JavaScript.</p></noscript>
-{# The order matters. See the top of static/shared.js. #}
-<script src="data/site.js"></script>
-<script src="data/{{ center }}.js"></script>
-<script src="shared.js"></script>
-<script src="app.js"></script>
+{# The order matters. See the top of static/shared.js. The ?v= part and checkVersion are explained in head.html. #}
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="data/{{ center }}.js?v={{ version }}"></script>
+<script src="shared.js?v={{ version }}"></script>
+<script src="app.js?v={{ version }}"></script>
 </body>
 </html>

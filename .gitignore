@@ -1,10 +1,9 @@
 # Files that are made by a build or a test run, and do not belong in the repository.
-# dev-copy/ is used only by .github/build-dev.sh.
-dev-copy/
 cache/
 site/
 site.new/
 site.old/
+.*.rejected-*/
 __pycache__/
 offline/
 offline.new/

@@ -15,18 +15,23 @@ Connection and last_changed() are for the thousands of small PDFs of an offline 
 
 from __future__ import annotations
 
+import errno
 import gzip
 import http.client
 import os
-import shutil
+import secrets
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from base64 import b64encode
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import unquote, urlsplit
 
 from .config import METAFILE_URL, NASR_URL
@@ -35,16 +40,34 @@ from .cycle import Cycle
 # How the script names itself to the FAA, and how often it tries a failed download.
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
+# No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
+MAX_BYTES = 200_000_000
+MAX_DRAIN_BYTES = 1_000_000
 
 
 class NotAtFAA(RuntimeError):
     """The FAA has no file at this address."""
 
 
+class _StaysAtFAA(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to the same server, or to another FAA one over https."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Refuse the redirect, or leave it to the standard library."""
+        old, new = urlsplit(req.full_url), urlsplit(newurl)
+        same_server = (old.scheme, old.netloc) == (new.scheme, new.netloc)
+        if not same_server and not (new.scheme == "https" and (new.hostname or "").endswith(".faa.gov")):
+            raise urllib.error.HTTPError(req.full_url, code, f"redirected away from the FAA, to {newurl!r}", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_StaysAtFAA)
+
+
 def _open(url: str, method: str = "GET", **headers: str):
     """Send a request to the FAA and return the open response."""
     request = urllib.request.Request(url, headers={**HEADERS, **headers}, method=method)
-    return urllib.request.urlopen(request, timeout=120)
+    return _opener.open(request, timeout=120)
 
 
 class Connection:
@@ -81,6 +104,16 @@ class Connection:
         self.http.request(method, site.path + (f"?{site.query}" if site.query else ""), headers={**HEADERS, **headers})
         return self.http.getresponse()
 
+    def _drain(self, response: http.client.HTTPResponse) -> None:
+        """Read a small remainder for reuse, or close a connection with a larger response."""
+        left = MAX_DRAIN_BYTES
+        while left > 0:
+            piece = response.read(min(left, 1 << 16))
+            if not piece:
+                return
+            left -= len(piece)
+        self.close()
+
     @contextmanager
     def open(self, url: str, method: str = "GET", **headers: str):
         """Give the open response, like _open. After any problem, the next request connects again."""
@@ -95,11 +128,11 @@ class Connection:
                 self.close()  # servers drop idle connections, so that is no failure yet
                 response = self._send(url, method, headers)
             if response.status != 200:
-                response.read()
+                self._drain(response)
                 raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
             # The caller's `with` block runs here, and then this carries on.
             yield response
-            response.read()  # anything left over would get in the way of the next answer
+            self._drain(response)  # anything left over would get in the way of the next answer
         except urllib.error.HTTPError:
             raise  # an answer like any other, so the connection is still good
         except BaseException:
@@ -113,20 +146,116 @@ class Connection:
             self.http = None
 
 
-def _save(response, partial: Path) -> None:
-    """Write a response to a file, unzipped, and give the file the date the FAA last changed it."""
+def _save(response, out: BinaryIO) -> float | None:
+    """Write an unzipped response and return the date the FAA last changed it."""
     zipped = response.headers.get("Content-Encoding") == "gzip"
-    with open(partial, "wb") as out:
-        # A download cut short raises EOFError when zipped. Otherwise the size shows it.
-        shutil.copyfileobj(gzip.GzipFile(fileobj=response) if zipped else response, out)
+    # A download cut short raises EOFError when zipped. Otherwise the size shows it.
+    source = gzip.GzipFile(fileobj=response) if zipped else response
+    # In pieces, to stop at MAX_BYTES. A small zipped answer can unpack to any size.
+    size = 0
+    while piece := source.read(1 << 16):
+        size += len(piece)
+        if size > MAX_BYTES:
+            raise OSError("far larger than any FAA file")
+        out.write(piece)
     expected = response.headers.get("Content-Length")
-    if expected and not zipped and partial.stat().st_size != int(expected):
-        raise OSError("incomplete download")
+    if expected and not zipped:
+        if not expected.isascii() or not expected.isdecimal():
+            raise OSError("invalid Content-Length")
+        try:
+            length = int(expected)
+        except ValueError:
+            raise OSError("invalid Content-Length") from None
+        if size != length:
+            raise OSError("incomplete download")
     # Put the FAA's date on the file, for If-Modified-Since next time.
     changed = response.headers.get("Last-Modified")
     if changed:
-        moment = parsedate_to_datetime(changed).timestamp()
-        os.utime(partial, (moment, moment))
+        try:
+            return parsedate_to_datetime(changed).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            raise OSError("invalid Last-Modified") from None
+    return None
+
+
+_CACHE_DIR_FDS = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") \
+    and {os.open, os.mkdir, os.stat, os.unlink, os.rename} <= os.supports_dir_fd \
+    and os.stat in os.supports_follow_symlinks
+
+
+def is_link(path: Path) -> bool:
+    """True for a symbolic link, or a Windows junction, which is a link that anyone may make."""
+    return path.is_symlink() or path.is_junction()
+
+
+def _open_cache_parent(target: Path, create: bool = True) -> int | None:
+    """Open the file's parent without following a replaceable ancestor link."""
+    parent = Path(os.path.abspath(target.parent))
+    if not _CACHE_DIR_FDS:
+        if any(is_link(part) for part in (parent, *parent.parents)):
+            raise OSError("a cache folder contains a link")
+        if create:
+            parent.mkdir(parents=True, exist_ok=True)
+        elif not parent.is_dir():
+            raise OSError("cache folder is missing")
+        if any(is_link(part) for part in (parent, *parent.parents)):
+            raise OSError("a cache folder contains a link")
+        return None
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(parent.anchor, flags)
+    try:
+        for part in parent.parts[1:]:
+            try:
+                next_fd = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(part, flags, dir_fd=fd)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                    raise
+                # A system-owned link such as /var cannot be replaced by a regular user.
+                link = os.stat(part, dir_fd=fd, follow_symlinks=False)
+                ancestor = os.fstat(fd)
+                if not stat.S_ISLNK(link.st_mode) or link.st_uid != 0 or ancestor.st_uid != 0 \
+                        or ancestor.st_mode & 0o022:
+                    raise
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _cache_stat(target: Path, parent_fd: int | None = None) -> os.stat_result | None:
+    """Inspect a cached file without following a link placed at its path."""
+    try:
+        found = (target.lstat() if parent_fd is None else
+                 os.stat(target.name, dir_fd=parent_fd, follow_symlinks=False))
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(found.st_mode):
+        raise OSError("cached file is not a regular file")
+    return found
+
+
+def _same_file(before: os.stat_result | None, after: os.stat_result | None) -> bool:
+    """True if a conditional response still refers to the cached file we asked about."""
+    if before is None or after is None:
+        return before is after
+    # Windows gives one ctime for a path and another for the same file once it is open, so it says
+    # nothing there. Comparing it would refuse every FAA file.
+    if os.name != "nt" and before.st_ctime_ns != after.st_ctime_ns:
+        return False
+    return (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) \
+        == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
 
 
 def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"",
@@ -137,32 +266,107 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
     such as b"%PDF". connection is an open Connection to use, in place of a new one each time.
     Raises NotAtFAA if there is no such file, or RuntimeError after ATTEMPTS failed tries.
     """
+    try:
+        parent_fd = _open_cache_parent(target)
+    except OSError as error:
+        raise RuntimeError("unsafe cache folder") from error
+    try:
+        return _download_in_cache(url, target, quiet, starts_with, connection, parent_fd)
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
+
+
+def _download_in_cache(url: str, target: Path, quiet: bool, starts_with: bytes,
+                       connection: Connection | None, parent_fd: int | None) -> Path:
+    """Use one held cache folder for all checks, temporary files, and replacements."""
     open_url = connection.open if connection else _open
     headers = {"Accept-Encoding": "gzip"}  # the chart index is 16 MB, or 0.6 MB zipped
-    if target.exists():
-        headers["If-Modified-Since"] = formatdate(target.stat().st_mtime, usegmt=True)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    # Written under another name first, so that a half-finished file never looks like a good one.
-    partial = target.with_name(target.name + ".part")
+    try:
+        cached = _cache_stat(target, parent_fd)
+    except OSError as error:
+        raise RuntimeError(f"unsafe cached file {target.name}: {error}") from error
+    if cached is not None:
+        headers["If-Modified-Since"] = formatdate(cached.st_mtime, usegmt=True)
+    # An exclusive, unpredictable name avoids opening an existing .part link or file.
     for attempt in range(1, ATTEMPTS + 1):
+        partial = None
+        written_file = None
         try:
-            with open_url(url, **headers) as response:
-                _save(response, partial)
-            with open(partial, "rb") as file:
-                if file.read(len(starts_with)) != starts_with:
-                    raise OSError("not the expected kind of file")
-            partial.replace(target)
+            # Keep the temporary descriptor open through the identity check. If its path is
+            # replaced, the original inode cannot be reused while that descriptor is open.
+            with ExitStack() as opened:
+                with open_url(url, **headers) as response:
+                    if parent_fd is None:
+                        file = opened.enter_context(tempfile.NamedTemporaryFile(
+                            mode="w+b", prefix=f".{target.name}.", suffix=".part",
+                            dir=target.parent, delete=False))
+                        partial = Path(file.name)
+                    else:
+                        temp_name = f".{target.name}.{secrets.token_hex(16)}.part"
+                        temp_fd = os.open(temp_name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                          0o600, dir_fd=parent_fd)
+                        partial = temp_name
+                        try:
+                            file = os.fdopen(temp_fd, "w+b")
+                        except BaseException:
+                            os.close(temp_fd)
+                            raise
+                        opened.enter_context(file)
+                    changed = _save(response, file)
+                    file.flush()
+                    file.seek(0)
+                    if file.read(len(starts_with)) != starts_with:
+                        raise OSError("not the expected kind of file")
+                    if changed is not None and parent_fd is not None:
+                        if os.utime in os.supports_fd:
+                            os.utime(file.fileno(), (changed, changed))
+                        else:
+                            os.utime(partial, (changed, changed), dir_fd=parent_fd,
+                                     follow_symlinks=False)
+                    written_file = os.fstat(file.fileno())
+                if not _same_file(cached, _cache_stat(target, parent_fd)):
+                    raise OSError("cached file changed during download")
+                current_temp = _cache_stat(partial if parent_fd is None else Path(partial), parent_fd)
+                if current_temp is None or (written_file.st_dev, written_file.st_ino) != (
+                        current_temp.st_dev, current_temp.st_ino):
+                    raise OSError("temporary file changed during download")
+                if parent_fd is None:
+                    # Windows cannot replace a file that is open here, or date it other than by name.
+                    # An offline copy needs the FAA's date, to know which charts it already has.
+                    file.close()
+                    if changed is not None:
+                        os.utime(partial, (changed, changed))
+                    partial.replace(target)
+                else:
+                    os.rename(partial, target.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
             if not quiet:
                 print(f"Downloaded {url}")
             return target
-        except (OSError, EOFError, http.client.HTTPException) as error:
+        # The last two: a size or date that makes no sense, and damaged zipped data.
+        except (OSError, EOFError, http.client.HTTPException, ValueError, zlib.error) as error:
             # Any answer but 200 arrives here as an error, also the harmless 304.
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
+                try:
+                    current = _cache_stat(target, parent_fd)
+                except OSError as changed:
+                    raise RuntimeError(f"unsafe cached file {target.name}: {changed}") from changed
+                if cached is None or not _same_file(cached, current):
+                    raise RuntimeError(f"cached file {target.name} changed during download") from error
                 if not quiet:
                     print(f"No change to {url}")
                 return target
             _wait_or_give_up(url, attempt, error)
+        finally:
+            if partial is not None:
+                if parent_fd is None:
+                    partial.unlink(missing_ok=True)
+                else:
+                    try:
+                        os.unlink(partial, dir_fd=parent_fd)
+                    except FileNotFoundError:
+                        pass
     raise AssertionError("unreachable")  # the last try above always returns or raises
 
 
@@ -182,7 +386,7 @@ def last_changed(url: str, connection: Connection) -> float | None:
         try:
             with connection.open(url, "HEAD") as response:
                 return parsedate_to_datetime(response.headers["Last-Modified"]).timestamp()
-        except (OSError, http.client.HTTPException, TypeError, ValueError) as error:  # the last two: no date
+        except (OSError, http.client.HTTPException, TypeError, ValueError, OverflowError) as error:
             try:
                 _wait_or_give_up(url, attempt, error)
             except NotAtFAA:
@@ -192,14 +396,45 @@ def last_changed(url: str, connection: Connection) -> float | None:
 
 def reject_wrong_file(path: Path) -> None:
     """Delete a file that is not what the FAA should have sent, such as an error page, so a later run gets it again."""
-    if path.suffix == ".zip":
-        good = zipfile.is_zipfile(path)
-    else:
-        with open(path, "rb") as file:
-            good = b"<digital_tpp" in file.read(1000)
-    if not good:
-        path.unlink()
-        raise RuntimeError(f"the FAA sent something else in place of {path.name}. Run this again later.")
+    try:
+        parent_fd = _open_cache_parent(path, create=False)
+    except OSError as error:
+        raise RuntimeError("unsafe cache folder") from error
+    try:
+        if parent_fd is None and path.is_symlink():
+            raise RuntimeError(f"unsafe cached file {path.name}")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(path.name if parent_fd is not None else path, flags,
+                         **({"dir_fd": parent_fd} if parent_fd is not None else {}))
+        except OSError as error:
+            raise RuntimeError(f"unsafe cached file {path.name}") from error
+        with os.fdopen(fd, "rb") as file:
+            original = os.fstat(file.fileno())
+            if not stat.S_ISREG(original.st_mode):
+                raise RuntimeError(f"unsafe cached file {path.name}")
+            if path.suffix == ".zip":
+                good = zipfile.is_zipfile(file)
+            else:
+                good = b"<digital_tpp" in file.read(1000)
+                # The end must be there too. The FAA could post a file that is cut short.
+                file.seek(max(0, original.st_size - 1000))
+                good = good and b"</digital_tpp>" in file.read()
+        try:
+            current = _cache_stat(path, parent_fd)
+        except OSError as error:
+            raise RuntimeError(f"unsafe cached file {path.name}: {error}") from error
+        if not _same_file(original, current):
+            raise RuntimeError(f"cached file {path.name} changed during validation")
+        if not good:
+            if parent_fd is None:
+                path.unlink()
+            else:
+                os.unlink(path.name, dir_fd=parent_fd)
+            raise RuntimeError(f"the FAA sent something else in place of {path.name}. Run this again later.")
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
 
 
 def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
@@ -223,5 +458,5 @@ def is_pdf(url: str) -> bool:
     try:
         with _open(url, "HEAD") as response:
             return response.status == 200 and "pdf" in response.headers.get("Content-Type", "").lower()
-    except (OSError, http.client.HTTPException):
+    except (OSError, http.client.HTTPException, ValueError):  # the last: a name that cannot be an address
         return False

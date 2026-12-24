@@ -21,7 +21,7 @@
     <h2 class="above" id="colors-title">Color scheme</h2>
     <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
 {# A tile for each color scheme, with a small picture of the page (the "mini" part) in its colors.
-   The colors come from the scheme of the same name in style.css. To add a scheme, add it there and here. #}
+   The colors come from the scheme of the same name in style.css. To add a scheme, add it there, here and in applyLook in head.html. #}
 {% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
       <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
         <span class="mini" data-colors="{{ value }}" aria-hidden="true">
@@ -72,7 +72,8 @@
     {# The same buttons as above the charts. The names come from CHART_TYPES in config.py. #}
     <div class="choice-row many" role="radiogroup" aria-labelledby="type-title">
       <label title="Every chart"><input type="radio" name="type" value="all"><span>All</span></label>
-{% for code, label, short, _ in chart_types %}
+{# Not "Other", which has no FAA codes of its own and is normally empty. #}
+{% for code, label, short, faa_codes in chart_types if faa_codes %}
       <label title="{{ label }}"><input type="radio" name="type" value="{{ code }}"><span>{{ short }}</span></label>
 {% endfor %}
     </div>
@@ -82,8 +83,8 @@
     <p class="note above">For airports with more than 20 approaches. The switches on an airport's page override this for that airport. An airport with none of the kinds you pick shows all.</p>
     {# Like APPROACH_KINDS in app.js, in the order of KIND_ORDER. The 20 is MANY_APPROACHES there. #}
     <div class="centers" role="group" aria-labelledby="kinds-title">
-{% for kind, words in [("ILS", "ILS, LOC, LDA"), ("SPEC", "CAT II, III, SA CAT"), ("CONV", "Converging"), ("RNP", "RNAV (RNP)"),
-                       ("GPS", "RNAV (GPS)"), ("VOR", "VOR, TACAN, NDB"), ("VIS", "Visual"), ("OTH", "Other")] %}
+{% for kind, words in [("ILS", "ILS, GLS, LOC, LDA"), ("SPEC", "CAT II, III, SA CAT"), ("CONV", "Converging"), ("RNP", "RNAV (RNP)"),
+                       ("GPS", "RNAV (GPS), GPS"), ("VOR", "VOR, TACAN, NDB"), ("VIS", "Visual"), ("OTH", "Other")] %}
       <label><input type="checkbox" name="approaches" value="{{ kind }}"><span><b>{{ kind }}</b> <small>{{ words }}</small></span></label>
 {% endfor %}
     </div>
@@ -127,10 +128,15 @@
       <p class="note">Your pins, recent charts and airports, last center, approach switches and preferences.</p>
     </div>
     <div>
-      <button class="action danger" id="clear-ask">Clear stored data</button>
+      {# What each one removes is in CLEARS in preferences.js, with the question it asks first. #}
+      <div id="clear-buttons">
+        <button class="action danger" id="clear-recents">Clear recents</button>
+        <button class="action danger" id="clear-pins">Clear pins</button>
+        <button class="action danger" id="clear-all">Clear all stored data</button>
+      </div>
       <div id="clear-confirm" hidden>
-        <p>Clear all of it? The flyer will show again too. This cannot be undone.</p>
-        <button class="action danger" id="clear-yes">Clear everything</button>
+        <p id="clear-question"></p>
+        <button class="action danger" id="clear-yes"></button>
         <button class="action" id="clear-no">Cancel</button>
       </div>
       <p id="clear-done" role="status"></p>
@@ -140,7 +146,8 @@
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This page needs JavaScript.</p></noscript>
-<script src="data/site.js"></script>
-<script src="preferences.js"></script>
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="preferences.js?v={{ version }}"></script>
 </body>
 </html>

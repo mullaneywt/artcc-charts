@@ -1,13 +1,19 @@
 """The cycle dates, the FAA file reader, the checks and the build command."""
 
+import hashlib
+import json
+import os
+import re
+import shutil
 import tempfile
 import unittest
+from base64 import b64encode
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from artcc_charts import __main__ as cli
-from artcc_charts import checks, fetch, parse
+from artcc_charts import checks, fetch, parse, render
 from artcc_charts.cycle import Cycle, parse_faa_date
 from tests import sample
 
@@ -63,6 +69,28 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(data.excluded, [("HNL", "ZHN")])
         self.assertEqual(data.unplaced, [("NWR", "")])
         self.assertEqual(data.unknown_types["XYZ"], 1)
+        self.assertEqual(parse.TYPE_BY_FAA_CODE["DAU"], "dp")  # the notes for RNAV departures
+
+    def test_procedure_codes(self):
+        """Departures and arrivals get the FAA's short code, and anything else in its place is left out."""
+        den = load(sample.write(self.folder)).centers["ZDV"][0]
+        self.assertEqual([(c.name, c.code) for c in den.charts if c.code],
+                         [("AALLE FOUR (RNAV)", "AALLE4"), ("AALLE FOUR (RNAV), CONT.1", "AALLE4"), ("PLAINS TWO", "PLAIN2")])
+        for chart_type, filed, code in [
+                ("dp", "BAYLR6.BAYLR", "BAYLR6"), ("star", "AALLE.AALLE4", "AALLE4"),
+                ("dp", "O431.O43", "O431"),  # named after an airport with digits in its identifier
+                ("dp", "", ""), ("star", "AALLE4", ""), ("dp", "BAYLR.BAYLR6", ""), ("iap", "BAYLR6.BAYLR", ""),
+                ("dp", "<b>6.BAYLR", ""), ("dp", "BAYLR\u0666.BAYLR", ""), ("dp", "MUCHTOOLONG6.BAYLR", "")]:
+            with self.subTest(type=chart_type, filed=filed):
+                self.assertEqual(parse._procedure_code(chart_type, filed), code)
+
+    def test_search_finds_procedure_codes(self):
+        """The search data lists each airport's procedures that have a code, once, whatever their number of pages."""
+        site = self.folder / "site"
+        render.write_site(load(sample.write(self.folder / "faa")), site)
+        airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
+        self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
+        self.assertIn('"ZDV","C",[]]', airports)  # COS has an arrival, but no code for it
 
     def test_override_and_capital_cycle(self):
         """Overrides move an airport, and a capitalized 'Cycle' attribute still works."""
@@ -73,6 +101,114 @@ class ParseTest(unittest.TestCase):
         """Empty tags written the short way are read like any others."""
         files = sample.write(self.folder, index_edit=lambda t: t.replace("<useraction></useraction>", "<useraction/>"))
         self.assertEqual(len(load(files).centers["ZDV"]), 4)
+
+    def test_unusual_identifiers_and_file_names_are_left_out(self):
+        """An airport or chart whose identifier or PDF name could mean something to a browser is skipped."""
+        def add(text):
+            """Add records to the index."""
+            charts = "".join(sample.record("IAP", name, pdf) for name, pdf in [
+                ("GOOD", "GOOD.PDF"), ("FOLDER", "../UP.PDF"), ("ADDRESS", "javascript:X.PDF"), ("LETTERS", "&#1072;.PDF")])
+            airports = "".join(
+                f'<airport_name ID="ODD" apt_ident="{ident}" icao_ident="">{charts}</airport_name>'
+                for ident in ["__proto__", "constructor", "X/Y", "A B", "den", "ODD"])
+            return text.replace("</digital_tpp>", f'<state_code ID="CO"><city_name ID="X">{airports}</city_name></state_code></digital_tpp>')
+        index = parse.read_index(sample.write(self.folder, index_edit=add)["metafile"])
+        self.assertEqual(sorted(set(index.airports) - {a[3] for a in sample.AIRPORTS}), ["ODD"])
+        self.assertEqual([c.pdf for c in index.airports["ODD"].charts], ["GOOD.PDF"])
+
+    def test_text_from_the_faa_stays_on_one_line(self):
+        """Text from the FAA with a line break in it is read as one line."""
+        def edit(text):
+            """Change the index."""
+            return (text.replace('ID="DENVER INTL"', 'ID="DENVER&#10;INTL"')
+                    .replace("<chart_code>XYZ", "<chart_code>XYZ\nX")
+                    .replace("<chart_name>NEW KIND", "<chart_name>NEW\r\nKIND"))
+        files = sample.write(self.folder, index_edit=edit)
+        index = parse.read_index(files["metafile"])
+        den = index.airports["DEN"]
+        everything = [den.name, den.city, *index.unknown_types, *(c.name for c in den.charts)]
+        self.assertIn("DENVER INTL", everything)
+        for text in everything:
+            self.assertIsNone(re.search(r"[\r\n]", text), text)
+
+    def test_an_index_with_a_document_type_is_refused(self):
+        """An index that defines its own entities is not read at all."""
+        files = sample.write(self.folder, index_edit=lambda t: t.replace(
+            "<digital_tpp", '<!DOCTYPE digital_tpp [<!ENTITY a "aaaa">]>\n<digital_tpp', 1))
+        with self.assertRaisesRegex(RuntimeError, "document type"):
+            parse.read_index(files["metafile"])
+
+    def test_utf16_index_cannot_hide_a_document_type(self):
+        """A second XML encoding must not bypass the check for entity declarations."""
+        path = sample.write(self.folder)["metafile"]
+        text = path.read_text().replace('encoding="utf-8"', 'encoding="utf-16"')
+        text = text.replace("<digital_tpp", '<!DOCTYPE digital_tpp [<!ENTITY a "aaaa">]>\n<digital_tpp', 1)
+        path.write_bytes(text.encode("utf-16"))
+        with mock.patch.object(parse.ET, "fromstring") as parser, self.assertRaisesRegex(RuntimeError, "UTF-8"):
+            parse.read_index(path)
+        parser.assert_not_called()
+
+    def test_index_size_limit_applies_to_cached_files(self):
+        """The parser checks the size even when the file came from an earlier download."""
+        path = sample.write(self.folder)["metafile"]
+        with mock.patch.object(parse, "MAX_XML_BYTES", 100), \
+                self.assertRaisesRegex(RuntimeError, "far larger"):
+            parse.read_index(path)
+
+    def test_pages_allow_only_their_own_scripts(self):
+        """Every page names each script written inside it in its policy, and allows no others."""
+        data = load(sample.write(self.folder))
+        render.write_site(data, self.folder / "site")
+        pages = sorted((self.folder / "site").rglob("*.html"))
+        self.assertGreater(len(pages), 6)
+        for page in pages:
+            text = page.read_text(encoding="utf-8")
+            policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
+            self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
+            self.assertIn("object-src https://aeronav.faa.gov;", policy)
+            # A script is either written in the page, with no attributes, or a file of the site.
+            for tag in re.findall(r"<script\b[^>]*>", text):
+                self.assertRegex(tag, r'^<script( src="[\w./-]+\?v=[0-9a-f]{12}")?>$', page.name)
+            scripts = re.findall(r"<script>(.*?)</script>", text, re.DOTALL)
+            self.assertTrue(scripts, page.name)
+            for script in scripts:
+                self.assertIn(f"'sha256-{b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", policy, page.name)
+            # Nothing in a page may need a policy that it does not have.
+            self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
+
+    def test_pages_and_files_carry_the_same_version(self):
+        """A page asks for its files by the build's version, which changes with the data and the scripts."""
+        data = load(sample.write(self.folder))
+
+        def build(name):
+            """Write a site, check that all of it agrees on one version, and return that version."""
+            site = self.folder / name
+            render.write_site(data, site)
+            version = re.search(r'"version":"([0-9a-f]{12})"', (site / "data" / "site.js").read_text()).group(1)
+            for page in ("index.html", "ZDV.html", "preferences.html", "about.html"):
+                text = (site / page).read_text(encoding="utf-8")
+                self.assertIn(f'var VERSION = "{version}";', text, page)
+                self.assertIn(f'href="style.css?v={version}"', text, page)
+                # Every file a page loads is asked for by version, and the check follows site.js at once.
+                files = re.findall(r'<script src="([^"]+)"', text)
+                self.assertTrue(all(file.endswith(f"?v={version}") for file in files), page)
+                if files:
+                    self.assertIn(f'<script src="data/site.js?v={version}"></script>\n<script>checkVersion();</script>', text, page)
+            return version
+
+        first = build("site")
+        self.assertEqual(first, build("same"))
+        # A single-center site has other data, so its own version.
+        self.assertNotEqual(first, re.search(r'"version":"(\w+)"', (self.folder / "site/zdv/data/site.js").read_text()).group(1))
+        data.centers["ZDV"][0].charts[0].name += " CHANGED"
+        changed = build("changed")
+        self.assertNotEqual(first, changed)
+        with mock.patch.object(render, "HERE", self.folder / "package"):
+            # The same site from a copy of the package with one more character in a script.
+            shutil.copytree(Path(render.__file__).parent, self.folder / "package")
+            with open(self.folder / "package" / "static" / "app.js", "a", encoding="utf-8") as script:
+                script.write("\n")
+            self.assertNotEqual(changed, build("script-changed"))
 
     def test_missing_column_is_clear(self):
         """A column the FAA has removed is named in the error."""
@@ -89,9 +225,198 @@ class ParseTest(unittest.TestCase):
             found = checks.find_problems(data, Cycle.at(NOW).next, {"centers": {"ZDV": {"charts": 100}}})
         self.assertEqual(len(found), 2)
 
+    def test_bad_files_are_clear(self):
+        """A damaged index and a badly written override end in a message, not in a Python error."""
+        files = sample.write(self.folder)
+        text = files["metafile"].read_text()
+        for wrong in (text[:len(text) // 2], text.replace("0901Z", "soon")):
+            files["metafile"].write_text(wrong)
+            with self.assertRaisesRegex(RuntimeError, "chart index"):
+                parse.read_index(files["metafile"])
+        moves = self.folder / "overrides.csv"
+        for wrong in ("DEN ZLC", "DEN,ZLC,why", ",ZLC", "DEN,"):
+            moves.write_text(wrong)
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "overrides.csv"):
+                parse.read_overrides(moves)
+
+    def test_reports_overrides_that_match_nothing(self):
+        """An override written with the ICAO code has no effect, so it is named."""
+        self.assertEqual(load(sample.write(self.folder), {"DEN": "ZLC", "KCOS": "ZLC"}).unused_overrides, ["KCOS"])
+
+    def test_pages_load_their_script_files_early(self):
+        """Every page with a policy has a preload line for each of its script files, right after the policy."""
+        data = load(sample.write(self.folder))
+        render.write_site(data, self.folder / "site")
+        for page in sorted((self.folder / "site").rglob("*.html")):
+            text = page.read_text(encoding="utf-8")
+            self.assertNotIn(render.PRELOAD_MARK, text, page.name)
+            files = re.findall(r'<script src="([^"]+)"></script>', text)
+            lines = "".join(f'\n<link rel="preload" href="{src}" as="script">' for src in files)
+            # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
+            self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
+            self.assertEqual(text.count('rel="preload"'), len(files), page.name)
+        # A center page has four script files, and the first page three.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 3)
+
+    def test_offline_pages_have_no_preload_mark(self):
+        """A page without a policy, as in an offline copy, is left as it is."""
+        self.assertEqual(render._add_policy("<head></head>"), "<head></head>")
+
 
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
+
+    def test_the_cache_folder_may_be_a_link(self):
+        """Someone may keep the cache on another drive. A link inside the cache is still refused."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / "drive").mkdir()
+            sample.write(root / "drive" / "2612")
+            try:
+                (root / "cache").symlink_to(root / "drive", target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+
+            def fetch_from(cycle, cache):
+                """Give the files where the build looks for them, without downloading any."""
+                return {key: cache / cycle.id / name for key, name in
+                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"))}
+
+            argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", side_effect=fetch_from), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+
+    def test_a_new_page_needs_no_other_change(self):
+        """A site with a page added to OTHER_PAGES can be replaced, also if its build stopped partway."""
+        with tempfile.TemporaryDirectory() as name:
+            site = Path(name) / "site"
+            render.write_site(load(sample.write(Path(name) / "faa")), site)
+            (site / "help.html").write_text("a page")
+            self.assertFalse(cli.is_safe_to_replace(site))
+            with mock.patch.object(cli, "OTHER_PAGES", (*cli.OTHER_PAGES, "help.html")):
+                self.assertTrue(cli.is_safe_to_replace(site))
+
+    def test_build_creates_missing_output_parents(self):
+        """An output under new nested directories can still be built."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            out = root / "new" / "nested" / "site"
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertTrue((out / "build.json").is_file())
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_offline_build_uses_source_paths_from_before_site_chdir(self):
+        """A relative saved chart still names the original source during site writes."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            source = root / "seed" / "A.PDF"
+            source.parent.mkdir()
+            source.write_text("saved chart")
+            relative_source = Path(os.path.relpath(source, Path.cwd()))
+            saved = cli.offline.SavedCharts({"A.PDF": relative_source}, [], [], 1)
+            out = root / "offline"
+            argv = ["x", "--offline", "--out", str(out), "--cache", str(root / "cache")]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli.offline, "collect_charts", return_value=saved), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertEqual((out / "charts" / "A.PDF").read_text(), "saved chart")
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_parent_after_ancestor_swap(self):
+        """Replacing the output parent during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            out = parent / "site"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                """Swap the folder after the first file is copied."""
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    parent.rename(root / "holding")
+                    parent.symlink_to(outside, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((root / "holding" / "site.new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_site_after_site_swap(self):
+        """Replacing site.new during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            new = parent / "site.new"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                """Swap the folder after the first file is copied."""
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    new.rename(parent / "holding_new")
+                    new.symlink_to(external, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(parent / "site"), "--cache", str(root / "cache"),
+                    "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((parent / "holding_new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
 
     def test_build_then_skip_then_keep_old_site_on_failure(self):
         """A repeat run does nothing, and a failed build leaves the old site alone."""
@@ -113,8 +438,51 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.glob("Z*.html")), ["ZAN.html", "ZDV.html", "ZOB.html"])
             self.assertEqual(run(), (0, False))
             before = (out / "ZDV.html").read_text()
-            self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
+            self.assertEqual(run("--force", broken=["ZDV DEN", "ZDV COS", "ZOB CLE", "ZAN ANC"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
+            # With enough centers, one chart that does not open is only noted.
+            with mock.patch.object(cli, "CENTERS_PER_BROKEN_CHART", 3):
+                self.assertEqual(run("--force", broken=["ZDV DEN"]), (0, True))
+                self.assertEqual(run("--force", broken=["ZDV DEN", "ZOB CLE"]), (1, True))
+            # A damaged summary does not stop later builds.
+            (out / "build.json").write_text('{"cycle": "26')
+            self.assertEqual(run(), (0, True))
+            self.assertEqual(run(), (0, False))
+
+    def test_check_list_rebuilds_only_after_a_change(self):
+        """With --check-list, a finished cycle is built again if the FAA's chart index is newer than the one used."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            files = sample.write(folder / "cache" / "2612")
+            os.utime(files["metafile"], (1000, 1000))
+
+            def run(*extra, latest=1000):
+                """Run the command, and return whether it asked for the FAA's date and whether it built the site."""
+                argv = ["x", "--out", str(folder / "site"), "--cache", str(folder / "cache"),
+                        "--centers", "ZOB,ZDV,ZAN", *extra]
+                answer = {"side_effect": latest} if isinstance(latest, Exception) else {"return_value": latest}
+                with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                        mock.patch.object(cli, "fetch_cycle", return_value=files) as fetch, \
+                        mock.patch.object(cli, "last_changed", **answer) as ask, \
+                        mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                        mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                    self.assertEqual(cli.main(), 0)
+                    return ask.called, fetch.called
+
+            self.assertEqual(run("--check-list"), (False, True))  # nothing built yet, so no need to ask
+            self.assertEqual(run(), (False, False))
+            self.assertEqual(run("--check-list"), (True, False))
+            self.assertEqual(run("--check-list", latest=None), (True, False))  # the FAA took the file down
+            self.assertEqual(run("--check-list", latest=RuntimeError("no answer")), (True, False))
+            os.utime(files["metafile"], (2000, 2000))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))  # the new site knows the new date
+            # A site from before the date was recorded is built once more.
+            summary = json.loads((folder / "site" / "build.json").read_text())
+            del summary["index_changed"]
+            (folder / "site" / "build.json").write_text(json.dumps(summary))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))
 
     def test_refuses_a_folder_with_other_files(self):
         """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""
@@ -147,13 +515,143 @@ class CommandTest(unittest.TestCase):
             (folder / "data").mkdir()
             (folder / "data" / "site.js").write_text("window.SITE={};")
             self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "data" / "site.js").write_text("window.SITE={")  # stopped during the write
+            self.assertTrue(cli.is_safe_to_replace(folder))
+
+    def test_files_the_system_adds_do_not_stop_a_build(self):
+        """Looking into a site with Finder or Explorer leaves files behind, and the site can still be rebuilt."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            (out / "data").mkdir(parents=True)
+            (out / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+            (out / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            generated = cli.site_entries(out)
+            cli.mark_site_files(out, generated)
+            for added in (".DS_Store", "data/.DS_Store", "Thumbs.db", "desktop.ini"):
+                (out / added).write_text("")
+            self.assertTrue(cli.is_safe_to_replace(out))
+            self.assertEqual(cli.find_unsafe_folders(out), [])
+            # They are not listed as part of the site, and a real file beside them still counts.
+            cli.mark_site_files(out, generated)
+            self.assertNotIn(".DS_Store", (out / "build.json").read_text())
+            (out / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(out))
+            alone = Path(name) / "empty"
+            alone.mkdir()
+            (alone / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(alone))
+            cli.remove_generated(alone)
+            self.assertFalse(alone.exists())
+            staged = Path(name) / "staged"
+            staged.mkdir()
+            (staged / "build.json").write_text('{"cycle":"2612","centers":{}}')
+            (staged / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(staged))
+
+    def test_added_files_in_generated_folders_are_not_deleted(self):
+        """A site marker does not make later files in site, site.new or site.old disposable."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            for used in (out, out.with_name("site.new"), out.with_name("site.old")):
+                with self.subTest(folder=used.name):
+                    (used / "data").mkdir(parents=True)
+                    (used / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+                    (used / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+                    self.assertTrue(cli.is_safe_to_replace(used))
+                    (used / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    self.assertIn(used, cli.find_unsafe_folders(out))
+                    with mock.patch("sys.argv", ["x", "--out", str(out)]), \
+                            mock.patch.object(cli, "fetch_cycle") as fetched, \
+                            mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        cli.main()
+                    self.assertFalse(fetched.called)
+                    self.assertEqual((used / "personal.txt").read_text(), "keep")
+                    (used / "personal.txt").unlink()
+                    cli.mark_site_files(used, cli.site_entries(used))
+                    self.assertTrue(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").unlink()
+                    self.assertTrue(cli.is_safe_to_replace(used))
+
+    def test_older_offline_copy_accepts_only_its_listed_charts(self):
+        """An existing offline copy can update, but not delete a file added to charts."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "offline"
+            (folder / "data").mkdir(parents=True)
+            (folder / "charts").mkdir()
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"},"faa":"https://aeronav.faa.gov/"};')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","A.PDF"]]}};')
+            (folder / "charts" / "A.PDF").write_bytes(b"%PDF")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "charts" / "personal.pdf").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
+
+    def test_legacy_metadata_cannot_claim_unwritten_names(self):
+        """Old build data must name a real center and plain PDF files."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "offline"
+            (folder / "data").mkdir(parents=True)
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"},"faa":"https://aeronav.faa.gov/"};')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","A.PDF"]]}};')
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"TAXES":{}},"offline":{}}')
+            self.assertFalse(cli.is_safe_to_replace(folder))
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","../A.PDF"]]}};')
+            self.assertFalse(cli.is_safe_to_replace(folder))
+
+    def test_manifest_rejects_noncanonical_names(self):
+        """A malformed file list cannot expand what the script is allowed to delete."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            (folder / "data").mkdir(parents=True)
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
+            cli.mark_site_files(folder, cli.site_entries(folder))
+            summary = json.loads((folder / "build.json").read_text())
+            for invalid in ("../private.txt", "/private.txt", "data//private.txt", "data\\private.txt"):
+                with self.subTest(invalid=invalid):
+                    summary["files"].append(invalid)
+                    (folder / "build.json").write_text(json.dumps(summary))
+                    self.assertFalse(cli.is_safe_to_replace(folder))
+                    summary["files"].pop()
+
+    def test_generated_subsites_are_checked_too(self):
+        """An older single-center site and a later dev preview remain replaceable without losing added files."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            (folder / "data").mkdir(parents=True)
+            centers = {code: {} for code in cli.CENTERS}
+            (folder / "build.json").write_text(json.dumps({"cycle": "2612", "centers": centers}))
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            sub = folder / "zdv"
+            (sub / "data").mkdir(parents=True)
+            (sub / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
+            (sub / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            cli.mark_site_files(folder, cli.site_entries(folder))
+            dev = folder / "dev"
+            dev.mkdir()
+            (dev / "index.html").write_text(
+                "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.\n")
+            (dev / "Thumbs.db").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (dev / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
 
     def test_clears_only_old_cycles_from_the_cache(self):
         """Old FAA files are deleted, and other folders are kept, even one named like a cycle."""
         with tempfile.TemporaryDirectory() as name:
             cache = Path(name)
             for cycle in ("2611", "2612"):
-                sample.write(cache / cycle)
+                sample.write(cache / cycle, cycle=cycle)
             for other in ("photos", "2019"):
                 (cache / other).mkdir()
             cli.clear_old_cycles(cache, {"2612"})
@@ -184,6 +682,15 @@ class SampleTest(unittest.TestCase):
 
 class FetchTest(unittest.TestCase):
     """What happens to FAA files of the wrong kind."""
+
+    def test_good_files_with_the_faas_date_are_accepted(self):
+        """A download is dated by the FAA after it is written, which must not look like a change."""
+        with tempfile.TemporaryDirectory() as name:
+            files = sample.write(Path(name) / "2612")
+            for path in files.values():
+                os.utime(path, (1790000000, 1790000000))
+            with mock.patch.object(fetch, "download", side_effect=lambda url, target: target):
+                self.assertEqual(fetch.fetch_cycle(Cycle.at(NOW), Path(name)), files)
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""

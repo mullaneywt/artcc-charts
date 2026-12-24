@@ -28,6 +28,9 @@
 {% endif %}
 <div><h2>Charts</h2><p>The charts are the FAA's own, {{ 'saved in this offline copy from' if offline else 'opened from' }} the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. Do not use the charts for real-world flying or air traffic control.</p></div>
 <div><h2>Your settings</h2><p>Pins, recent charts and preferences are saved only in your own browser. Change or clear them in <a href="preferences.html">Preferences</a>.</p></div>
+{% if not offline %}
+<div><h2>Privacy</h2><p>This site has no accounts, cookies, ads or visitor counting. Your browser loads the pages from GitHub and each chart you open from the FAA, so both can see your network address, and the FAA which charts you open.</p></div>
+{% endif %}
 <div><h2>Credits</h2><p>Inspired by the <a href="https://charts.oakartcc.org/">Oakland ARTCC charts site</a>, which is built with the <a href="https://github.com/vzoa/charts-site-generator">charts site generator</a> created by Ken Greim. {{ site_name }} is a separate project. It is not affiliated with or endorsed by its author or Oakland ARTCC.</p></div>
 <div><h2>Contact</h2><p><a href="https://github.com/mullaneywt/artcc-charts/issues">Report a problem on GitHub</a></p></div>
 </div>

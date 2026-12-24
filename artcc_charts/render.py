@@ -11,26 +11,41 @@ What write_site() puts in the site folder, with ZDV as the example center:
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
 
+The pages ask for each of these files with the build's version, as in app.js?v=1a2b3c4d5e6f (see _version).
 The browser code depends on the exact shape of the data files. When you change one below, also
 change where static/app.js, static/shared.js or static/preferences.js reads it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
+from base64 import b64encode
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
 from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
-from .parse import SiteData
+from .parse import Airport, SiteData
 
 # This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
+# Where head.html leaves room for the page's policy, and the scripts written inside a page.
+POLICY_MARK = "@@policy@@"
+# Where head.html leaves room for the early loading of the page's script files. See _add_preloads.
+PRELOAD_MARK = "@@preloads@@"
+# A script file loaded by a page, such as <script src="app.js"></script>. The group is the file.
+SCRIPT_FILE = re.compile(r'<script src="([^"]+)"></script>')
+# The pages beside index.html and the center pages. To add one, put its template in templates/ and its
+# name here. __main__.py uses this too, to recognize a site that stopped partway.
+OTHER_PAGES = ("about.html", "preferences.html")
+INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
 def _script(target: Path, statement: str, value) -> None:
@@ -42,12 +57,73 @@ def _script(target: Path, statement: str, value) -> None:
     target.write_text(f"{statement}{text};\n", encoding="utf-8")
 
 
-def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
-    """Write every page, script and data file of the site into a new folder.
+def _version(*data) -> str:
+    """Return a short code that changes whenever a script, the styles or the data change.
+
+    Browsers keep each file of the site for ten minutes. After an update, a visitor could so have a
+    new page with an old script, which does not work, or new pages that open last cycle's charts.
+    The pages add this code to the address of every file they load (app.js?v=1a2b3c4d5e6f), so a
+    new page never gets an old file. It is also in data/site.js, so that an old page that was sent
+    new files notices, and loads itself again (checkVersion in templates/head.html).
+    """
+    digest = hashlib.sha256()
+    for asset in sorted((HERE / "static").iterdir()):
+        digest.update(asset.name.encode())
+        digest.update(asset.read_bytes())
+    digest.update(json.dumps(data, sort_keys=True).encode())
+    return digest.hexdigest()[:12]
+
+
+def _procedures(airport: Airport) -> list[list[str]]:
+    """List an airport's procedures for the search, as [type, code, name]: first pages that have a code."""
+    return [[c.type, c.code, c.name] for c in airport.charts if c.code and ", CONT." not in c.name]
+
+
+def _add_policy(page: str) -> str:
+    """Fill in a page's Content-Security-Policy, which tells the browser what the page may load and run.
+
+    Only our own files, the scripts written inside this page (each named by its hash) and charts from
+    the FAA are allowed. If text from the FAA or from storage ever reached the page as HTML, the
+    browser would refuse to run it. A script changed in a template gets its new hash by itself.
+    """
+    hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
+    faa = "{0.scheme}://{0.netloc}".format(urlsplit(CHART_BASE))
+    policy = "; ".join([
+        "default-src 'none'",
+        # file: is for a build opened from its folder, where browsers do not agree on what 'self' is.
+        # On the web it allows nothing, because a web page may not load files from a computer.
+        "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
+        "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
+        "img-src 'self' file: data:",
+        f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
+        f"frame-src {faa}",
+        "base-uri 'none'",
+        "form-action 'self'",
+    ])
+    return _add_preloads(page.replace(POLICY_MARK, policy))
+
+
+def _add_preloads(page: str) -> str:
+    """Tell the browser at the top of a page which script files the bottom of it will load.
+
+    A browser normally looks ahead in a page and starts loading every file at once. Chrome and Edge
+    stop looking ahead at a Content-Security-Policy tag, and then load the scripts at the bottom one
+    after another, each waiting for the one before it. That made a page take about three times as
+    long to start on a slow connection. A preload line for each script, right after the policy,
+    starts them all at once again. The scripts still run in the order they are written in.
+    """
+    lines = [f'<link rel="preload" href="{src}" as="script">' for src in SCRIPT_FILE.findall(page)]
+    return page.replace(PRELOAD_MARK, "\n".join(lines))
+
+
+def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None,
+               *, already_created: bool = False) -> set[str]:
+    """Write the site and return the relative names of the entries written.
 
     With only one center, the site is named after it and has no center menu. The full
     site also gets a folder for each of the SINGLE_CENTER_SITES, except in an offline
-    copy, where those folders would open their charts from the FAA.
+    copy, where those folders would open their charts from the FAA. The command passes
+    already_created when it has opened the top-level output directory itself.
     """
     # Code and name of each center in this site, and its code alone if it is the only one.
     centers = {center: CENTERS[center] for center in data.centers}
@@ -55,17 +131,21 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # Only a build of every center gets the extra sites. This is also what ends the recursion at the
     # bottom, because the extra sites have one center each.
     extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) and not saved else []
-    out.mkdir(parents=True)
+    if not already_created:
+        out.mkdir(parents=True)
     (out / "data").mkdir()
+    written = {"data/"}
     for asset in (HERE / "static").iterdir():
         shutil.copy(asset, out / asset.name)
+        written.add(asset.name)
 
     # ---- Data files ----
     base = CHART_BASE.format(cycle=data.cycle)
     # An offline copy opens charts from its own folder ("base"), keeps the FAA's address for the
-    # "Open at FAA" link ("faa"), and lists the charts with old dates printed on them ("carried").
-    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle} if saved else {}
-    _script(out / "data" / "site.js", "window.SITE=", {
+    # "Open at FAA" link ("faa"), and lists charts with old dates or missing local PDFs.
+    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle,
+             "missing": saved.missing} if saved else {}
+    site = {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
@@ -74,12 +154,25 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         "short": {code: short for code, _, short, _ in CHART_TYPES},
         "centers": centers,
         **local,
-    })
+    }
     # One short list per airport. The browser reads these by position, so keep the order.
-    _script(out / "data" / "airports.js", "window.AIRPORTS=", [
-        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class]
+    airport_list = [
+        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class, _procedures(a)]
         for center, airports in data.centers.items() for a in airports
-    ])
+    ]
+    # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):
+    # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
+    charts = {
+        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+                 for a in airports}
+        for center, airports in data.centers.items()
+    }
+    # Made from everything above, and then added to site.js for the pages to compare with their own.
+    version = _version(site, airport_list, charts)
+    _script(out / "data" / "site.js", "window.SITE=", {**site, "version": version})
+    written.add("data/site.js")
+    _script(out / "data" / "airports.js", "window.AIRPORTS=", airport_list)
+    written.add("data/airports.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is
@@ -89,34 +182,38 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # What every template can use. A name added here works as {{ name }} in all of them.
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
-              "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES}
+              "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
+              "version": version}
     for center, airports in data.centers.items():
-        # Adds one center to window.CHARTS, because a page may load several (for pins elsewhere):
-        # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
-        _script(out / "data" / f"{center}.js",
-                f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
-                    a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
-                    for a in airports
-                })
+        # Adds one center to window.CHARTS, and leaves the centers that are there already.
+        _script(out / "data" / f"{center}.js", f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center])
+        written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
             # The row at the top, and the ones behind the ECHO button.
             main_airports=[a for a in airports if a.airspace_class != "E"],
             echo_airports=[a for a in airports if a.airspace_class == "E"])
-        (out / f"{center}.html").write_text(page, encoding="utf-8")
+        (out / f"{center}.html").write_text(_add_policy(page), encoding="utf-8")
+        written.add(f"{center}.html")
 
     # ---- First page, other pages and the summary ----
     summary = summarize(data)
     if saved:
         summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
-    (out / "index.html").write_text(index, encoding="utf-8")
-    # To add a page, put its template in templates/ and its name here.
-    for name in ("about.html", "preferences.html"):
-        (out / name).write_text(env.get_template(name).render(**shared), encoding="utf-8")
+    (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
+    written.add("index.html")
+    for name in OTHER_PAGES:
+        (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
+        written.add(name)
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    written.add("build.json")
 
     # ---- Sites for one center, each in a folder of this one ----
     for center in extra_sites:
-        write_site(replace(data, centers={center: data.centers[center]}), out / center.lower())
+        name = center.lower()
+        written.add(f"{name}/")
+        written.update(f"{name}/{entry}" for entry in write_site(
+            replace(data, centers={center: data.centers[center]}), out / name))
+    return written
