@@ -251,7 +251,7 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .kind::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--chart-color); }
 .kind h2 { margin: 0; font-size: calc(14px + var(--step)); font-weight: 600; color: var(--bright); }
 .kind small { font-size: calc(13px + var(--step)); color: var(--muted); }
-/* The runways whose approaches are all switched off. */
+/* The lines about hidden runways, and runways whose approaches are all of kinds that are off. */
 .off-note { margin: 0 0 calc(6px + 2 * var(--step)); font-size: calc(13px + var(--step)); color: var(--muted); }
 /* The chart buttons: as many beside each other as fit, each at least 124px wide. */
 .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: calc(8px + 2 * var(--step)) calc(7px + var(--step)); }

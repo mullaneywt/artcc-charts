@@ -265,15 +265,25 @@
     const [, number, sides] = name.match(/ RWYS? (\d+) ?([LCR](?:\/[LCR])*)?/) ?? [];
     return !number ? [] : !sides ? [number] : sides.split("/").map((side) => number + side);
   };
-  // Runways that only have approaches of kinds that are off, such as "RWY 13 (GPS)". Without this, it would
-  // look as if they had none. The same goes for FIELD, the approaches without a runway. A runway without a
-  // letter, as in some visual approaches, stands for all sides.
-  function hiddenRunways(groups, shown) {
-    const kinds = {}; // by runway: the kinds it has
-    for (const [{ name }] of groups) for (const runway of runwayButtonsOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
-    const seen = shown.flatMap(([{ name }]) => runwayButtonsOf(name));
-    return Object.keys(kinds).filter((runway) => !seen.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway))))
-      .sort().map((runway) => `${runway === FIELD ? FIELD : `RWY ${runway}`} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
+  // Which of the runways that are on show nothing, because their approaches are all of kinds that are off,
+  // with those kinds, such as [["13R", ["GPS", "VOR"]]]. Without a word about them, it would look as if they had
+  // none. The same goes for FIELD, the approaches without a runway.
+  function hiddenRunways(on, groups, shown) {
+    return on.flatMap((runway) => {
+      const own = groups.filter(([{ name }]) => isForRunway(name, runway));
+      if (!own.length || own.some((pages) => shown.includes(pages))) return [];
+      return [[runway, KIND_ORDER.filter((kind) => own.some(([{ name }]) => kindOf(name) === kind))]];
+    });
+  }
+  // The line about one of them, such as: 13R has only GPS, VOR and VIS approaches. Show them
+  function hiddenRunwayNote(runway, kinds, turnOn) {
+    const words = kinds.join(", ").replace(/, (?=\w+$)/, " and ");
+    const note = make("p", "off-note", `${runway} has only ${words} approaches. `);
+    const button = make("button", "text-button", "Show them");
+    button.setAttribute("aria-label", `Show the ${words} approaches`);
+    button.onclick = () => { turnOn(kinds); document.querySelector(`.switches [data-kind="${kinds[0]}"]`)?.focus(); };
+    note.append(button);
+    return note;
   }
 
   // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
@@ -295,6 +305,9 @@
     const on = saved && (kept.length || !saved.length) ? kept : usual;
     const allOn = on.length === present.length;
     const save = (kinds) => saveKinds(kinds.length === present.length ? [...kinds, ALL_KINDS] : kinds, kinds.join() === usual.join());
+
+    // Switches these kinds on, and leaves the others as they are.
+    const turnOn = (kinds) => save(present.filter((kind) => on.includes(kind) || kinds.includes(kind)));
 
     const switches = make("span", "switches");
     switches.setAttribute("role", "group");
@@ -327,7 +340,7 @@
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
     // The open chart stays in the list while its kind is off, as after a pin or a recent chart.
     const isOpen = (pages) => pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
-    return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches };
+    return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches, turnOn };
   }
 
   // ---- Runways in use ----
@@ -342,6 +355,10 @@
     const runways = runwaysOf(name);
     return runways.length || /^PRM AAUP/.test(name) ? runways : [FIELD];
   };
+  // True if an approach belongs to this button. A runway without a letter, as in some visual approaches,
+  // stands for all sides: VISUAL RWY 16 belongs to 16L and 16R.
+  const isForRunway = (name, button) =>
+    runwayButtonsOf(name).some((runway) => runway === button || (/\d$/.test(runway) && button.startsWith(runway)));
   // The buttons for these approaches, in order: 16L before 16R, L, C, R as they lie side by side, and FIELD last.
   // A runway without a letter stands for all sides, so it gets no button if there are any with one.
   function runwaysIn(groups) {
@@ -370,21 +387,21 @@
   // What the runway settings do to an airport's approaches. Gives:
   //   inUse   the approaches to runways that are on
   //   wheel   the button for the heading, if there is more than one runway to choose from
-  //   below   what goes under the heading: the open panel, or a line that says what is hidden
+  //   on      the runways that are on, if some are off
+  //   below   what goes under the heading: the open panel, or a line that says which are on
   function pickRunways(groups) {
     const all = runwaysIn(groups);
     if (all.length < 2) return { inUse: groups, below: [] };
     const saved = savedRunwaysOff();
     const off = all.filter((runway) => saved.includes(runway));
     const on = all.filter((runway) => !off.includes(runway));
-    const isOn = (runway) => on.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway)));
     const inUse = !off.length ? groups : groups.filter((pages) => {
-      const runways = runwayButtonsOf(pages[0].name);
+      const { name } = pages[0];
       // The notes for PRM approaches always stay. So does the open chart.
-      return !runways.length || runways.some(isOn) || pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
+      return !runwayButtonsOf(name).length || on.some((runway) => isForRunway(name, runway)) || pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
     });
-    const below = runwayPanelOpen ? [runwayPanel(all, off)] : off.length ? [runwayNote(on, off)] : [];
-    return { inUse, wheel: wheelButton(off.length > 0), below };
+    const below = runwayPanelOpen ? [runwayPanel(all, off)] : off.length ? [runwayNote(on)] : [];
+    return { inUse, wheel: wheelButton(off.length > 0), below, on: off.length ? on : undefined };
   }
 
   // The drawing on the button: a ring, and around it a dashed one whose eight dashes are the teeth.
@@ -435,11 +452,10 @@
     return panel;
   }
 
-  // The line that shows while runways are off and the panel is closed, so that a choice made some time ago
-  // does not go unnoticed. It names the runways that show or the ones that do not, whichever are fewer.
-  function runwayNote(on, off) {
-    const note = make("p", "off-note", !on.length ? "No runway is picked. "
-      : on.length <= off.length ? `Only ${on.join(", ")}. ` : `Hidden: ${off.join(", ")}. `);
+  // The line that shows while runways are off and the panel is closed, such as "Active: 34R, 35L, 35R", so that
+  // a choice made some time ago does not go unnoticed.
+  function runwayNote(on) {
+    const note = make("p", "off-note", `Active: ${on.join(", ") || "none"}. `);
     const button = make("button", "text-button", "Show all runways");
     button.onclick = () => saveRunwaysOff([], ".wheel");
     note.append(button);
@@ -637,15 +653,16 @@
       if (!groups.length || (only !== "all" && only !== type)) return [];
       if (type !== "iap") return [headingOf(type, label, groups.length), boxesOf(groups)];
       // Approaches show if both their kind and their runway are on.
-      const { shown: ofKinds, switches } = pickApproaches(groups);
-      const { inUse, wheel, below } = pickRunways(groups);
+      const { shown: ofKinds, switches, turnOn } = pickApproaches(groups);
+      const { inUse, wheel, below, on } = pickRunways(groups);
       const shown = ofKinds.filter((pages) => inUse.includes(pages));
       const count = switches || shown.length < groups.length ? `${shown.length}/${groups.length}` : groups.length;
       const heading = headingOf(type, label, count, switches, wheel);
-      // Also after someone changed the switches, because the FAA may have added a kind since. Not when
-      // everything is off, which hides every runway. Runways switched off with the wheel have a line of their own.
-      const hidden = switches && savedKinds()?.length !== 0 ? hiddenRunways(inUse, shown) : [];
-      if (hidden.length) below.push(make("p", "off-note", `Switched off: ${hidden.join(", ")}`));
+      // Say so if a runway that was picked shows nothing, because its approaches are all of kinds that are off.
+      // With every runway on there is no such line, and none when every kind is off, which hides all of them.
+      if (on && switches && savedKinds()?.length !== 0) {
+        below.push(...hiddenRunways(on, inUse, shown).map(([runway, kinds]) => hiddenRunwayNote(runway, kinds, turnOn)));
+      }
       return [heading, ...below, boxesOf(shown)];
     });
     if (typed.length && !parts.length) parts.push(make("p", "hint", "No chart found at this airport."));
