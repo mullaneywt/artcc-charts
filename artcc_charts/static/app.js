@@ -73,6 +73,7 @@
 
   // Only airports in the data, not names that every object has, such as "constructor".
   const airportIn = (center, id) => Object.hasOwn(window.CHARTS[center] ?? {}, id) ? window.CHARTS[center][id] : undefined;
+  const missingOffline = (chart) => Array.isArray(SITE.missing) && SITE.missing.includes(chart.pdf);
 
   // ---- Chart identity ----
   // The notes for RNAV departures were of the type "dau" until December 2026. Pins, recent charts and links
@@ -96,6 +97,11 @@
     const { name: first, page } = pageOf(name);
     return charts.find((c) => c.name === name) ?? charts.find((c) => nameForLink(type, c.name) === nameForLink(type, name))
       ?? (page > 1 ? findChart(airport, type, first) : undefined);
+  };
+  // Shared links may use the revision-free name, or the full name used by older links.
+  const chartFromLink = (airport, type, name) => {
+    const charts = airport.charts.filter((c) => c.type === type);
+    return charts.find((c) => nameForLink(type, c.name) === name) ?? charts.find((c) => linkText(c.name) === name);
   };
 
   // ---- Airport codes ----
@@ -171,7 +177,7 @@
     box.append(...pages.map((chart) => {
       const { name, page } = pageOf(chart.name);
       const link = chartLink(center, airport, chart, String(page));
-      link.setAttribute("aria-label", `${name}, page ${page}`);
+      link.setAttribute("aria-label", `${name}, page ${page}${missingOffline(chart) ? ", not saved offline" : ""}`);
       if (sameChart(openChart, center, airport, chart)) link.setAttribute("aria-current", "page");
       return link;
     }));
@@ -387,7 +393,9 @@
   function chartBox(pins, pages) {
     const { type, name } = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
-    const pinned = pages.find((chart) => pins.some((p) => pinMatches(p, CENTER, airportId, chart.type, chart.name)));
+    const isPinned = (chart) => pins.some((p) => pinMatches(p, CENTER, airportId, chart.type, chart.name));
+    // A chart pinned on page 2 shows as pinned whichever page is open, and cannot be pinned a second time.
+    const pinned = open && isPinned(open) ? open : pages.find(isPinned);
     const last = lastPage(airportId, pages); // the page that the button itself opens
     const box = make("div", `chart t-${type}${open ? " active" : ""}`);
     const words = make("div");
@@ -396,8 +404,10 @@
     if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
-    // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
-    box.append(words, pinButton(pins, open ?? pinned ?? last));
+    if (pages.some(missingOffline)) words.append(" ", make("small", "offline-missing", pages.every(missingOffline)
+      ? "Not saved in this offline copy" : "Some pages were not saved in this offline copy"));
+    // A pinned page takes precedence; otherwise use the open page or the page this row opens.
+    box.append(words, pinButton(pins, pinned ?? open ?? last));
     return box;
   }
 
@@ -433,7 +443,8 @@
   function openInViewer(center, airport, chart) {
     const url = SITE.base + encodeURIComponent(chart.pdf) + bookmark(airport, chart);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
-    if (phone.matches) window.open(url, "_blank", "noopener");
+    if (phone.matches) window.open(missingOffline(chart) ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url,
+      "_blank", "noopener");
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
@@ -505,7 +516,15 @@
     link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
-    title.append(darkChartButton(), link);
+    if (!missingOffline(chart)) title.append(darkChartButton());
+    title.append(link);
+    if (missingOffline(chart)) {
+      title.classList.add("missing");
+      byId("viewer").replaceChildren(title, make("p", "hint",
+        "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
+      drawDarkChart();
+      return;
+    }
     // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
@@ -526,8 +545,13 @@
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     // Skip damaged entries, so that one cannot stop the page.
-    return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
-      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string")
+    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object"
+      && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
+      && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
+      && typeof p.airport === "string" && typeof p.name === "string"
+      && (p.expires == null || Number.isFinite(p.expires))
+      && (p.opened == null || Number.isFinite(p.opened))
+      && (p.added == null || Number.isFinite(p.added)))
       .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
   }
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
@@ -641,12 +665,14 @@
       const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
       const open = make("button");
       open.append(make("b", "", displayCode(pin.center, pin.airport)), ` ${chart ? chart.name : pin.name}`);
+      if (chart && missingOffline(chart)) open.append(" ", make("small", "", "Not saved offline"));
       if (pin.expires) {
         const hours = Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
         open.append(" ", make("small", "", `${hours}h`));
       }
       if (chart) {
-        open.title = pin.expires ? "Short-term pin" : "Long-term pin";
+        open.title = missingOffline(chart) ? "Not saved in this offline copy. Try at FAA while online."
+          : pin.expires ? "Short-term pin" : "Long-term pin";
         open.onclick = () => openInViewer(pin.center, pin.airport, chart);
         if (sameChart(openChart, pin.center, pin.airport, chart)) box.classList.add("active");
       } else {
@@ -670,7 +696,9 @@
       if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
       const open = make("button");
       open.append(make("b", "", displayCode(center, airport)), ` ${chart.name}`);
-      open.title = "Recently opened";
+      if (missingOffline(chart)) open.append(" ", make("small", "", "Not saved offline"));
+      open.title = missingOffline(chart) ? "Not saved in this offline copy. Try at FAA while online."
+        : "Recently opened";
       open.onclick = () => openInViewer(center, airport, chart);
       const keep = make("button", "set-pin");
       keep.title = "Pin for 12 hours";
@@ -721,7 +749,8 @@
   }
   // Stored airports that are still in this center, and pins that have not expired.
   const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
-  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => isEcho(p?.airport) && (!p.expires || p.expires > Date.now()));
+  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && isEcho(p.airport)
+    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
   // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {
@@ -815,7 +844,7 @@
     if (!code) return;
     const airports = window.CHARTS[CENTER];
     // Accept an FAA identifier or an ICAO code. Keep an unknown one as it is, for the message.
-    const id = airports[code.toUpperCase()] ? code.toUpperCase()
+    const id = airportIn(CENTER, code.toUpperCase()) ? code.toUpperCase()
       : Object.keys(airports).find((key) => airports[key].icao === code.toUpperCase()) ?? code;
     if (!showAirport(id)) {
       // Repeat only what looks like an airport code, because a link can hold any text.
@@ -823,9 +852,7 @@
       return;
     }
     if (!type) return;
-    const ofType = window.CHARTS[CENTER][airportId].charts.filter((c) => c.type === type);
-    // Older links to a few departures hold the whole name, revision and all (devln-1), so try that too.
-    const chart = ofType.find((c) => nameForLink(type, c.name) === name) ?? ofType.find((c) => linkText(c.name) === name);
+    const chart = chartFromLink(airportIn(CENTER, airportId), type, name);
     // Keep the linked chart in the list, also when another type is shown first.
     if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
     // On a phone a chart opens in its own tab, which browsers only allow after a click.
@@ -833,8 +860,20 @@
     if (!chart && LATER_PAGE.test(name)) { // that page is gone, so try the first one
       history.replaceState(null, "", location.hash.replace(LATER_PAGE, ""));
       openFromLink();
-    } else if (!chart) closeChart(`That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`);
-    else if (!phone.matches) openInViewer(CENTER, airportId, chart);
+      return;
+    }
+    if (!chart) {
+      const message = `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
+      closeChart(message);
+      // A phone shows no viewer, so the message goes above the list.
+      if (phone.matches) byId("charts").prepend(make("p", "hint", message));
+    } else if (phone.matches) {
+      // A chart opens in its own tab here, which browsers only allow after a tap. Show which one to tap.
+      openChart = { center: CENTER, airport: airportId, chart };
+      drawCharts();
+      drawPins();
+      document.querySelector("#charts .chart.active")?.scrollIntoView({ block: "nearest" });
+    } else openInViewer(CENTER, airportId, chart);
   }
 
   // Shows the red warning once the cycle has ended.

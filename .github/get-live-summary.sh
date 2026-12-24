@@ -15,10 +15,18 @@ trap 'rm -f "$new"' EXIT
 
 # The part after the ? asks for a fresh copy, not one that was kept on the way. GitHub's servers
 # keep a file for 10 minutes.
-status=$(curl --silent --show-error --location --max-time 30 --retry "${RETRIES:-5}" --retry-connrefused \
-  --output "$new" --write-out '%{http_code}' "${1%/}/build.json?at=$(date +%s)")
+curl_options=(--silent --show-error --location --proto '=http,https' --proto-redir '=https'
+  --max-filesize 1048576 --max-time 30 --retry "${RETRIES:-5}" --retry-connrefused)
+status=$(curl "${curl_options[@]}" --output "$new" --write-out '%{http_code}' \
+  "${1%/}/build.json?at=$(date +%s)")
 
 if [ "$status" = 404 ]; then
+  # A missing summary on an existing site must not skip the previous-cycle checks.
+  root_status=$(curl "${curl_options[@]}" --output /dev/null --write-out '%{http_code}' "${1%/}/")
+  if [ "$root_status" != 404 ]; then
+    echo "::error::The site exists or cannot be checked, but its build summary is missing (root HTTP status $root_status)"
+    exit 1
+  fi
   echo "Nothing is published at $1 yet"
 elif [ "$status" = 200 ] && jq --exit-status '(.cycle | type) == "string" and (.centers | type) == "object"' "$new" > /dev/null; then
   mv "$new" "$2"

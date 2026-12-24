@@ -1,6 +1,7 @@
 """Offline copies, with made-up charts in place of the FAA's server."""
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -148,6 +149,79 @@ class OfflineTest(unittest.TestCase):
         self.run_command(FIRST)
         self.assertEqual(self.run_command(FIRST, centers="ZDV,ZOB"), (0, {"CLEAD.PDF"}))
 
+    def test_reused_chart_link_is_not_copied(self):
+        """A link in an older copy must not become a chart in the new copy."""
+        old = self.folder / "old"
+        (old / "charts").mkdir(parents=True)
+        victim = self.folder / "private.txt"
+        victim.write_text("keep")
+        source = old / "charts" / "R14.PDF"
+        try:
+            source.symlink_to(victim)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        previous = {"cycle": FIRST.id, "offline": {"carried": []}}
+        keep, _ = offline.find_reusable_charts(None, FIRST, previous, old)
+        self.assertNotIn("R14.PDF", keep)
+        site = self.folder / "copy"
+        site.mkdir()
+        with self.assertRaises(OSError):
+            offline.copy_charts_into_site(offline.SavedCharts({"R14.PDF": source}, [], [], 0), site)
+        self.assertEqual(victim.read_text(), "keep")
+        self.assertFalse((site / "charts" / "R14.PDF").exists())
+
+    def test_reused_chart_folder_link_is_not_read(self):
+        """A replacement charts folder cannot redirect reuse outside the old copy."""
+        outside = self.folder / "outside"
+        outside.mkdir()
+        (outside / "R14.PDF").write_text("private")
+        old = self.folder / "old"
+        old.mkdir()
+        try:
+            (old / "charts").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        previous = {"cycle": FIRST.id, "offline": {"carried": []}}
+        self.assertEqual(offline.find_reusable_charts(None, FIRST, previous, old), (set(), set()))
+        site = self.folder / "copy"
+        site.mkdir()
+        with self.assertRaises(OSError):
+            offline.copy_charts_into_site(offline.SavedCharts(
+                {"R14.PDF": old / "charts" / "R14.PDF"}, [], [], 0), site)
+        self.assertEqual((outside / "R14.PDF").read_text(), "private")
+
+    def test_copy_fallback_uses_an_exclusive_destination(self):
+        """A drive without hard links copies a regular chart but never opens an existing link."""
+        source = self.folder / "R14.PDF"
+        source.write_text("chart")
+        os.utime(source, (1234567890, 1234567890))
+        site = self.folder / "copy"
+        site.mkdir()
+        with mock.patch.object(offline.os, "link", side_effect=OSError(errno.EXDEV, "other drive")):
+            offline.copy_charts_into_site(offline.SavedCharts({"R14.PDF": source}, [], [], 0), site)
+        copied = site / "charts" / "R14.PDF"
+        self.assertEqual(copied.read_text(), "chart")
+        self.assertEqual(copied.stat().st_mtime, source.stat().st_mtime)
+
+        if not offline._PLAIN_FDS:
+            return
+        victim = self.folder / "private.txt"
+        victim.write_text("keep")
+        second = self.folder / "second"
+        (second / "charts").mkdir(parents=True)
+        try:
+            (second / "charts" / "R14.PDF").symlink_to(victim)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        destination_fd = offline._directory_fd(second / "charts")
+        try:
+            with self.assertRaises(FileExistsError):
+                offline._copy_chart(source, second / "charts" / "R14.PDF", destination_fd)
+        finally:
+            os.close(destination_fd)
+        self.assertTrue((second / "charts" / "R14.PDF").is_symlink())
+        self.assertEqual(victim.read_text(), "keep")
+
     def test_failure_keeps_the_old_copy_and_carries_on_later(self):
         """A failed update changes nothing, and the next run does not start over."""
         self.run_command(FIRST)
@@ -164,8 +238,13 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"])[0], 0)
         self.assertNotIn("R14.PDF", self.saved())
         self.assertEqual(self.record()["missing"], ["R14.PDF"])
+        site = (self.out / "data" / "site.js").read_text()
+        self.assertEqual(json.loads(site.removeprefix("window.SITE=").removesuffix(";\n"))["missing"], ["R14.PDF"])
+        self.assertIn("R14.PDF", (self.out / "data" / "ZDV.js").read_text())
         self.absent = set()
         self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"R14.PDF"}))
+        site = (self.out / "data" / "site.js").read_text()
+        self.assertEqual(json.loads(site.removeprefix("window.SITE=").removesuffix(";\n"))["missing"], [])
 
     def test_never_replaces_other_files(self):
         """Pointing --out at someone's own folder, or beside one that ends in .old, deletes nothing."""

@@ -72,7 +72,7 @@ const displayCode = (center, id, icao = window.CHARTS?.[center]?.[id]?.icao) =>
 function pickedCenters() {
   let list;
   try { list = JSON.parse(store.get(`${STORAGE_PREFIX}menu-centers`)); } catch { /* unreadable, so list them all */ }
-  return Array.isArray(list) ? list.filter((id) => Object.hasOwn(SITE.centers, id)) : [];
+  return Array.isArray(list) ? list.filter((id) => typeof id === "string" && Object.hasOwn(SITE.centers, id)) : [];
 }
 
 // ---- Search ----
@@ -81,12 +81,14 @@ function pickedCenters() {
 function setUpSearch(here) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
+  // The query the visible results were found for, and an Enter waiting for the first load.
+  let shownFor = null;
+  let openWhenFound = false;
   // The FAA does have charts for these places, so say why they are not found. A single-center site covers less.
   const [only, ...more] = Object.keys(SITE.centers);
   const nothingFound = more.length
     ? "No airport with charts matches. Hawaii, Guam, American Samoa, Puerto Rico and the Virgin Islands are not on this site."
     : `No airport with charts in ${only} matches.`;
-  const close = () => { input.value = ""; hide(); };
   // Describes the box and its list to screen readers: a list to pick from, whether it is open, and the
   // highlighted result, which the arrow keys move while the cursor stays in the box.
   results.setAttribute("role", "listbox");
@@ -94,7 +96,14 @@ function setUpSearch(here) {
   for (const [name, value] of Object.entries({ role: "combobox", "aria-controls": "results", "aria-autocomplete": "list", "aria-expanded": "false" })) {
     input.setAttribute(name, value);
   }
-  const hide = () => { results.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+  const hide = () => {
+    results.hidden = true;
+    shownFor = null;
+    openWhenFound = false;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const close = () => { input.value = ""; hide(); };
   const show = () => { results.hidden = false; input.setAttribute("aria-expanded", "true"); };
   // Moves the highlight to a result.
   function select(link) {
@@ -106,6 +115,7 @@ function setUpSearch(here) {
   }
   // Leaves out punctuation, so that OHARE finds O'HARE and SEATTLE TACOMA finds SEATTLE-TACOMA.
   const plain = (text) => text.toUpperCase().replace(/['’.]/g, "").replace(/[^A-Z0-9]+/g, " ").trim();
+  const typed = () => plain(input.value);
   // Words the FAA writes both ways: FORT WORTH and FT WORTH, SAINT and ST, MOUNT and MT.
   const shorten = (text) => text.replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT");
   let airports; // window.AIRPORTS with names for the parts, made at the first search
@@ -157,12 +167,15 @@ function setUpSearch(here) {
 
   // Runs at every key press: finds the matches and shows the first 12.
   input.oninput = async () => {
-    const typed = () => plain(input.value);
     const query = typed();
+    openWhenFound = false; // typing on takes back an Enter that is still waiting
+    shownFor = null;
     if (!query) { hide(); return; }
     try { await loadScript("data/airports.js"); } catch {
+      if (query !== typed()) return;
       results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
       announce("Search could not load. Reload the page to try again.");
+      openWhenFound = false;
       show();
       return;
     }
@@ -185,15 +198,20 @@ function setUpSearch(here) {
       announce(nothingFound);
     }
     show();
+    shownFor = query;
+    if (openWhenFound) { openWhenFound = false; links[0]?.click(); }
   };
   // Back in the search box after a click elsewhere: show the results again.
   input.onfocus = input.oninput;
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
   input.onkeydown = (event) => {
-    const links = results.hidden ? [] : [...results.querySelectorAll("a")]; // hidden results cannot be opened
+    const links = results.hidden || shownFor !== typed() ? [] : [...results.querySelectorAll("a")];
     const at = links.findIndex((a) => a.classList.contains("selected"));
     if (event.key === "Escape") close();
-    else if (event.key === "Enter") links[at]?.click();
+    else if (event.key === "Enter") {
+      // The results may still be on their way, most of all on the first search, which loads the airports.
+      if (shownFor === typed()) links[at]?.click(); else openWhenFound = Boolean(typed());
+    }
     else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
       event.preventDefault();
       // The % wraps around: down from the last goes to the first, and up from the first to the last.

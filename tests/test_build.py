@@ -1,6 +1,8 @@
 """The cycle dates, the FAA file reader, the checks and the build command."""
 
 import hashlib
+import json
+import os
 import re
 import tempfile
 import unittest
@@ -112,6 +114,23 @@ class ParseTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "document type"):
             parse.read_index(files["metafile"])
 
+    def test_utf16_index_cannot_hide_a_document_type(self):
+        """A second XML encoding must not bypass the check for entity declarations."""
+        path = sample.write(self.folder)["metafile"]
+        text = path.read_text().replace('encoding="utf-8"', 'encoding="utf-16"')
+        text = text.replace("<digital_tpp", '<!DOCTYPE digital_tpp [<!ENTITY a "aaaa">]>\n<digital_tpp', 1)
+        path.write_bytes(text.encode("utf-16"))
+        with mock.patch.object(parse.ET, "fromstring") as parser, self.assertRaisesRegex(RuntimeError, "UTF-8"):
+            parse.read_index(path)
+        parser.assert_not_called()
+
+    def test_index_size_limit_applies_to_cached_files(self):
+        """The parser checks the size even when the file came from an earlier download."""
+        path = sample.write(self.folder)["metafile"]
+        with mock.patch.object(parse, "MAX_XML_BYTES", 100), \
+                self.assertRaisesRegex(RuntimeError, "far larger"):
+            parse.read_index(path)
+
     def test_pages_allow_only_their_own_scripts(self):
         """Every page names each script written inside it in its policy, and allows no others."""
         data = load(sample.write(self.folder))
@@ -170,6 +189,122 @@ class ParseTest(unittest.TestCase):
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
 
+    def test_build_creates_missing_output_parents(self):
+        """An output under new nested directories can still be built."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            out = root / "new" / "nested" / "site"
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertTrue((out / "build.json").is_file())
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_offline_build_uses_source_paths_from_before_site_chdir(self):
+        """A relative saved chart still names the original source during site writes."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            source = root / "seed" / "A.PDF"
+            source.parent.mkdir()
+            source.write_text("saved chart")
+            relative_source = Path(os.path.relpath(source, Path.cwd()))
+            saved = cli.offline.SavedCharts({"A.PDF": relative_source}, [], [], 1)
+            out = root / "offline"
+            argv = ["x", "--offline", "--out", str(out), "--cache", str(root / "cache")]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli.offline, "collect_charts", return_value=saved), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertEqual((out / "charts" / "A.PDF").read_text(), "saved chart")
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_parent_after_ancestor_swap(self):
+        """Replacing the output parent during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            out = parent / "site"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    parent.rename(root / "holding")
+                    parent.symlink_to(outside, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((root / "holding" / "site.new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_site_after_site_swap(self):
+        """Replacing site.new during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            new = parent / "site.new"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    new.rename(parent / "holding_new")
+                    new.symlink_to(external, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(parent / "site"), "--cache", str(root / "cache"),
+                    "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((parent / "holding_new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
+
     def test_build_then_skip_then_keep_old_site_on_failure(self):
         """A repeat run does nothing, and a failed build leaves the old site alone."""
         with tempfile.TemporaryDirectory() as name:
@@ -190,7 +325,7 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.glob("Z*.html")), ["ZAN.html", "ZDV.html", "ZOB.html"])
             self.assertEqual(run(), (0, False))
             before = (out / "ZDV.html").read_text()
-            self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
+            self.assertEqual(run("--force", broken=["ZDV DEN", "ZDV COS", "ZOB CLE", "ZAN ANC"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
             # With enough centers, one chart that does not open is only noted.
             with mock.patch.object(cli, "CENTERS_PER_BROKEN_CHART", 3):
@@ -232,13 +367,143 @@ class CommandTest(unittest.TestCase):
             (folder / "data").mkdir()
             (folder / "data" / "site.js").write_text("window.SITE={};")
             self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "data" / "site.js").write_text("window.SITE={")  # stopped during the write
+            self.assertTrue(cli.is_safe_to_replace(folder))
+
+    def test_files_the_system_adds_do_not_stop_a_build(self):
+        """Looking into a site with Finder or Explorer leaves files behind, and the site can still be rebuilt."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            (out / "data").mkdir(parents=True)
+            (out / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+            (out / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            generated = cli.site_entries(out)
+            cli.mark_site_files(out, generated)
+            for added in (".DS_Store", "data/.DS_Store", "Thumbs.db", "desktop.ini"):
+                (out / added).write_text("")
+            self.assertTrue(cli.is_safe_to_replace(out))
+            self.assertEqual(cli.find_unsafe_folders(out), [])
+            # They are not listed as part of the site, and a real file beside them still counts.
+            cli.mark_site_files(out, generated)
+            self.assertNotIn(".DS_Store", (out / "build.json").read_text())
+            (out / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(out))
+            alone = Path(name) / "empty"
+            alone.mkdir()
+            (alone / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(alone))
+            cli.remove_generated(alone)
+            self.assertFalse(alone.exists())
+            staged = Path(name) / "staged"
+            staged.mkdir()
+            (staged / "build.json").write_text('{"cycle":"2612","centers":{}}')
+            (staged / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(staged))
+
+    def test_added_files_in_generated_folders_are_not_deleted(self):
+        """A site marker does not make later files in site, site.new or site.old disposable."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            for used in (out, out.with_name("site.new"), out.with_name("site.old")):
+                with self.subTest(folder=used.name):
+                    (used / "data").mkdir(parents=True)
+                    (used / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+                    (used / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+                    self.assertTrue(cli.is_safe_to_replace(used))
+                    (used / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    self.assertIn(used, cli.find_unsafe_folders(out))
+                    with mock.patch("sys.argv", ["x", "--out", str(out)]), \
+                            mock.patch.object(cli, "fetch_cycle") as fetched, \
+                            mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        cli.main()
+                    self.assertFalse(fetched.called)
+                    self.assertEqual((used / "personal.txt").read_text(), "keep")
+                    (used / "personal.txt").unlink()
+                    cli.mark_site_files(used, cli.site_entries(used))
+                    self.assertTrue(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").unlink()
+                    self.assertTrue(cli.is_safe_to_replace(used))
+
+    def test_older_offline_copy_accepts_only_its_listed_charts(self):
+        """An existing offline copy can update, but not delete a file added to charts."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "offline"
+            (folder / "data").mkdir(parents=True)
+            (folder / "charts").mkdir()
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"},"faa":"https://aeronav.faa.gov/"};')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","A.PDF"]]}};')
+            (folder / "charts" / "A.PDF").write_bytes(b"%PDF")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "charts" / "personal.pdf").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
+
+    def test_legacy_metadata_cannot_claim_unwritten_names(self):
+        """Old build data must name a real center and plain PDF files."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "offline"
+            (folder / "data").mkdir(parents=True)
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"},"faa":"https://aeronav.faa.gov/"};')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","A.PDF"]]}};')
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"TAXES":{}},"offline":{}}')
+            self.assertFalse(cli.is_safe_to_replace(folder))
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","../A.PDF"]]}};')
+            self.assertFalse(cli.is_safe_to_replace(folder))
+
+    def test_manifest_rejects_noncanonical_names(self):
+        """A malformed file list cannot expand what the script is allowed to delete."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            (folder / "data").mkdir(parents=True)
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
+            cli.mark_site_files(folder, cli.site_entries(folder))
+            summary = json.loads((folder / "build.json").read_text())
+            for invalid in ("../private.txt", "/private.txt", "data//private.txt", "data\\private.txt"):
+                with self.subTest(invalid=invalid):
+                    summary["files"].append(invalid)
+                    (folder / "build.json").write_text(json.dumps(summary))
+                    self.assertFalse(cli.is_safe_to_replace(folder))
+                    summary["files"].pop()
+
+    def test_generated_subsites_are_checked_too(self):
+        """An older single-center site and a later dev preview remain replaceable without losing added files."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            (folder / "data").mkdir(parents=True)
+            centers = {code: {} for code in cli.CENTERS}
+            (folder / "build.json").write_text(json.dumps({"cycle": "2612", "centers": centers}))
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            sub = folder / "zdv"
+            (sub / "data").mkdir(parents=True)
+            (sub / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
+            (sub / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            cli.mark_site_files(folder, cli.site_entries(folder))
+            dev = folder / "dev"
+            dev.mkdir()
+            (dev / "index.html").write_text(
+                "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.\n")
+            (dev / "Thumbs.db").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (dev / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
 
     def test_clears_only_old_cycles_from_the_cache(self):
         """Old FAA files are deleted, and other folders are kept, even one named like a cycle."""
         with tempfile.TemporaryDirectory() as name:
             cache = Path(name)
             for cycle in ("2611", "2612"):
-                sample.write(cache / cycle)
+                sample.write(cache / cycle, cycle=cycle)
             for other in ("photos", "2019"):
                 (cache / other).mkdir()
             cli.clear_old_cycles(cache, {"2612"})

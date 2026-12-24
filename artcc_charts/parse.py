@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
+import stat
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from .config import CENTER_FOR_OTHER_FAA_CODE, CENTERS, CHART_TYPES, EXCLUDED_FACILITIES
 from .cycle import parse_faa_date
+from .fetch import _open_cache_parent
 
 # Lookups made from CHART_TYPES: display order by type, and type by FAA code.
 # For example, TYPE_ORDER["star"] is 1, and TYPE_BY_FAA_CODE["ODP"] is "dp".
@@ -39,6 +42,31 @@ IDENT = re.compile(r"[A-Z0-9]{2,5}")
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 200_000_000  # the FAA's airport file is about 10 MB
+MAX_XML_BYTES = 50_000_000  # the chart index is about 16 MB
+
+
+def _open_faa_file(path: Path):
+    """Open a cached FAA file without following a replaced cache directory or file link."""
+    try:
+        parent_fd = _open_cache_parent(path, create=False)
+        try:
+            if parent_fd is None and path.is_symlink():
+                raise OSError("cached FAA file is a link")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            descriptor = os.open(path.name if parent_fd is not None else path, flags,
+                                 **({"dir_fd": parent_fd} if parent_fd is not None else {}))
+            try:
+                if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                    raise OSError("cached FAA file is not a regular file")
+                return os.fdopen(descriptor, "rb")
+            except BaseException:
+                os.close(descriptor)
+                raise
+        finally:
+            if parent_fd is not None:
+                os.close(parent_fd)
+    except OSError as error:
+        raise RuntimeError(f"could not safely read cached FAA file {path.name}") from error
 
 
 def clean(text: str | None) -> str:
@@ -104,11 +132,24 @@ def read_index(path: Path) -> ChartIndex:
     #       <record> <chart_code>IAP</chart_code> <chart_name>...</chart_name> <pdf_name>... </record>
     # The index has never declared a document type. One could define text that grows without end
     # when it is read, or that is taken from other files.
-    raw = path.read_bytes()
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-        raise RuntimeError("the FAA index declares a document type, which it should not have")
+    # Read once, with a cap that also applies to a cached file returned by a 304 response.
+    with _open_faa_file(path) as source:
+        raw = source.read(MAX_XML_BYTES + 1)
+    if len(raw) > MAX_XML_BYTES:
+        raise RuntimeError("the FAA index is far larger than expected")
     try:
-        root = ET.parse(path).getroot()
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise RuntimeError("the FAA index must be UTF-8 XML") from None
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise RuntimeError("the FAA index declares a document type, which it should not have")
+    # An alternate declared encoding could make the XML parser see different markup.
+    declaration = text.split("?>", 1)[0] if text.startswith("<?xml") else ""
+    encoding = re.search(r"\bencoding\s*=\s*(['\"])(.*?)\1", declaration)
+    if encoding and encoding.group(2).lower() != "utf-8":
+        raise RuntimeError("the FAA index must be UTF-8 XML")
+    try:
+        root = ET.fromstring(text)
     except ET.ParseError as error:
         raise RuntimeError(f"the FAA's chart index cannot be read: {error}") from error
     # The FAA has changed the capitalization of these attributes before.
@@ -180,7 +221,7 @@ def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
 
 def read_csv(zip_path: Path, file_name: str, columns: list[str]) -> list[dict[str, str]]:
     """Read one CSV from an FAA zip, failing clearly if a needed column is gone."""
-    with zipfile.ZipFile(zip_path) as archive:
+    with _open_faa_file(zip_path) as source, zipfile.ZipFile(source) as archive:
         # Find the file in the zip by name, whatever folder or capitals the FAA gave it.
         member = next((n for n in archive.namelist()
                        if n.rsplit("/", 1)[-1].upper() == file_name.upper()), None)

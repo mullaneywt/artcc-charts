@@ -240,6 +240,7 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .chart:has(.set-pin.on) { padding-right: 18px; } /* keeps the name clear of the pin */
 .chart > div { min-width: 0; overflow-wrap: anywhere; }
 .chart .open { color: var(--chart-text); text-decoration: none; white-space: pre-line; }
+.chart .offline-missing { display: block; color: var(--muted); font-size: calc(11px + var(--step)); }
 .chart .open::after { content: ""; position: absolute; inset: -1px; } /* the whole button opens the chart */
 .chart:hover { background: var(--lit); }
 .chart.active { background: var(--lit); border-color: var(--chart-color); box-shadow: inset 0 0 0 1px var(--chart-color), var(--chart-shadow); }
@@ -274,6 +275,7 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #dark-chart-button:hover { color: var(--bright); }
 #dark-chart-button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
 #dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#viewer .title.missing .at-faa { margin-left: auto; }
 #viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
