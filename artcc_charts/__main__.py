@@ -96,7 +96,7 @@ def is_dev_placeholder(folder: Path) -> bool:
 
 def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -> set[str] | None:
     """Recognize files written by older builds, which did not record a manifest."""
-    # The publish job also stages only last-build.json as build.json before a new build.
+    # The publish job puts only the summary of the site that is online here before a build.
     if entries == {"build.json"}:
         return entries
     try:
