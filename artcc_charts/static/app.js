@@ -231,6 +231,9 @@
     try { list = JSON.parse(store.get(APPROACH_KEY + airportId)); } catch { /* unreadable, so start as usual */ }
     return Array.isArray(list) ? list : undefined;
   }
+  // Stored with the kinds when all of them are on, so that a kind the airport gets later is on too. Older
+  // versions of the site skip it.
+  const ALL_KINDS = "ALL";
   // Stores the choice. The usual choice is not stored, so that later changes to it reach everyone.
   function saveKinds(list, isUsual) {
     if (isUsual) store.remove(APPROACH_KEY + airportId); else store.set(APPROACH_KEY + airportId, JSON.stringify(list));
@@ -262,11 +265,15 @@
     const first = present.filter((kind) => defaults.includes(kind));
     const usual = first.length ? first : present;
     const saved = savedKinds();
-    const kept = present.filter((kind) => saved?.includes(kind));
+    const kept = present.filter((kind) => saved?.includes(kind) || saved?.includes(ALL_KINDS));
+    // Earlier versions stored All as only the kinds of that day. Mark it now, while it still covers them all.
+    if (saved && kept.length === present.length && !saved.includes(ALL_KINDS)) {
+      store.set(APPROACH_KEY + airportId, JSON.stringify([...present, ALL_KINDS]));
+    }
     // An empty choice means that everything was switched off. But if the FAA withdrew all of the chosen kinds, start as usual.
     const on = saved && (kept.length || !saved.length) ? kept : usual;
     const allOn = on.length === present.length;
-    const save = (kinds) => saveKinds(kinds, kinds.join() === usual.join());
+    const save = (kinds) => saveKinds(kinds.length === present.length ? [...kinds, ALL_KINDS] : kinds, kinds.join() === usual.join());
 
     const switches = make("span", "switches");
     switches.setAttribute("role", "group");
@@ -427,8 +434,9 @@
       if (switches) heading.append(switches);
       const boxes = make("div", "boxes");
       boxes.append(...shown.map((pages) => chartBox(pins, pages)));
-      // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
-      const hidden = switches && !savedKinds() ? hiddenRunways(groups, shown) : [];
+      // Also after someone changed the switches, because the FAA may have added a kind since. Not when
+      // everything is off, which hides every runway.
+      const hidden = switches && savedKinds()?.length !== 0 ? hiddenRunways(groups, shown) : [];
       if (!hidden.length) return [heading, boxes];
       return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
     }));
@@ -572,6 +580,11 @@
     store.set(PIN_KEY, JSON.stringify(pins));
     drawCharts();
     drawPins();
+    drawNotSaved();
+  }
+  // Shows the bar that warns when pinned charts or airports could not be saved.
+  function drawNotSaved() {
+    byId("not-saved").hidden = !store.isUnsaved(PIN_KEY) && !store.isUnsaved(ECHO_PIN_KEY);
   }
 
   const shortPin = (center, airport, type, name) => ({ center, airport, type, name, expires: Date.now() + SHORT_PIN_MS });
@@ -747,10 +760,13 @@
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     return Array.isArray(list) ? list : [];
   }
-  // Stored airports that are still in this center, and pins that have not expired.
-  const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
+  // Stored airports that are still in this center, and pins that have not expired. Each airport counts once,
+  // and a long-term pin wins over a short-term one.
+  const recentEcho = () => [...new Set(readEcho(ECHO_KEY).filter(isEcho))];
   const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && isEcho(p.airport)
-    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
+    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()))
+    .filter((p, at, all) => !all.some((other, otherAt) => other.airport === p.airport
+      && (!other.expires === !p.expires ? otherAt < at : !other.expires)));
   // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {
@@ -767,6 +783,7 @@
     else pins.splice(at, 1);
     store.set(ECHO_PIN_KEY, JSON.stringify(pins));
     drawEcho();
+    drawNotSaved();
   };
   // The pinned and recent ECHO airports, and the "Pin airport" button beside the heading.
   function drawEcho() {

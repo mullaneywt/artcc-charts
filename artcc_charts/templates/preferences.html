@@ -21,7 +21,7 @@
     <h2 class="above" id="colors-title">Color scheme</h2>
     <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
 {# A tile for each color scheme, with a small picture of the page (the "mini" part) in its colors.
-   The colors come from the scheme of the same name in style.css. To add a scheme, add it there and here. #}
+   The colors come from the scheme of the same name in style.css. To add a scheme, add it there, here and in applyLook in head.html. #}
 {% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
       <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
         <span class="mini" data-colors="{{ value }}" aria-hidden="true">

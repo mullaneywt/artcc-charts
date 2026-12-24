@@ -115,7 +115,8 @@
     drawMenu();
     drawKinds();
     // Centers where the FAA/ICAO switch was used. That choice wins over the default set here.
-    const own = Object.keys(SITE.centers).filter((center) => get(CODES_KEY + center));
+    // As in shared.js, only these two values count.
+    const own = Object.keys(SITE.centers).filter((center) => ["faa", "icao"].includes(get(CODES_KEY + center)));
     byId("overrides").hidden = own.length === 0;
     byId("overrides").querySelector("p").textContent =
       `Centers with their own choice: ${own.map((center) => `${center} ${get(CODES_KEY + center).toUpperCase()}`).join(", ")}.`;
