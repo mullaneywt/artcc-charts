@@ -20,10 +20,11 @@ name: Update and publish charts
 on:
   schedule:
     # Minute, hour, then * for every day, month and weekday. Times are UTC.
-    # FAA cycles take effect at 0901Z. The later runs cover a late or failed first one.
-    - cron: "10 9 * * *"
-    - cron: "40 10 * * *"
-    - cron: "10 15 * * *"
+    # FAA cycles take effect at 0901Z. GitHub often starts a scheduled run hours late, and may skip
+    # it, so there is a try every hour. A late one from before 0901Z then still finds the new cycle.
+    # A try that finds nothing new stops within about a minute. The first one each day asks the FAA
+    # one question, whether its chart list changed. The others do not contact the FAA.
+    - cron: "17 * * * *"
   push:
     branches: [main]
     paths-ignore: ["**.md"]
@@ -70,33 +71,55 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m unittest
       # Keeps the FAA files from one run to the next, so publishing a site change does not
-      # download them again. GitHub drops a copy unused for 7 days; the daily run prevents that.
-      - name: Find the FAA cycle
+      # download them again. GitHub drops a copy unused for 7 days; the scheduled runs prevent that.
+      # If the FAA changes a file during a cycle, the saved copy stays as it was, because GitHub never
+      # replaces one. Later runs in that cycle then download the changed file again.
+      - name: Find the FAA cycle and today's date
         id: cycle
-        run: python -c "from artcc_charts.cycle import Cycle; print('id=' + Cycle.current().id)" >> "$GITHUB_OUTPUT"
+        run: |
+          python -c "from artcc_charts.cycle import Cycle; print('id=' + Cycle.current().id)" >> "$GITHUB_OUTPUT"
+          echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cache
           key: faa-${{ steps.cycle.outputs.id }}
-      # A scheduled run only builds when there is a new cycle. It knows because the summary of the
-      # site that is online goes where the build looks for the last one. The build then stops early
-      # without writing index.html, and the rest is skipped. Every other run uses --force. The
-      # summary is also what the checks compare the new number of charts with. A publish that
-      # failed leaves the old summary online, so the next run tries again.
-      - name: Build if there is a new FAA cycle
+      # Was the FAA already asked today whether its chart list changed? The answer is whether a saved
+      # copy with today's date in its name exists, and not the time, because scheduled runs start
+      # late or not at all. Whichever run comes first each day asks.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: asked
+        with:
+          path: asked-today
+          key: faa-asked-${{ steps.cycle.outputs.today }}
+          lookup-only: true
+      # A scheduled run only builds when there is a new cycle or a changed chart list. It knows because
+      # the summary of the site that is online goes where the build looks for the last one. The build
+      # then stops early without writing index.html, and the rest is skipped. Every other run uses
+      # --force. The summary is also what the checks compare the new number of charts with. A publish
+      # that failed leaves the old summary online, so the next run tries a new cycle again. A changed
+      # list waits for the next day.
+      - name: Build if there is a new FAA cycle or chart list
         id: build
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
+          CHECK_LIST: ${{ steps.asked.outputs.cache-hit != 'true' && '--check-list' || '' }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           mkdir -p site
           bash .github/get-live-summary.sh "$SITE" site/build.json
-          python -m artcc_charts $FORCE
+          python -m artcc_charts $FORCE $CHECK_LIST
           if [ -f site/index.html ]; then
             echo "built=true" >> "$GITHUB_OUTPUT"
           else
             echo "nothing_new=true" >> "$GITHUB_OUTPUT"
           fi
+          touch asked-today
+      # Only reached if the build worked. After a failed one, the next run asks again.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.asked.outputs.cache-hit != 'true'
+        with:
+          path: asked-today
+          key: faa-asked-${{ steps.cycle.outputs.today }}
       # The pages job asks for this by its number, not its name, so nothing can take its place. The
       # name has the number of the try in it, because "Re-run" would otherwise use a name twice.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

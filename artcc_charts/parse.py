@@ -123,6 +123,7 @@ class SiteData:
     unknown_types: Counter  # copied from ChartIndex, like the next one
     changed_pdfs: set[str]
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
+    index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970
 
 
 def read_index(path: Path) -> ChartIndex:

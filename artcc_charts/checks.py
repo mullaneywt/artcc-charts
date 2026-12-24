@@ -22,6 +22,8 @@ def summarize(data: SiteData) -> dict:
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
+        # Which version of the FAA's chart index this is. --check-list compares it with the FAA's.
+        "index_changed": data.index_changed,
         "centers": {
             center: {"airports": len(airports), "charts": sum(len(a.charts) for a in airports)}
             for center, airports in data.centers.items()
