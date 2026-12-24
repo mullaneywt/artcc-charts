@@ -117,7 +117,7 @@ body {
   font: calc(16px + var(--grow))/1.5 var(--words);
 }
 /* Codes and chart names keep a fixed-width font. */
-.tab, .chart, .pin, #codes, #center, #heading, #filters, .switches, .pages, .choice-row, .centers b, .center-tile b { font-family: var(--codes); }
+.tab, .chart, .pin, #codes, #center, #heading, #filters, .switches, .runways-row, #find, .pages, .choice-row, .centers b, .center-tile b { font-family: var(--codes); }
 /* Take away the browser's own look for buttons and fields. */
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -214,25 +214,44 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #pin-airport.on { color: var(--bright); }
 #heading { margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */
-#filters, .switches, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
-#filters { padding-top: 5px; }
-#filters button, .switches button, .title .pages a {
+#filters, .switches, .runways-row, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
+/* The chart type buttons, with the box to find a chart at the right end. It goes below them if there is no room. */
+#filter-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px 8px; padding-top: 5px; }
+#find {
+  flex: 1 1 80px; min-width: 0; max-width: 240px; height: calc(24px + 2 * var(--step)); margin-left: auto; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 0; background: var(--page); font-size: calc(13px + var(--step)); color: var(--bright);
+}
+#find::placeholder { color: var(--muted); opacity: 1; }
+#filters button, .switches button, .runways-row button, .title .pages a {
   padding: 0 5px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted);
   font-weight: 500; white-space: nowrap; text-decoration: none;
 }
-#filters button:hover, .switches button:hover, .title .pages a:hover { color: var(--bright); }
+#filters button:hover, .switches button:hover, .runways-row button:hover, .title .pages a:hover { color: var(--bright); }
 #filters button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
 /* A line under the ones that are on, as under the open airport, because the colors alone differ little. */
-#filters button[aria-pressed="true"], .switches button[aria-pressed="true"], #codes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--mark); }
+#filters button[aria-pressed="true"], .switches button[aria-pressed="true"], .runways-row button[aria-pressed="true"], #codes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--mark); }
 /* The kinds of approach (ILS, RNP...), at the right end of the Approaches heading. */
 .switches { margin-left: auto; }
-.switches button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }
+.switches button[aria-pressed="true"], .runways-row button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }
+/* The wheel that opens the runway settings, at the very end of the Approaches heading. */
+.wheel { display: grid; place-items: center; align-self: stretch; min-width: 24px; min-height: 24px; margin-left: auto; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); }
+.switches + .wheel { margin-left: -4px; } /* as close as the switches are to each other */
+.wheel svg { width: 15px; height: 15px; fill: none; stroke: currentColor; }
+.wheel:hover, .wheel[aria-expanded="true"] { color: var(--bright); }
+.wheel[aria-expanded="true"] { background: var(--hover); }
+.wheel.some-off { background: var(--switch-on); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+/* Its panel, below the heading: a line with All and None, then the runways. */
+.runways { margin-bottom: calc(8px + 2 * var(--step)); padding: 5px 7px 7px; border: 1px solid var(--line); background: var(--panel-background); font-size: calc(13px + var(--step)); }
+.runways-top { display: flex; gap: 6px; margin-bottom: 4px; }
+.runways-top span { margin-right: auto; }
+.runways-top button { min-width: 24px; min-height: 24px; padding: 0 4px; }
+.runways .text-button, .off-note .text-button { font-size: inherit; }
 /* The heading of a chart type: a small square in its color, the name, and how many there are. */
 .kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: calc(12px + 4 * var(--step)) 0 calc(6px + 2 * var(--step)); font-size: calc(14px + var(--step)); }
 .kind::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--chart-color); }
 .kind h2 { margin: 0; font-size: calc(14px + var(--step)); font-weight: 600; color: var(--bright); }
 .kind small { font-size: calc(13px + var(--step)); color: var(--muted); }
-/* The runways whose approaches are all switched off. */
+/* The lines about hidden runways, and runways whose approaches are all of kinds that are off. */
 .off-note { margin: 0 0 calc(6px + 2 * var(--step)); font-size: calc(13px + var(--step)); color: var(--muted); }
 /* The chart buttons: as many beside each other as fit, each at least 124px wide. */
 .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: calc(8px + 2 * var(--step)) calc(7px + var(--step)); }
@@ -459,6 +478,10 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 @media (max-width: 1499px) {
   .switches { font-size: max(12px, 12px + var(--step)); }
   .switches button { padding: 0 4px; }
+  /* Seven or more switches, as at JFK, leave room for the wheel only if everything is a little closer. */
+  .kind:has(.switches > :nth-child(7)) { column-gap: 6px; }
+  .switches:has(> :nth-child(7)) button { padding: 0 3px; }
+  #find { padding: 0 5px; font-size: max(12px, 12px + var(--step)); }
 }
 
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
@@ -470,6 +493,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The wheel stays on the line of the heading, and the switches go below if there is no room. */
+  .switches { order: 1; }
+  .switches + .wheel { margin-left: auto; }
   .lead, .facts > div { grid-template-columns: 1fr; }
   .split { flex-wrap: wrap; }
   .schemes { gap: 8px; }
@@ -477,6 +503,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 }
 /* Touch screens have no hover, so the pin always shows. */
 @media (hover: none) {
+  #find { flex-basis: 120px; font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
   .chart .set-pin { opacity: 1; right: 0; top: 0; bottom: 0; width: 30px; height: auto; background: none !important; }
 }
