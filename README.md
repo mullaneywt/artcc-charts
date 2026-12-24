@@ -21,9 +21,10 @@ flying or air traffic control.
   code, such as BAYLR6. Results in the ARTCC you have open come first.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
-- **Runways.** Click the wheel beside Approaches to hide the runways that are not in use. FIELD
-  stands for approaches without a runway, such as VOR-A. The site remembers your choice for each
-  airport, and **Show all runways** brings them back.
+- **Runways.** At airports with approaches to more than one runway, click the wheel beside
+  Approaches to hide the runways that are not in use. FIELD stands for approaches without a
+  runway, such as VOR-A. The site remembers your choice for each airport, and **Show all runways**
+  brings them back.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape clears it.

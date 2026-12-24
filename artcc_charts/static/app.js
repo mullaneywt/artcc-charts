@@ -369,6 +369,15 @@
       .sort((a, b) => number(a) - number(b) || side(a) - side(b));
   }
 
+  // How many strips of pavement these buttons stand for. Both ends of one count once: 15 and 33, or 16L and 34R.
+  // FIELD does not count.
+  const countStrips = (runways) => new Set(runways.filter((runway) => runway !== FIELD).map((runway) => {
+    const number = parseInt(runway, 10);
+    const side = runway.slice(2);
+    // The name of the end below 18. The other end is 18 more, with left and right swapped.
+    return number > 18 ? `${number - 18}${{ L: "R", R: "L" }[side] ?? side}` : `${number}${side}`;
+  })).size;
+
   // The runways that the visitor switched off at this airport. Those are what is stored, not the ones
   // that are on, so that a runway the airport gets later shows.
   function savedRunwaysOff() {
@@ -386,12 +395,12 @@
 
   // What the runway settings do to an airport's approaches. Gives:
   //   inUse   the approaches to runways that are on
-  //   wheel   the button for the heading, if there is more than one runway to choose from
+  //   wheel   the button for the heading, if there are approaches to more than one runway
   //   on      the runways that are on, if some are off
   //   below   what goes under the heading: the open panel, or a line that says which are on
   function pickRunways(groups) {
     const all = runwaysIn(groups);
-    if (all.length < 2) return { inUse: groups, below: [] };
+    if (countStrips(all) < 2) return { inUse: groups, below: [] };
     const saved = savedRunwaysOff();
     const off = all.filter((runway) => saved.includes(runway));
     const on = all.filter((runway) => !off.includes(runway));
