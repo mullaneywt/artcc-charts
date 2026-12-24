@@ -49,6 +49,7 @@
   const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const RUNWAYS_OFF_KEY = `${STORAGE_PREFIX}runways-off.`; // plus an airport: the runways switched off there
+  const RUNWAYS_OFF_MS = 12 * 60 * 60 * 1000; // 12 hours, then all are on again. The panel also says 12 hours
   const FEW_CHARTS = 12; // with more than this, an airport gets the box to find a chart
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
@@ -378,17 +379,21 @@
     return number > 18 ? `${number - 18}${{ L: "R", R: "L" }[side] ?? side}` : `${number}${side}`;
   })).size;
 
-  // The runways that the visitor switched off at this airport. Those are what is stored, not the ones
-  // that are on, so that a runway the airport gets later shows.
+  // The runways that the visitor switched off at this airport, or none once the choice has run out. Those are
+  // what is stored, not the ones that are on, so that a runway the airport gets later shows. It is stored as
+  // { off: ["07", "08"], expires: 1766620800000 }. For a few hours in December 2026 the dev copy stored only
+  // the list. That has no time, so it counts as run out.
   function savedRunwaysOff() {
-    let list;
-    try { list = JSON.parse(store.get(RUNWAYS_OFF_KEY + airportId)); } catch { /* unreadable, so all are on */ }
-    return Array.isArray(list) ? list : [];
+    let saved;
+    try { saved = JSON.parse(store.get(RUNWAYS_OFF_KEY + airportId)); } catch { /* unreadable, so all are on */ }
+    const left = saved?.expires - Date.now(); // not a number, and so not above 0, if there is no time
+    return left > 0 && left <= RUNWAYS_OFF_MS && Array.isArray(saved.off) ? saved.off : [];
   }
-  // Stores them, or nothing when all are on. Then the list is redrawn, so "focus" says which element
-  // keyboard users should be on afterwards.
-  function saveRunwaysOff(list, focus) {
-    if (list.length) store.set(RUNWAYS_OFF_KEY + airportId, JSON.stringify(list)); else store.remove(RUNWAYS_OFF_KEY + airportId);
+  // Stores them, or nothing when all are on. Each change starts the 12 hours again. Then the list is redrawn,
+  // so "focus" says which element keyboard users should be on afterwards.
+  function saveRunwaysOff(off, focus) {
+    if (off.length) store.set(RUNWAYS_OFF_KEY + airportId, JSON.stringify({ off, expires: Date.now() + RUNWAYS_OFF_MS }));
+    else store.remove(RUNWAYS_OFF_KEY + airportId);
     drawCharts();
     document.querySelector(focus)?.focus();
   }
@@ -436,7 +441,7 @@
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-label", "Runways in use");
     const top = make("div", "runways-top");
-    top.append(make("span", "", "Runways in use"));
+    top.append(make("span", "", "Runways in use, kept for 12 hours"));
     // Adds All or None. "list" holds the runways that will be off after a click.
     const addLink = (label, title, list) => {
       const button = make("button", "text-button", label);
@@ -1252,7 +1257,7 @@
   const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
-  // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.
+  // Every 5 minutes, for pages left open: the expiry warning, and pins and runway choices that run out.
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
   // What runs when the page opens. The first page uses the stored center next time.
