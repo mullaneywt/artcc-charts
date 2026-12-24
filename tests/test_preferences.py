@@ -13,8 +13,8 @@ class LookTest(unittest.TestCase):
 
     def test_every_page_accepts_the_choices(self):
         """applyLook in head.html knows each color scheme and text size of the Preferences page."""
-        head = (render.HERE / "templates" / "head.html").read_text()
-        page = (render.HERE / "templates" / "preferences.html").read_text()
+        head = (render.HERE / "templates" / "head.html").read_text(encoding="utf-8")
+        page = (render.HERE / "templates" / "preferences.html").read_text(encoding="utf-8")
         sizes = re.findall(r'name="text" value="(\w+)"', page)
         schemes = re.findall(r'\("(\w+)", "', re.search(r"for value, .*? in \[(.*?)\] %}", page, re.DOTALL).group(1))
         for name, choices in (("colors", schemes), ("text", sizes)):
@@ -27,14 +27,14 @@ class ApproachKindsTest(unittest.TestCase):
 
     def test_page_lists_the_kinds_in_app_js(self):
         """The Preferences page has a checkbox for each switch that app.js can show, in the same order."""
-        order = re.search(r"KIND_ORDER = \[(.*?)\]", (STATIC / "app.js").read_text()).group(1)
-        page = (render.HERE / "templates" / "preferences.html").read_text()
+        order = re.search(r"KIND_ORDER = \[(.*?)\]", (STATIC / "app.js").read_text(encoding="utf-8")).group(1)
+        page = (render.HERE / "templates" / "preferences.html").read_text(encoding="utf-8")
         loop = re.search(r"for kind, words in \[(.*?)\] %}", page, re.DOTALL).group(1)
         self.assertEqual(re.findall(r'\("(\w+)",', loop), re.findall(r'"(\w+)"', order))
 
     def test_same_default_in_both_scripts(self):
         """Both scripts start with the same kinds switched on."""
-        defaults = {re.search(r"DEFAULT_APPROACH_KINDS = \[.*?\]", (STATIC / name).read_text()).group()
+        defaults = {re.search(r"DEFAULT_APPROACH_KINDS = \[.*?\]", (STATIC / name).read_text(encoding="utf-8")).group()
                     for name in ("app.js", "preferences.js")}
         self.assertEqual(len(defaults), 1)
 
@@ -44,19 +44,19 @@ class ClearButtonsTest(unittest.TestCase):
 
     def test_app_js_uses_every_name_that_is_cleared(self):
         """A stored name that changes in app.js must change on the Preferences page too."""
-        script = (STATIC / "preferences.js").read_text()
+        script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         clears = script[script.index("const CLEARS"):script.index("let clearing")]
         names = re.findall(r"`\$\{STORAGE_PREFIX\}([\w.-]+)`", clears)
         self.assertEqual(names, ["recent", "echo.", "pages", "pins", "echo-pins."])
-        app = (STATIC / "app.js").read_text()
+        app = (STATIC / "app.js").read_text(encoding="utf-8")
         for name in names:
             end = "${CENTER}`" if name.endswith(".") else "`"
             self.assertIn("`${STORAGE_PREFIX}" + name + end, app)
 
     def test_page_has_every_button(self):
         """Each entry in CLEARS has its button, in the order recents, pins, all."""
-        page = (render.HERE / "templates" / "preferences.html").read_text()
-        script = (STATIC / "preferences.js").read_text()
+        page = (render.HERE / "templates" / "preferences.html").read_text(encoding="utf-8")
+        script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         buttons = re.findall(r'id="(clear-(?:recents|pins|all))"', page)
         self.assertEqual(buttons, ["clear-recents", "clear-pins", "clear-all"])
         self.assertEqual(re.findall(r'^    "(clear-\w+)": \{', script, re.MULTILINE), buttons)
