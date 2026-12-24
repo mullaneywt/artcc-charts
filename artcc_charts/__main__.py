@@ -33,10 +33,10 @@ from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cyc
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, SINGLE_CENTER_SITES
 from .cycle import Cycle
-from .fetch import fetch_cycle
+from .fetch import fetch_cycle, is_link
 from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
                     read_index, read_overrides)
-from .render import write_site
+from .render import OTHER_PAGES, write_site
 
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
@@ -133,7 +133,7 @@ def site_entries(folder: Path) -> set[str]:
     pending = [folder]
     while pending:
         for path in pending.pop().iterdir():
-            if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            if is_link(path) or not (path.is_file() or path.is_dir()):
                 raise ValueError("a site contains a link or special file")
             name = path.relative_to(folder).as_posix()
             if path.is_dir():
@@ -160,6 +160,7 @@ def mark_site_files(folder: Path, expected: set[str]) -> None:
     summary_path = folder / "build.json"
 
     def with_manifest(summary: dict | None) -> str:
+        """The text of build.json, with the names of the files added."""
         if not isinstance(summary, dict) or "build.json" not in expected:
             raise OSError(f"{folder} has no finished build summary")
         summary[MANIFEST_KEY] = sorted(expected - {"build.json"})
@@ -235,7 +236,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", "about.html", "preferences.html"}
+        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", *OTHER_PAGES}
         if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
@@ -281,7 +282,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
 
 def checked_site_entries(folder: Path) -> set[str] | None:
     """A snapshot of validated generated entries, or None if the folder has other files."""
-    if folder.is_symlink():
+    if is_link(folder):
         return None
     if not folder.exists():
         return set()
@@ -358,11 +359,11 @@ def remove_generated(folder: Path, entries: set[str] | None = None, expected_fd:
     def plain_parents(name: str) -> None:
         """Check ancestors on systems without descriptor-relative operations."""
         parent = folder
-        if parent.is_symlink():
+        if is_link(parent):
             raise OSError(f"{parent} changed while removing generated files")
         for part in name.rstrip("/").split("/")[:-1]:
             parent /= part
-            if parent.is_symlink():
+            if is_link(parent):
                 raise OSError(f"{parent} changed while removing generated files")
 
     def remove_one(name: str, directory: bool) -> None:
@@ -647,7 +648,9 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown center: {', '.join(sorted(unknown))}")
     args.out = args.out.resolve()
-    args.cache = Path(os.path.abspath(args.cache))
+    # The cache may itself be a link, such as to a larger drive, because the person running this chose
+    # it. Its real place is looked up once, here. Links found later, or inside it, are refused.
+    args.cache = args.cache.resolve()
     blocked = find_unsafe_folders(args.out)
     if blocked:
         parser.error(f"{', '.join(map(str, blocked))} holds files that this script did not write, and building "

@@ -8,12 +8,14 @@ import re
 import stat
 from pathlib import Path
 
+from .fetch import is_link
 from .parse import PDF_NAME, read_index
 
 _CYCLE = re.compile(r"[0-9]{4}")
 _CYCLE_FILES = {"metafile.xml", "apt.zip", "cls_arsp.zip"}
 _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-# Without directory-relative operations, automatic cleanup cannot safely follow a changing path.
+# True where files can be deleted through a folder that is held open. Windows cannot, so the functions
+# that end in _by_path check each path just before they delete it.
 SAFE_CACHE_CLEANUP = os.name != "nt" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW") \
     and {os.open, os.stat, os.unlink, os.rmdir} <= os.supports_dir_fd and os.listdir in os.supports_fd
 
@@ -68,8 +70,68 @@ def _same_dir_entry(parent_fd: int, name: str, opened_fd: int) -> bool:
         return False
 
 
+def _plain_folder(folder: Path) -> bool:
+    """True for a folder that is not reached through a link, for the functions that end in _by_path."""
+    folder = Path(os.path.abspath(folder))
+    return folder.is_dir() and not any(is_link(part) for part in (folder, *folder.parents))
+
+
+def _plain_file(path: Path) -> bool:
+    """True for a regular file that is not a link."""
+    return path.is_file() and not is_link(path)
+
+
+def _prune_charts_by_path(folder: Path, names: set[str]) -> None:
+    """Do the work of prune_chart_copies on Windows."""
+    for name in names:
+        try:
+            if PDF_NAME.fullmatch(name) and _plain_folder(folder) and _plain_file(folder / name):
+                (folder / name).unlink()
+        except OSError:
+            pass  # cache cleanup must not turn a finished build into a failure
+    try:
+        if _plain_folder(folder):
+            folder.rmdir()  # an added file keeps it in place
+    except OSError:
+        pass
+
+
+def _prune_cycle_by_path(folder: Path) -> None:
+    """Do the work of _prune_cycle on Windows: delete one old cycle, if every entry in it is known."""
+    try:
+        if not _plain_folder(folder) or not _plain_file(folder / "metafile.xml"):
+            return
+        index = read_index(folder / "metafile.xml")
+        if index.cycle != folder.name:
+            return
+        pdf_names = {chart.pdf for airport in index.airports.values() for chart in airport.charts}
+        charts = folder / "charts"
+        saved = []
+        for path in folder.iterdir():
+            if path == charts and _plain_folder(charts):
+                saved = list(charts.iterdir())
+            elif path.name not in _CYCLE_FILES or not _plain_file(path):
+                return
+        if any(path.name not in pdf_names or not _plain_file(path) for path in saved):
+            return
+        # The index goes last, because without it a later run could not recognize what is left.
+        for path in (*saved, folder / "apt.zip", folder / "cls_arsp.zip"):
+            if _plain_folder(path.parent) and _plain_file(path):
+                path.unlink()
+        if charts.exists():
+            charts.rmdir()
+        if [path.name for path in folder.iterdir()] == ["metafile.xml"]:
+            (folder / "metafile.xml").unlink()
+            folder.rmdir()
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError):
+        return  # a partial, changed or inaccessible cache is left for review
+
+
 def prune_chart_copies(folder: Path, names: set[str]) -> None:
     """Remove only named chart copies, leaving any other files in this cache folder."""
+    if not SAFE_CACHE_CLEANUP:
+        _prune_charts_by_path(folder, names)
+        return
     parent_fd = _open_dir(folder.parent)
     if parent_fd is None:
         return
@@ -98,6 +160,14 @@ def prune_chart_copies(folder: Path, names: set[str]) -> None:
 
 def prune_old_cycles(cache: Path, keep: set[str]) -> None:
     """Remove old FAA cache entries only when every entry is recognized."""
+    if not SAFE_CACHE_CLEANUP:
+        try:
+            cycles = [path for path in cache.iterdir() if _CYCLE.fullmatch(path.name) and path.name not in keep]
+        except OSError:
+            return
+        for path in cycles:
+            _prune_cycle_by_path(path)
+        return
     cache_fd = _open_dir(cache)
     if cache_fd is None:
         return

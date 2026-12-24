@@ -112,6 +112,12 @@ class DownloadTest(unittest.TestCase):
         self.site.body, self.site.changed = b"new", REVISED
         self.assertEqual(self.get(), b"new")
 
+    def test_keeps_the_date_where_a_folder_cannot_be_held_open(self):
+        """The same on Windows, where a file gets its date by name."""
+        with mock.patch.object(fetch, "_CACHE_DIR_FDS", False), \
+                mock.patch.object(fetch.os, "supports_fd", fetch.os.supports_fd - {fetch.os.utime}):
+            self.test_downloads_again_only_after_a_change()
+
     def test_gives_up_on_a_file_that_is_far_too_large(self):
         """A file past the size limit is refused, however small it was while zipped, and nothing is kept."""
         for zips in (True, False):
@@ -212,6 +218,7 @@ class InputGuardTest(unittest.TestCase):
     def test_preexisting_part_link_cannot_receive_a_download(self):
         """An old predictable .part link must not overwrite the file it points to."""
         class Response(io.BytesIO):
+            """An answer from the pretend server."""
             headers = {"Content-Length": str(len(BODY)), "Last-Modified": FIRST}
 
         with tempfile.TemporaryDirectory() as name:
@@ -255,6 +262,7 @@ class InputGuardTest(unittest.TestCase):
     def test_cache_parent_swap_cannot_redirect_a_download_or_304(self):
         """A directory replaced by a link during the request stays outside every cache operation."""
         class Response(io.BytesIO):
+            """An answer from the pretend server."""
             headers = {"Content-Length": str(len(BODY))}
 
         for not_modified in (False, True):
@@ -271,6 +279,7 @@ class InputGuardTest(unittest.TestCase):
                     target.write_bytes(b"cached")
 
                 def swap_parent(*args, **kwargs):
+                    """Put a link in place of the cache folder during the request."""
                     target.parent.rename(moved)
                     target.parent.symlink_to(outside, target_is_directory=True)
                     if not_modified:
@@ -297,6 +306,7 @@ class InputGuardTest(unittest.TestCase):
             moved = folder / "moved"
 
             def swap_parent(_):
+                """Put a link in place of the cache folder during the request."""
                 target.parent.rename(moved)
                 target.parent.symlink_to(outside, target_is_directory=True)
                 return False
@@ -326,6 +336,7 @@ class InputGuardTest(unittest.TestCase):
             target.write_bytes(BODY)
 
             def replace_with_link(*args, **kwargs):
+                """Put a link in place of the cached file during the request."""
                 target.unlink()
                 target.symlink_to(victim)
                 raise urllib.error.HTTPError(args[0], 304, "Not Modified", {}, None)
@@ -340,7 +351,10 @@ class InputGuardTest(unittest.TestCase):
     def test_failed_attempts_leave_no_temporary_files(self):
         """A retry replaces the cache atomically and leaves no temporary file behind."""
         class Response(io.BytesIO):
+            """An answer from the pretend server."""
+
             def __init__(self, length):
+                """Set up the answer."""
                 super().__init__(BODY)
                 self.headers = {"Content-Length": length, "Last-Modified": FIRST}
 
@@ -368,9 +382,11 @@ class InputGuardTest(unittest.TestCase):
             target.write_bytes(b"old")
 
             class Response(io.BytesIO):
+                """An answer from the pretend server."""
                 headers = {"Content-Length": str(len(BODY))}
 
                 def read(self, size=-1):
+                    """Give the next piece."""
                     if target.read_bytes() == b"old":
                         target.write_bytes(b"changed while downloading")
                     return super().read(size)
@@ -390,9 +406,11 @@ class InputGuardTest(unittest.TestCase):
             target.write_bytes(b"old")
 
             class Response(io.BytesIO):
+                """An answer from the pretend server."""
                 headers = {"Content-Length": str(len(BODY))}
 
                 def __exit__(self, *args):
+                    """Close the answer."""
                     partial, = folder.glob(".*.part")
                     partial.unlink()
                     partial.write_bytes(b"replacement")
@@ -408,7 +426,10 @@ class InputGuardTest(unittest.TestCase):
     def test_malformed_response_headers_fail_cleanly(self):
         """An invalid length or date fails as a download error and leaves no target file."""
         class Response(io.BytesIO):
+            """An answer from the pretend server."""
+
             def __init__(self, headers):
+                """Set up the answer."""
                 super().__init__(BODY)
                 self.headers = headers
 
@@ -426,14 +447,17 @@ class InputGuardTest(unittest.TestCase):
     def test_connection_drain_has_a_limit(self):
         """An oversized remainder or error response closes the connection after a bounded read."""
         class EndlessResponse:
+            """An answer that never ends."""
             headers = {}
             reason = "error"
 
             def __init__(self, status):
+                """Set up the answer."""
                 self.status = status
                 self.requested = []
 
             def read(self, size):
+                """Give the next piece."""
                 self.requested.append(size)
                 return b"x" * size
 

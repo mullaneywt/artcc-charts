@@ -183,17 +183,22 @@ _CACHE_DIR_FDS = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "
     and os.stat in os.supports_follow_symlinks
 
 
+def is_link(path: Path) -> bool:
+    """True for a symbolic link, or a Windows junction, which is a link that anyone may make."""
+    return path.is_symlink() or path.is_junction()
+
+
 def _open_cache_parent(target: Path, create: bool = True) -> int | None:
     """Open the file's parent without following a replaceable ancestor link."""
     parent = Path(os.path.abspath(target.parent))
     if not _CACHE_DIR_FDS:
-        if any(part.is_symlink() for part in (parent, *parent.parents)):
+        if any(is_link(part) for part in (parent, *parent.parents)):
             raise OSError("a cache folder contains a link")
         if create:
             parent.mkdir(parents=True, exist_ok=True)
         elif not parent.is_dir():
             raise OSError("cache folder is missing")
-        if any(part.is_symlink() for part in (parent, *parent.parents)):
+        if any(is_link(part) for part in (parent, *parent.parents)):
             raise OSError("a cache folder contains a link")
         return None
 
@@ -308,15 +313,12 @@ def _download_in_cache(url: str, target: Path, quiet: bool, starts_with: bytes,
                     file.seek(0)
                     if file.read(len(starts_with)) != starts_with:
                         raise OSError("not the expected kind of file")
-                    if changed is not None:
+                    if changed is not None and parent_fd is not None:
                         if os.utime in os.supports_fd:
                             os.utime(file.fileno(), (changed, changed))
-                        elif parent_fd is not None and os.utime in os.supports_dir_fd \
-                                and os.utime in os.supports_follow_symlinks:
+                        else:
                             os.utime(partial, (changed, changed), dir_fd=parent_fd,
                                      follow_symlinks=False)
-                        elif parent_fd is None and os.utime in os.supports_follow_symlinks:
-                            os.utime(partial, (changed, changed), follow_symlinks=False)
                     written_file = os.fstat(file.fileno())
                 if not _same_file(cached, _cache_stat(target, parent_fd)):
                     raise OSError("cached file changed during download")
@@ -324,9 +326,12 @@ def _download_in_cache(url: str, target: Path, quiet: bool, starts_with: bytes,
                 if current_temp is None or (written_file.st_dev, written_file.st_ino) != (
                         current_temp.st_dev, current_temp.st_ino):
                     raise OSError("temporary file changed during download")
-                if os.name == "nt":
-                    file.close()  # Windows cannot replace a file while this handle is open.
                 if parent_fd is None:
+                    # Windows cannot replace a file that is open here, or date it other than by name.
+                    # An offline copy needs the FAA's date, to know which charts it already has.
+                    file.close()
+                    if changed is not None:
+                        os.utime(partial, (changed, changed))
                     partial.replace(target)
                 else:
                     os.rename(partial, target.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)

@@ -100,6 +100,7 @@ class SwapTest(unittest.TestCase):
         real_open = cli._open_site_dir
 
         def swap_before_parent_open(folder):
+            """Put a link in place of the parent at the last moment."""
             if folder == parent:
                 parent.rename(self.out.parent / "holding")
                 parent.symlink_to(outside, target_is_directory=True)
@@ -123,6 +124,7 @@ class SwapTest(unittest.TestCase):
         real_entries = cli.site_entries
 
         def swap_after_scan(folder):
+            """Put a link in place of the parent once the files are listed."""
             entries = real_entries(folder)
             if folder == site:
                 parent.rename(self.out.parent / "holding")
@@ -167,6 +169,7 @@ class SwapTest(unittest.TestCase):
         real_rename = os.rename
 
         def substitute(source, target, **kwargs):
+            """Put a link in place of the new site at the last moment."""
             if source == self.new.name and target == self.out.name:
                 real_rename(self.new, parked)
                 self.new.symlink_to(outside, target_is_directory=True)
@@ -193,6 +196,7 @@ class SwapTest(unittest.TestCase):
         real_rename = Path.rename
 
         def substitute(source, target):
+            """Put a link in place of the new site at the last moment."""
             if source == self.new and target == self.out:
                 real_rename(self.new, parked)
                 try:
@@ -222,6 +226,7 @@ class SwapTest(unittest.TestCase):
         real_rename = os.rename
 
         def substitute_then_block_restore(source, target, **kwargs):
+            """Do the same, and make putting the old site back fail."""
             if source == self.new.name and target == self.out.name:
                 real_rename(self.new, parked)
                 self.new.symlink_to(outside, target_is_directory=True)
@@ -244,6 +249,7 @@ class SwapTest(unittest.TestCase):
         real = os.rename
 
         def add_then_rename(source, target, **kwargs):
+            """Add a file just before the rename."""
             if source in (self.out, self.out.name) and target in (self.old, self.old.name):
                 (self.out / "personal.txt").write_text("keep")
             real(source, target, **kwargs)
@@ -259,6 +265,7 @@ class SwapTest(unittest.TestCase):
         real = cli.remove_generated
 
         def add_then_remove(folder, entries=None, expected_fd=None):
+            """Add a file just before the cleanup."""
             if folder == self.old and folder.exists() and self.out.exists():
                 (folder / "personal.txt").write_text("keep")
             real(folder, entries, expected_fd=expected_fd)
@@ -278,6 +285,7 @@ class SwapTest(unittest.TestCase):
         real_remove = cli.remove_generated
 
         def swap_before_cleanup(folder, entries=None, expected_fd=None):
+            """Put another folder in place of the backup."""
             if folder == self.old and expected_fd is not None and self.out.exists():
                 self.old.rename(parked)
                 substitute.rename(self.old)
@@ -302,6 +310,7 @@ class SwapTest(unittest.TestCase):
         real_remove = cli.remove_generated
 
         def swap_before_cleanup(folder, entries=None, expected_fd=None):
+            """Put another folder in place of the backup."""
             if folder == self.old and expected_fd is not None:
                 self.old.rename(parked)
                 substitute.rename(self.old)
@@ -324,6 +333,7 @@ class SwapTest(unittest.TestCase):
         real_rename = os.rename
 
         def insert_backup(source, target, **kwargs):
+            """Add a backup folder just after the rename."""
             result = real_rename(source, target, **kwargs)
             if source == self.new.name and target == self.out.name:
                 self.old.mkdir()
@@ -372,6 +382,7 @@ class SwapTest(unittest.TestCase):
         real_open, swapped = os.open, False
 
         def swap_after_open(path, flags, **kwargs):
+            """Swap the folder once it is open."""
             nonlocal swapped
             fd = real_open(path, flags, **kwargs)
             if path == "zdv" and not swapped:
@@ -394,6 +405,7 @@ class SwapTest(unittest.TestCase):
         real = cli.site_entries
 
         def swap_summary(folder):
+            """Put a link in place of build.json."""
             entries = real(folder)
             if folder == self.new:
                 (folder / "build.json").unlink()

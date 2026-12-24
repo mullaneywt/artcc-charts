@@ -3,6 +3,7 @@ cache/
 site/
 site.new/
 site.old/
+.*.rejected-*/
 __pycache__/
 offline/
 offline.new/
