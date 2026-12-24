@@ -87,7 +87,7 @@ const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replac
 // ---- Search ----
 // Finds airports by code, name or city, and departures and arrivals by their short code, such as BAYLR6.
 // Those in "here" come first. Without it, as on the first page, centers are found too.
-// Both pages need elements with the ids "search" and "results".
+// Both pages need elements with the ids "search", "search-clear" and "results".
 function setUpSearch(here) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
@@ -247,6 +247,8 @@ function setUpSearch(here) {
     shownFor = query;
     if (openWhenFound) { openWhenFound = false; links[0]?.click(); }
   };
+  // The × empties the box, with the keyboard back in it.
+  document.getElementById("search-clear").onclick = () => { close(); input.focus(); };
   // Back in the search box after a click elsewhere: show the results again.
   // The first time, also fetch the airports already, so that the first key press need not wait for them.
   // A failed load is tried again at the first key press, which shows the message.
