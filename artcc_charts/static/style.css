@@ -153,8 +153,8 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
-/* The bar that says the charts have expired. */
-#expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
+/* The bars that say the charts have expired, and that pins could not be saved. */
+#expired, #not-saved { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
 /* ==== Search ==== */
 .search { position: relative; flex: 0 1 340px; }

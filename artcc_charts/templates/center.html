@@ -47,6 +47,7 @@
   </nav>
   {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
+  <div id="not-saved" role="alert" hidden>Your pins could not be saved, because this browser's storage is full or switched off. Changes to them are lost when you leave this page.</div>
   <div class="bar echo" id="echo" role="group" aria-label="ECHO airports" hidden>
 {# The full list behind the ECHO button. #}
 {% for a in echo_airports %}

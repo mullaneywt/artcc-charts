@@ -41,6 +41,8 @@ const store = {
     unsaved.delete(key);
     try { localStorage.removeItem(key); } catch { /* nothing saved */ }
   },
+  // True if the last value given for this name could not be saved.
+  isUnsaved: (key) => unsaved.has(key),
 };
 
 // Loads a data file by adding a <script> to the page, and waits for it: await loadScript("data/ZDV.js").
@@ -64,8 +66,8 @@ const loadScript = (src) => scripts[src] ??= new Promise((resolve, reject) => {
 // Until someone uses the switch there, it follows the default from the Preferences page.
 const CODES_KEY = `${STORAGE_PREFIX}codes.`;
 const DEFAULT_CODES_KEY = `${STORAGE_PREFIX}default-codes`;
-// "faa" or "icao" for a center.
-const codeStyleFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
+// "faa" or "icao" for a center. Anything else that is stored counts as no choice.
+const codeStyleFor = (center) => [store.get(CODES_KEY + center), store.get(DEFAULT_CODES_KEY)].find((codes) => codes === "faa" || codes === "icao") ?? "faa";
 // The code to show for an airport: DEN or KDEN. Falls back to the FAA identifier if it has no ICAO
 // code. The last value can be left out for airports of a center whose charts are loaded.
 const displayCode = (center, id, icao = window.CHARTS?.[center]?.[id]?.icao) =>

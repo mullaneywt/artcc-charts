@@ -104,7 +104,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
-| Add a color scheme | `static/style.css` and `templates/preferences.html` |
+| Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
@@ -158,7 +158,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.pages` | Page last opened of each chart with several pages, if not the first |
 | `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
-| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
+| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
