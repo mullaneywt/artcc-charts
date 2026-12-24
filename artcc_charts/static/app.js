@@ -537,12 +537,13 @@
   function chartBoxFor(address, label) {
     const kept = keptCharts.find((entry) => entry.address === address);
     if (kept) return kept;
-    // The browser's own PDF viewer. The text inside only shows if it has none.
+    // The browser's own PDF viewer. The text inside only shows if it has none, as in Chrome on Android tablets.
+    // Firefox on the same tablet does show charts.
     const pdf = make("object");
     pdf.type = "application/pdf";
     pdf.data = address;
     pdf.setAttribute("aria-label", label);
-    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
+    pdf.append(make("p", "", "This browser cannot show charts on this page. Press “Open at FAA” above to see this one, or use a browser that can show them, such as Firefox."));
     const box = make("div", "pdf");
     box.append(pdf);
     return { address, box };
