@@ -127,24 +127,6 @@ def load_previous(out: Path) -> dict | None:
     return None
 
 
-def chart_list_changed(cycle: Cycle, previous: dict) -> bool:
-    """Ask the FAA whether its chart index is newer than the one the last build used. One small request."""
-    connection = Connection()
-    try:
-        latest = last_changed(METAFILE_URL.format(cycle=cycle.id), connection)
-    except RuntimeError as error:
-        print(f"Note: could not ask the FAA whether its chart list changed: {error}")
-        return False
-    finally:
-        connection.close()
-    if latest is None:
-        print("Note: the FAA no longer has the chart list of this cycle")
-        return False
-    built_from = previous.get("index_changed")
-    # Sites built before this was recorded do not say, so they are built once more.
-    return not isinstance(built_from, int) or latest > built_from
-
-
 def site_entries(folder: Path) -> set[str]:
     """List all files and folders in a site, including system metadata and empty folders."""
     entries = set()
@@ -637,6 +619,24 @@ def replace_site(new: Path, out: Path) -> bool:
             os.close(new_fd)
         if parent_fd is not None:
             os.close(parent_fd)
+
+
+def chart_list_changed(cycle: Cycle, previous: dict) -> bool:
+    """Ask the FAA whether its chart index is newer than the one the last build used. One small request."""
+    connection = Connection()
+    try:
+        latest = last_changed(METAFILE_URL.format(cycle=cycle.id), connection)
+    except RuntimeError as error:
+        print(f"Note: could not ask the FAA whether its chart list changed: {error}")
+        return False
+    finally:
+        connection.close()
+    if latest is None:
+        print("Note: the FAA no longer has the chart list of this cycle")
+        return False
+    built_from = previous.get("index_changed")
+    # Sites built before this was recorded do not say, so they are built once more.
+    return not isinstance(built_from, int) or latest > built_from
 
 
 def main() -> int:
