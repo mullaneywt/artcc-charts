@@ -199,7 +199,7 @@ function setUpSearch(here) {
   function procedureLink({ airport: { id, icao, center }, type, code, name, more }) {
     const link = make("a");
     link.href = `${center}.html#${id}/${type}/${linkText(name)}`;
-    link.append(make("b", "", code), ` ${displayCode(center, id, icao)} ${name} `, make("small", "",
+    link.append(make("b", "procedure", code), ` ${displayCode(center, id, icao)} ${name} `, make("small", "",
       [SITE.short[type], center, more && `and ${more} more airport${more > 1 ? "s" : ""}`].filter(Boolean).join(" · ")));
     return link;
   }

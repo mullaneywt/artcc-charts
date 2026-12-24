@@ -51,6 +51,7 @@
 
   /* Airport codes, by airspace class. Class E uses --text. */
   --class-b: #f55f5f; --class-c: #0c98d8; --class-d: #22c55e;
+  --procedure: #facc15; /* procedure codes in the search results, unlike any airport's color */
 
   /* Chart types. The names are our codes from CHART_TYPES in config.py. */
   --apd: #22c55e; /* airport diagram */
@@ -86,6 +87,7 @@
   --line: #a3a3a3; --text: #303030; --muted: #595959; --bright: #0a0a0a;
   --mark: #404040; --link: #0369a1; --warn: #b91c1c;
   --class-b: #c81e1e; --class-c: #0369a1; --class-d: #166534;
+  --procedure: #8f5f00;
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
   --chart: #cccccc; --chart-on: #b0b0b0; --chart-tint: 0%; --chart-text: #0a0a0a;
@@ -144,6 +146,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-c { color: var(--class-c); }
 .class-d { color: var(--class-d); }
 .class-e { color: var(--text); }
+.procedure { color: var(--procedure); }
 /* One height for all three. A menu otherwise takes its height from the font, which differs by computer. */
 #center, #codes, #search { height: calc(34px + 2 * var(--step)); }
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
