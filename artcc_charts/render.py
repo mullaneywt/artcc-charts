@@ -38,6 +38,10 @@ from .parse import Chart, SiteData
 HERE = Path(__file__).parent
 # Where head.html leaves room for the page's policy, and the scripts written inside a page.
 POLICY_MARK = "@@policy@@"
+# Where head.html leaves room for the early loading of the page's script files. See _add_preloads.
+PRELOAD_MARK = "@@preloads@@"
+# A script file loaded by a page, such as <script src="app.js"></script>. The group is the file.
+SCRIPT_FILE = re.compile(r'<script src="([^"]+)"></script>')
 # The pages beside index.html and the center pages. To add one, put its template in templates/ and its
 # name here. __main__.py uses this too, to recognize a site that stopped partway.
 OTHER_PAGES = ("about.html", "preferences.html")
@@ -96,7 +100,20 @@ def _add_policy(page: str) -> str:
         "base-uri 'none'",
         "form-action 'self'",
     ])
-    return page.replace(POLICY_MARK, policy)
+    return _add_preloads(page.replace(POLICY_MARK, policy))
+
+
+def _add_preloads(page: str) -> str:
+    """Tell the browser at the top of a page which script files the bottom of it will load.
+
+    A browser normally looks ahead in a page and starts loading every file at once. Chrome and Edge
+    stop looking ahead at a Content-Security-Policy tag, and then load the scripts at the bottom one
+    after another, each waiting for the one before it. That made a page take about three times as
+    long to start on a slow connection. A preload line for each script, right after the policy,
+    starts them all at once again. The scripts still run in the order they are written in.
+    """
+    lines = [f'<link rel="preload" href="{src}" as="script">' for src in SCRIPT_FILE.findall(page)]
+    return page.replace(PRELOAD_MARK, "\n".join(lines))
 
 
 def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None,
