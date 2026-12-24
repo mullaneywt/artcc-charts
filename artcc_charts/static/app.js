@@ -45,10 +45,17 @@
   const DEFAULT_TYPE_KEY = `${STORAGE_PREFIX}default-type`; // the chart type to show first, or "all"
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
   const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // the kinds on at airports without their own choice
+  const EXPIRED_CLOSED_KEY = `${STORAGE_PREFIX}expired-closed`; // when the warning about expired charts was closed
+  const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
+  const MAX_STORED_TEXT = 200; // characters in a stored chart name. A longer one is not ours, and is skipped
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
+  // Pins, or recent charts, read from what the browser saved. Far more than anyone keeps: the site itself
+  // saves at most RECENT_KEPT recent charts for each center. A longer list is not ours, and reading all of
+  // it would hold up the page for many seconds.
+  const MAX_STORED_ENTRIES = 1000;
   // byId("charts") is short for document.getElementById("charts").
   const byId = (id) => document.getElementById(id);
   // True on narrow screens. Keep the width the same as in the last part of style.css.
@@ -57,9 +64,12 @@
   // Turns each chart of a center from [type, name, pdf, code], as in the data file, into { type, name, pdf, code }.
   // Several pins may ask for one center, so a center that was done already is left alone.
   const namedCenters = new Set();
+  // Filled by chartKey, further down. Here because the next function empties it.
+  const chartKeys = new Map();
   function nameChartParts(center) {
     if (namedCenters.has(center)) return;
     namedCenters.add(center);
+    chartKeys.clear(); // stored names may match a chart of this center now
     for (const airport of Object.values(window.CHARTS[center])) {
       airport.charts = airport.charts.map(([type, name, pdf, code]) => ({ type, name, pdf, code }));
     }
@@ -95,9 +105,16 @@
   // gone, because the FAA made the chart shorter, this gives the first page.
   const findChart = (airport, type, name) => {
     const charts = airport?.charts.filter((c) => c.type === type) ?? [];
-    const { name: first, page } = pageOf(name);
-    return charts.find((c) => c.name === name) ?? charts.find((c) => nameForLink(type, c.name) === nameForLink(type, name))
-      ?? (page > 1 ? findChart(airport, type, first) : undefined);
+    if (!charts.length) return undefined;
+    // A loop, and never more than a few rounds: a stored name can be any text, of any length.
+    for (let wanted = name, rounds = 0; rounds < 5; rounds++) {
+      const inLink = nameForLink(type, wanted);
+      const chart = charts.find((c) => c.name === wanted) ?? charts.find((c) => nameForLink(type, c.name) === inLink);
+      const { name: first, page } = pageOf(wanted);
+      if (chart || page === 1) return chart;
+      wanted = first;
+    }
+    return undefined;
   };
   // Shared links may use the revision-free name, or the full name used by older links.
   const chartFromLink = (airport, type, name) => {
@@ -232,6 +249,9 @@
     try { list = JSON.parse(store.get(APPROACH_KEY + airportId)); } catch { /* unreadable, so start as usual */ }
     return Array.isArray(list) ? list : undefined;
   }
+  // Stored with the kinds when all of them are on, so that a kind the airport gets later is on too. Older
+  // versions of the site skip it.
+  const ALL_KINDS = "ALL";
   // Stores the choice. The usual choice is not stored, so that later changes to it reach everyone.
   function saveKinds(list, isUsual) {
     if (isUsual) store.remove(APPROACH_KEY + airportId); else store.set(APPROACH_KEY + airportId, JSON.stringify(list));
@@ -263,11 +283,15 @@
     const first = present.filter((kind) => defaults.includes(kind));
     const usual = first.length ? first : present;
     const saved = savedKinds();
-    const kept = present.filter((kind) => saved?.includes(kind));
+    const kept = present.filter((kind) => saved?.includes(kind) || saved?.includes(ALL_KINDS));
+    // Earlier versions stored All as only the kinds of that day. Mark it now, while it still covers them all.
+    if (saved && kept.length === present.length && !saved.includes(ALL_KINDS)) {
+      store.set(APPROACH_KEY + airportId, JSON.stringify([...present, ALL_KINDS]));
+    }
     // An empty choice means that everything was switched off. But if the FAA withdrew all of the chosen kinds, start as usual.
     const on = saved && (kept.length || !saved.length) ? kept : usual;
     const allOn = on.length === present.length;
-    const save = (kinds) => saveKinds(kinds, kinds.join() === usual.join());
+    const save = (kinds) => saveKinds(kinds.length === present.length ? [...kinds, ALL_KINDS] : kinds, kinds.join() === usual.join());
 
     const switches = make("span", "switches");
     switches.setAttribute("role", "group");
@@ -430,8 +454,9 @@
       if (switches) heading.append(switches);
       const boxes = make("div", "boxes");
       boxes.append(...shown.map((pages) => chartBox(pins, pages)));
-      // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
-      const hidden = switches && !savedKinds() ? hiddenRunways(groups, shown) : [];
+      // Also after someone changed the switches, because the FAA may have added a kind since. Not when
+      // everything is off, which hides every runway.
+      const hidden = switches && savedKinds()?.length !== 0 ? hiddenRunways(groups, shown) : [];
       if (!hidden.length) return [heading, boxes];
       return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
     }));
@@ -507,6 +532,36 @@
     return button;
   }
 
+  // The charts opened last stay loaded, each in its own box, with only the open one in view. The FAA forbids
+  // browsers to keep its PDFs, so without this, going back to a chart would download it again and lose its
+  // zoom and position. Each kept chart uses some of the browser's memory.
+  const CHARTS_KEPT = 8; // also in MAINTAINING.md
+  let keptCharts = []; // the boxes, as { address, box }, with the one opened last first
+  // The box of the PDF at this address: the one kept from before, or else a new one that starts loading.
+  function chartBoxFor(address, label) {
+    const kept = keptCharts.find((entry) => entry.address === address);
+    if (kept) return kept;
+    // The browser's own PDF viewer. The text inside only shows if it has none.
+    const pdf = make("object");
+    pdf.type = "application/pdf";
+    pdf.data = address;
+    pdf.setAttribute("aria-label", label);
+    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
+    const box = make("div", "pdf");
+    box.append(pdf);
+    return { address, box };
+  }
+  // Puts one kept chart in view, or none. The others stay loaded but cannot be seen, clicked or reached by Tab.
+  // They are only hidden from view, never moved or taken out of the page, because a browser loads a PDF
+  // again when its box is moved or stops being laid out. style.css hides the ones marked "kept".
+  function showChartBox(shown) {
+    // A narrow window has no viewer (see `phone`), so nothing is kept loaded there.
+    const limit = phone.matches ? 1 : CHARTS_KEPT;
+    keptCharts = shown ? [shown, ...keptCharts.filter((entry) => entry !== shown)] : keptCharts;
+    for (const { box } of keptCharts.splice(limit)) box.remove(); // the ones opened longest ago
+    for (const entry of keptCharts) entry.box.classList.toggle("kept", entry !== shown);
+  }
+
   // Fills the right side: a line with the title and links, and the PDF below it.
   function drawViewer(url) {
     const title = make("div", "title");
@@ -525,60 +580,112 @@
     link.rel = "noopener";
     if (!missingOffline(chart)) title.append(darkChartButton());
     title.append(link);
+    // The viewer holds the title, then either a message or the box with the kept charts. Whatever is there
+    // from the last chart is replaced, except that box, which must stay where it is (see showChartBox).
+    const viewer = byId("viewer");
+    let charts = viewer.querySelector(":scope > .pdfs");
+    for (const node of [...viewer.childNodes]) if (node !== charts) node.remove();
+    viewer.prepend(title);
     if (missingOffline(chart)) {
       title.classList.add("missing");
-      byId("viewer").replaceChildren(title, make("p", "hint",
+      showChartBox(null);
+      viewer.append(make("p", "hint",
         "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
       drawDarkChart();
       return;
     }
-    // The browser's own PDF viewer. The text inside only shows if it has none.
-    const pdf = make("object");
-    pdf.type = "application/pdf";
-    pdf.data = `${url}${url.includes("#") ? "&" : "#"}navpanes=0`; // without the list of pages at the side, in Chrome and Edge
-    pdf.setAttribute("aria-label", chartTitle());
-    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
-    const box = make("div", "pdf");
-    box.append(pdf);
-    byId("viewer").replaceChildren(title, box);
+    if (!charts) { // the first chart, or the first after a message filled the viewer
+      charts = make("div", "pdfs");
+      viewer.append(charts);
+      keptCharts = [];
+    }
+    // "navpanes=0" leaves out the list of pages at the side, in Chrome and Edge.
+    const shown = chartBoxFor(`${url}${url.includes("#") ? "&" : "#"}navpanes=0`, chartTitle());
+    if (!shown.box.isConnected) charts.append(shown.box);
+    showChartBox(shown);
     drawDarkChart();
   }
 
   // ---- Pins ----
   // A pin is { center, airport, type, name, expires }. No expiry means long-term.
   // "expires" is a moment in milliseconds, as from Date.now().
-  // readList reads the pins or the recent charts, whichever key it is given.
-  function readList(key) {
+  // The saved list under a key, exactly as stored. Empty if there is none or it cannot be read.
+  function readStored(key) {
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
-    // Skip damaged entries, so that one cannot stop the page.
-    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object"
-      && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
-      && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
-      && typeof p.airport === "string" && typeof p.name === "string"
-      && (p.expires == null || Number.isFinite(p.expires))
-      && (p.opened == null || Number.isFinite(p.opened))
-      && (p.added == null || Number.isFinite(p.added)))
-      .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
+    return Array.isArray(list) ? list : [];
+  }
+  // True for a stored pin or recent chart that the page can use. A damaged one is skipped, so that it
+  // cannot stop the page.
+  const isUsable = (p) => p && typeof p === "object"
+    && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
+    && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
+    && typeof p.airport === "string" && typeof p.name === "string"
+    // The FAA's longest names are under 100 characters, and the build cuts them at 200.
+    && p.airport.length <= MAX_STORED_TEXT && p.name.length <= MAX_STORED_TEXT
+    && (p.expires == null || Number.isFinite(p.expires))
+    && (p.opened == null || Number.isFinite(p.opened))
+    && (p.added == null || Number.isFinite(p.added));
+  // Where reading a stored list starts: at the first of its last MAX_STORED_ENTRIES usable entries.
+  // The last ones, because a new pin goes at the end and has to show.
+  function readStart(stored) {
+    let usable = 0;
+    for (let at = stored.length - 1; at >= 0; at--) {
+      if (isUsable(stored[at]) && ++usable === MAX_STORED_ENTRIES) return at;
+    }
+    return 0;
+  }
+  // readList reads the pins or the recent charts, whichever key it is given: the last
+  // MAX_STORED_ENTRIES usable ones, in the order they were stored.
+  function readList(key) {
+    const stored = readStored(key);
+    return stored.slice(readStart(stored)).filter(isUsable).map((p) => ({ ...p, type: currentType(p.type, p.name) }));
   }
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
   const currentName = (center, airport, type, name) => findChart(airportIn(center, airport), type, name)?.name ?? name;
   // True if a pin or a recent chart is for this chart, whatever its revision number.
+  // The same text for every stored name of one chart: its name in this cycle, as in a link. Finding it means
+  // looking through the airport's charts, and a page draw asks thousands of times, so each answer is kept
+  // in chartKeys until another center's charts arrive.
+  function chartKey(center, airport, type, name) {
+    const id = [center, airport, type, name].join("\n");
+    let key = chartKeys.get(id);
+    if (key === undefined) {
+      if (chartKeys.size > 20000) chartKeys.clear(); // far more than any visitor's pins and recent charts
+      key = nameForLink(type, currentName(center, airport, type, name));
+      chartKeys.set(id, key);
+    }
+    return key;
+  }
   const pinMatches = (p, center, airport, type, name) => p.center === center && p.airport === airport && p.type === type
-    && nameForLink(type, currentName(center, airport, type, p.name)) === nameForLink(type, currentName(center, airport, type, name));
+    && chartKey(center, airport, type, p.name) === chartKey(center, airport, type, name);
   // Pins that have not expired. The expired ones disappear from storage at the next change.
   // Two pins become one if their pages did. A long-term pin wins over a short-term one.
   function readPins() {
     const pins = readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
-    return pins.filter((p, at) => !pins.some((other, otherAt) => other !== p && pinMatches(other, p.center, p.airport, p.type, p.name)
-      && (!other.expires === !p.expires ? otherAt < at : !other.expires)));
+    // The pin to keep for each chart: the first long-term one, or else the first. Looked up by chart,
+    // because comparing every pin with every other one takes seconds once there are thousands.
+    const chartOf = (p) => [p.center, p.airport, p.type, chartKey(p.center, p.airport, p.type, p.name)].join("\n");
+    const kept = new Map();
+    for (const p of pins) {
+      const other = kept.get(chartOf(p));
+      if (!other || (other.expires && !p.expires)) kept.set(chartOf(p), p);
+    }
+    return pins.filter((p) => kept.get(chartOf(p)) === p);
   }
 
-  // Stores the pins, and shows them.
+  // Stores the pins, and shows them. Pins before the ones that were read stay in storage as they are,
+  // ahead of the others, so that no change on this page deletes them. They show up as later ones go.
   function writePins(pins) {
-    store.set(PIN_KEY, JSON.stringify(pins));
+    const stored = readStored(PIN_KEY);
+    store.set(PIN_KEY, JSON.stringify([...stored.slice(0, readStart(stored)), ...pins]));
     drawCharts();
     drawPins();
+    drawNotSaved();
+  }
+  // Shows the bar that warns when pinned charts or airports could not be saved.
+  function drawNotSaved() {
+    byId("not-saved").hidden = !store.isUnsaved(PIN_KEY) && !store.isUnsaved(ECHO_PIN_KEY);
   }
 
   const shortPin = (center, airport, type, name) => ({ center, airport, type, name, expires: Date.now() + SHORT_PIN_MS });
@@ -749,15 +856,21 @@
   const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
   // True if the airport is in the full ECHO list of this center.
   const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
-  function readEcho(key) {
-    let list;
-    try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
-    return Array.isArray(list) ? list : [];
+  // Stored airports that are still in this center, and pins that have not expired. Each airport counts once,
+  // and a long-term pin wins over a short-term one. Each is looked up by airport, and checked against the
+  // page only after that: a list that repeats an airport thousands of times is not ours, and comparing
+  // every entry with every other one would hold up the page.
+  const recentEcho = () => [...new Set(readStored(ECHO_KEY))].filter(isEcho);
+  function echoPins() {
+    const pins = readStored(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && typeof p.airport === "string"
+      && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
+    const kept = new Map();
+    for (const p of pins) {
+      const other = kept.get(p.airport);
+      if (!other || (other.expires && !p.expires)) kept.set(p.airport, p);
+    }
+    return pins.filter((p) => kept.get(p.airport) === p && isEcho(p.airport));
   }
-  // Stored airports that are still in this center, and pins that have not expired.
-  const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
-  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && isEcho(p.airport)
-    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
   // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {
@@ -774,6 +887,7 @@
     else pins.splice(at, 1);
     store.set(ECHO_PIN_KEY, JSON.stringify(pins));
     drawEcho();
+    drawNotSaved();
   };
   // The pinned and recent ECHO airports, and the "Pin airport" button beside the heading.
   function drawEcho() {
@@ -859,16 +973,16 @@
       return;
     }
     if (!type) return;
-    const chart = chartFromLink(airportIn(CENTER, airportId), type, name);
-    // Keep the linked chart in the list, also when another type is shown first.
-    if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
-    // On a phone a chart opens in its own tab, which browsers only allow after a click.
+    let chart = chartFromLink(airportIn(CENTER, airportId), type, name);
     const LATER_PAGE = /-cont-\d+$/;
     if (!chart && LATER_PAGE.test(name)) { // that page is gone, so try the first one
-      history.replaceState(null, "", location.hash.replace(LATER_PAGE, ""));
-      openFromLink();
-      return;
+      // Looked up here, once. Reading the address again could go round forever, because a link can
+      // spell the page number in a way that the address keeps (%31 for 1).
+      chart = chartFromLink(airportIn(CENTER, airportId), type, name.replace(LATER_PAGE, ""));
+      if (chart) history.replaceState(null, "", hashOf(airportId, chart));
     }
+    // Keep the linked chart in the list, also when another type is shown first.
+    if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
     if (!chart) {
       const message = `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
       closeChart(message);
@@ -883,11 +997,31 @@
     } else openInViewer(CENTER, airportId, chart);
   }
 
-  // Shows the red warning once the cycle has ended.
+  // Shows the red warning once the cycle has ended, unless it was closed in the last 12 hours. The dates in
+  // the footer stay red all the same.
   function checkExpiry() {
-    const late = markCycle(); // from footer.html
-    byId("expired").hidden = !late;
-    if (late) byId("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
+    const bar = byId("expired");
+    const closedFor = Date.now() - Number(store.get(EXPIRED_CLOSED_KEY));
+    const closed = closedFor >= 0 && closedFor < EXPIRED_CLOSED_MS; // below 0 if the computer's clock was wrong
+    const show = markCycle() && !closed; // markCycle is in footer.html
+    // Leave a bar that is right already alone, or screen readers would read it again every 5 minutes.
+    if (show === !bar.hidden) return;
+    bar.hidden = !show;
+    if (!show) return;
+    const close = make("button", "", "×");
+    close.title = "Hide this warning for 12 hours";
+    close.setAttribute("aria-label", close.title);
+    close.onclick = closeExpiry;
+    bar.replaceChildren(
+      make("span", "", `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`), close);
+  }
+  // The × on the red warning. It applies to every center and tab, and wears off after 12 hours.
+  function closeExpiry() {
+    store.set(EXPIRED_CLOSED_KEY, String(Date.now()));
+    checkExpiry();
+    // The button is gone, so give keyboard users a place to go on from.
+    byId("list").focus({ preventScroll: true });
+    announce("Warning hidden for 12 hours.");
   }
 
   // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
@@ -896,7 +1030,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.

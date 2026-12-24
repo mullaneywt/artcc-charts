@@ -149,12 +149,18 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
 #center { margin-right: 8px; }
 .center-name { margin-right: 12px; color: var(--bright); }
+/* The bar that says the charts have expired has its text on the left and a × at the right end. The × is as
+   high as the bar, and at least 44px wide, to be easy to hit. Colors are further down. */
+#expired { display: flex; justify-content: space-between; gap: 12px; }
+#expired button { flex: none; width: 44px; margin: -6px -12px -6px 0; text-align: center; font-size: calc(20px + var(--grow)); line-height: 1; }
+#expired button:hover { background: #7f1d1d; }
+#expired button:focus-visible { outline-color: #fff; outline-offset: -3px; }
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
-/* The bar that says the charts have expired. */
-#expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
+/* The bars that say the charts have expired, and that pins could not be saved. */
+#expired, #not-saved { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
 /* ==== Search ==== */
 .search { position: relative; flex: 0 1 340px; }
@@ -282,7 +288,12 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
 /* The PDF. White, because that is what shows before it loads. */
-.pdf { flex: 1; position: relative; display: flex; min-height: 0; }
+/* .pdfs fills the viewer below the title. Each chart kept loaded has a .pdf box of that full size, one on top
+   of the other. Only the open one is seen: app.js marks the others "kept". They are hidden with visibility,
+   not with display, because a browser unloads a PDF that is not laid out. */
+.pdfs { flex: 1; position: relative; min-height: 0; }
+.pdf { position: absolute; inset: 0; display: flex; }
+.pdf.kept { visibility: hidden; }
 .pdf object { flex: 1; width: 100%; background: #fff; }
 .pdf object p { color: #111827; padding: 16px; }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
@@ -404,7 +415,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .centers input:checked + span { border-color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); color: var(--text); }
 .centers input:checked + span b { color: var(--bright); }
 #storage-off { margin-bottom: 8px; color: var(--warn); }
-#clear-confirm { text-align: right; }
+#clear-buttons { display: flex; justify-content: flex-end; gap: 6px; } /* wraps on phones, below */
+#clear-confirm, #clear-done { text-align: right; }
 #clear-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
 #clear-done { font-size: calc(14px + var(--step)); }
 
@@ -451,6 +463,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
+  #clear-buttons { flex-wrap: wrap; }
   #list { width: 100%; }
   #viewer { display: none; }
   #results { width: 100%; }

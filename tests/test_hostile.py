@@ -46,6 +46,42 @@ class HostileTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             parse.read_airspace_classes(cache / "2612" / "cls_arsp.zip")
 
+    def test_nested_elements_are_not_read_many_times(self):
+        """States, cities and airports nested inside themselves must not multiply an airport's charts."""
+        def edit(text):
+            """Wrap every state in 30 more states, and the same for cities and airports."""
+            for tag in ("state_code", "city_name", "airport_name"):
+                text = text.replace(f"<{tag} ", f"<{tag}>" * 30 + f"<{tag} ").replace(f"</{tag}>", f"</{tag}>" * 31)
+            return text
+
+        plain = parse.read_index(sample.write(self.folder / "plain")["metafile"])
+        nested = parse.read_index(sample.write(self.folder / "nested", index_edit=edit)["metafile"])
+        self.assertGreater(len(plain.airports["DEN"].charts), 5)
+        # Nothing sits where the index puts it any more, so nothing is read, and the checks stop the build.
+        self.assertEqual(nested.airports, {})
+
+    def test_pdf_names_that_windows_takes_for_devices_are_refused(self):
+        """An offline copy saves each chart under its FAA name, which must be an ordinary file name."""
+        for name in ("CON.PDF", "nul.pdf", "Aux.x.pdf", "COM1.PDF", "LPT9.pdf", ".pdf", "..pdf", ".hidden.pdf"):
+            self.assertIsNone(parse.PDF_NAME.fullmatch(name), name)
+        for name in ("09077AD.PDF", "CONT.PDF", "COMET.PDF", "NULL.pdf", "SW1TO.PDF", "00000IL16L_C.PDF"):
+            self.assertIsNotNone(parse.PDF_NAME.fullmatch(name), name)
+
+    def test_summary_with_wrong_kinds_of_values_is_not_used(self):
+        """A build.json with text or nonsense in place of its numbers must not stop the build with an error."""
+        good = {"cycle": "2612", "centers": {"ZDV": {"airports": 4, "charts": 11}}}
+        self.assertTrue(cli.is_summary(good))
+        for bad in ({"cycle": 2612, "centers": {}}, {"cycle": "2612", "centers": []}, {"cycle": "2612", "centers": {"ZDV": 5}},
+                    {"cycle": "2612", "centers": {"ZDV": {"airports": 4, "charts": "many"}}},
+                    {"cycle": "2612", "centers": {"ZDV": {"airports": 4, "charts": None}}},
+                    {"cycle": "2612", "centers": {"ZDV": {"airports": 4, "charts": 1e12}}},
+                    {"cycle": "2612", "centers": {"ZDV": {"airports": True, "charts": -1}}}, [], None):
+            self.assertFalse(cli.is_summary(bad), bad)
+        (self.folder / "build.json").write_text('{"cycle": "2612", "centers": {"ZDV": {"airports": 4, "charts": "many"}}}')
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertIsNone(cli.load_previous(self.folder))
+        self.assertIn("damaged", log.getvalue())
+
     def test_faa_text_cannot_give_orders_to_github(self):
         """GitHub obeys a log line that starts with ::, so FAA text must never start a line."""
         def edit(text):

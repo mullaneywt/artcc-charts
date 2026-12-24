@@ -481,6 +481,41 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(run(), (0, True))
             self.assertEqual(run(), (0, False))
 
+    def test_check_list_rebuilds_only_after_a_change(self):
+        """With --check-list, a finished cycle is built again if the FAA's chart index is newer than the one used."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            files = sample.write(folder / "cache" / "2612")
+            os.utime(files["metafile"], (1000, 1000))
+
+            def run(*extra, latest=1000):
+                """Run the command, and return whether it asked for the FAA's date and whether it built the site."""
+                argv = ["x", "--out", str(folder / "site"), "--cache", str(folder / "cache"),
+                        "--centers", "ZOB,ZDV,ZAN", *extra]
+                answer = {"side_effect": latest} if isinstance(latest, Exception) else {"return_value": latest}
+                with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                        mock.patch.object(cli, "fetch_cycle", return_value=files) as fetch, \
+                        mock.patch.object(cli, "last_changed", **answer) as ask, \
+                        mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                        mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                    self.assertEqual(cli.main(), 0)
+                    return ask.called, fetch.called
+
+            self.assertEqual(run("--check-list"), (False, True))  # nothing built yet, so no need to ask
+            self.assertEqual(run(), (False, False))
+            self.assertEqual(run("--check-list"), (True, False))
+            self.assertEqual(run("--check-list", latest=None), (True, False))  # the FAA took the file down
+            self.assertEqual(run("--check-list", latest=RuntimeError("no answer")), (True, False))
+            os.utime(files["metafile"], (2000, 2000))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))  # the new site knows the new date
+            # A site from before the date was recorded is built once more.
+            summary = json.loads((folder / "site" / "build.json").read_text())
+            del summary["index_changed"]
+            (folder / "site" / "build.json").write_text(json.dumps(summary))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))
+
     def test_refuses_a_folder_with_other_files(self):
         """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""
         with tempfile.TemporaryDirectory() as name:

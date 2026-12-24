@@ -25,7 +25,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
 | `tests/` | Tests of the Python code | Python |
-| `.github/` | Publishing, testing and failure reports on GitHub | YAML and shell |
+| `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
 The larger files start with a list of their contents.
 
@@ -97,6 +97,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
+| How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
 | How departures and arrivals without an FAA code get one, such as DEN3 | `add_missing_codes` in `parse.py` |
@@ -105,9 +106,10 @@ to merge. Then do step 1, so that `dev` has it too.
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
-| Add a color scheme | `static/style.css` and `templates/preferences.html` |
+| Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
+| Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
 Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
 The flyer picture also shows some of these numbers, such as the 12 hours and the eight recent charts.
@@ -124,6 +126,16 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 - **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
   what changed in the FAA's data before you loosen a limit in `config.py`.
 
+## If the code scan finds something
+
+GitHub looks for security flaws in every pull request, and once a week on `main`
+(`.github/workflows/codeql.yml`). Findings are listed on GitHub under **Security**, **Code scanning**.
+Fix a real one in a pull request. Some are false alarms. For those, open the finding, choose
+**Dismiss alert**, and write why. It then stays dismissed for as long as that code is there.
+
+Do not turn on CodeQL's "default setup" in the repository settings. It turns this scan off, and it
+skips pull requests to `dev` and those from forks.
+
 ## What visitors' browsers save
 
 The site saves these in `localStorage`. Each site keeps its own:
@@ -131,9 +143,13 @@ the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `art
 on the dev copies. Changes must keep reading what earlier versions
 saved: add a new name instead of changing a format, or convert the old data.
 
+On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`, **Clear pins** removes
+`pins` and `echo-pins.`, and **Clear all stored data** removes every name of that site. The lists are in
+`CLEARS` in `preferences.js`.
+
 | Name | Holds |
 | --- | --- |
-| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term). An entry with a name over 200 characters is skipped, here and in the next one. Only the last 1,000 entries are read, here and in the next one; earlier pins stay saved and show as later ones are removed |
 | `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
 | `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
 | `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
@@ -144,12 +160,13 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.pages` | Page last opened of each chart with several pages, if not the first |
 | `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
-| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
+| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
-| `artcc.center` | The last center opened |
+| `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
+| `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours |
 
 Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
 during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
@@ -168,17 +185,19 @@ page with an old script, or the other way round, and the page would not work. Tw
 ## If a build fails
 
 On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
-"The daily chart check failed" is about a scheduled run. The next one tries again by itself.
+"The scheduled chart check failed" is about the check for a new cycle, which tries again every hour.
+It gets no comment when the next try fails too, and closes by itself once one works.
 "The site update failed" is about a change to `main` or `dev`. If the cause has passed, choose
 **Re-run failed jobs** on the page of the log. The log shows one of these messages.
 
 | Message | Usual meaning |
 | --- | --- |
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
-| `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
+| `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The next hourly try may work |
 | `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
 | `Could not read the summary of the site that is online` | The live site did not answer properly, so there was nothing to compare the new one with. Try later |
-| `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
+| `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py`, and `MAX_XML_BYTES`, `MAX_CSV_BYTES` and `MAX_CSV_ROWS` in `parse.py` |
+| `... is damaged and cannot be unpacked`, `... is not a readable CSV file` | The FAA's airport or airspace zip is broken. Nothing to do but wait for the FAA to replace it. A later run downloads it again once the FAA's copy changes |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
@@ -190,9 +209,17 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `its build summary is missing` | The live site is up, but its `build.json` is not, so there was nothing to compare the new one with. Try later. If it lasts, look at the last publish |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
 
-If a new cycle starts and no run appears under Actions at all, GitHub may have paused the schedule,
-which it does after 60 days without activity in the repository. Open Actions, choose **Update and
-publish charts**, choose **Enable workflow**, then **Run workflow**.
+The check for a new cycle is set for every hour, all day, because GitHub often starts scheduled runs
+late. On December 23, 2026, two runs started 5 to 7 hours after their time. A try that finds nothing
+new stops within about a minute and publishes nothing. The first one each day (by UTC date) also
+asks the FAA whether it changed the chart list since the site was built, and updates the site if it
+did. The others contact only our own site. If the FAA does not answer, that waits for the next day.
+To see only the other runs, filter the list under Actions by event. To publish a new cycle without
+waiting, open Actions, choose **Update and publish charts**, then **Run workflow** on `main`.
+
+If no scheduled run appears under Actions for a day, GitHub may have paused the schedule, which it
+does after 60 days without activity in the repository. On the same page, choose **Enable workflow**,
+then **Run workflow**.
 
 ## Words used in the code
 

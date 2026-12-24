@@ -1,0 +1,43 @@
+# Searches the code for known kinds of security flaws, with GitHub's CodeQL: the Python, the browser
+# JavaScript and the workflow files. It only reads the code, and never builds or publishes the site.
+#
+# Findings are listed on GitHub under Security, Code scanning. MAINTAINING.md says what to do with one.
+# Leave CodeQL's "default setup" off in the repository settings. It would turn this file off, and it
+# skips pull requests to dev and those from forks.
+name: Code scan
+
+on:
+  pull_request:
+  # The scan of the branch itself, which pull requests are compared with, so that they show only what is new.
+  push:
+    branches: [main, dev]
+  schedule:
+    # Minute, hour, day, month, weekday, in UTC: Mondays. New rules can find flaws in code that did not
+    # change. GitHub runs this only from main, so it starts once this file is released there.
+    - cron: "25 13 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    strategy:
+      fail-fast: false  # so that a failure in one language still shows the results of the others
+      matrix:
+        language: [python, javascript-typescript, actions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write  # to store the findings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # nothing here needs to push
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
