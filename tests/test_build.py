@@ -71,6 +71,27 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(data.unknown_types["XYZ"], 1)
         self.assertEqual(parse.TYPE_BY_FAA_CODE["DAU"], "dp")  # the notes for RNAV departures
 
+    def test_procedure_codes(self):
+        """Departures and arrivals get the FAA's short code, and anything else in its place is left out."""
+        den = load(sample.write(self.folder)).centers["ZDV"][0]
+        self.assertEqual([(c.name, c.code) for c in den.charts if c.code],
+                         [("AALLE FOUR (RNAV)", "AALLE4"), ("AALLE FOUR (RNAV), CONT.1", "AALLE4"), ("PLAINS TWO", "PLAIN2")])
+        for chart_type, filed, code in [
+                ("dp", "BAYLR6.BAYLR", "BAYLR6"), ("star", "AALLE.AALLE4", "AALLE4"),
+                ("dp", "O431.O43", "O431"),  # named after an airport with digits in its identifier
+                ("dp", "", ""), ("star", "AALLE4", ""), ("dp", "BAYLR.BAYLR6", ""), ("iap", "BAYLR6.BAYLR", ""),
+                ("dp", "<b>6.BAYLR", ""), ("dp", "BAYLR\u0666.BAYLR", ""), ("dp", "MUCHTOOLONG6.BAYLR", "")]:
+            with self.subTest(type=chart_type, filed=filed):
+                self.assertEqual(parse._procedure_code(chart_type, filed), code)
+
+    def test_search_finds_procedure_codes(self):
+        """The search data lists each airport's procedures that have a code, once, whatever their number of pages."""
+        site = self.folder / "site"
+        render.write_site(load(sample.write(self.folder / "faa")), site)
+        airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
+        self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
+        self.assertIn('"ZDV","C",[]]', airports)  # COS has an arrival, but no code for it
+
     def test_override_and_capital_cycle(self):
         """Overrides move an airport, and a capitalized 'Cycle' attribute still works."""
         data = load(sample.write(self.folder, cycle_name="Cycle"), {"AKO": "ZOB"})

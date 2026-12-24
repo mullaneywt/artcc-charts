@@ -95,8 +95,7 @@
   const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)(?=\s*(\(|,|$)|\sRWYS?\s)/;
   // AALLE FOUR (RNAV) becomes AALLE (RNAV). Other types of chart have no revision in their name.
   const nameWithoutRevision = (type, name) => type === "dp" || type === "star" ? name.replace(REVISION, "") : name;
-  // The name as it appears in links: "ILS OR LOC RWY 16L" becomes ils-or-loc-rwy-16l.
-  const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // The name as it appears in links, such as aalle-rnav. linkText is in shared.js.
   const nameForLink = (type, name) => linkText(nameWithoutRevision(type, name));
   // The end of a link: #DEN for an airport, or #DEN/iap/ils-or-loc-rwy-16l for a chart.
   const hashOf = (airport, chart) => `#${airport}` + (chart ? `/${chart.type}/${nameForLink(chart.type, chart.name)}` : "");

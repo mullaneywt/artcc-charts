@@ -44,6 +44,8 @@ PDF_NAME = re.compile(r"(?!\.|(?:CON|PRN|AUX|NUL|COM\d|LPT\d)\.)[\w.-]+\.pdf", r
 IDENT = re.compile(r"[A-Z0-9]{2,5}")
 # Characters that end a line or do not print. A build prints some FAA text, which must stay on its line.
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+# The short code of a procedure, such as BAYLR6: up to six letters or digits, and the revision number.
+PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 50_000_000  # the FAA's airport file is about 10 MB
 MAX_CSV_ROWS = 200_000  # the airport file has about 20,000 rows
@@ -86,6 +88,7 @@ class Chart:
     type: str  # such as "iap"
     name: str  # as the FAA writes it, such as "ILS OR LOC RWY 16L"
     pdf: str  # such as "09077IL16L.PDF"
+    code: str = ""  # such as "BAYLR6" for BAYLR SIX. Only departures and arrivals have one, and not all of them
 
 
 @dataclass
@@ -224,7 +227,18 @@ def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
     code = text("chart_code").upper()
     if code not in TYPE_BY_FAA_CODE:
         unknown[code] += 1
-    return Chart(TYPE_BY_FAA_CODE.get(code, "dau"), text("chart_name"), pdf)
+    chart_type = TYPE_BY_FAA_CODE.get(code, "dau")
+    return Chart(chart_type, text("chart_name"), pdf, _procedure_code(chart_type, text("faanfd18")))
+
+
+def _procedure_code(chart_type: str, filed: str) -> str:
+    """Return the short code of a departure or arrival, such as BAYLR6, or an empty string if it has none."""
+    # The FAA writes the code and a fix with a dot between them, in the order they are flown:
+    # BAYLR6.BAYLR for a departure, and AALLE.AALLE4 for an arrival. Charts print it the same way.
+    # Some procedures, such as DENVER THREE, have none, on the printed chart either.
+    first, _, last = filed.partition(".")
+    code = {"dp": first, "star": last}.get(chart_type, "")
+    return code if PROCEDURE_CODE.fullmatch(code) else ""
 
 
 def read_csv(zip_path: Path, file_name: str, columns: list[str]) -> list[dict[str, str]]:
