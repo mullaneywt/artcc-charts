@@ -165,6 +165,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
+| `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours |
 
 Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
 during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).

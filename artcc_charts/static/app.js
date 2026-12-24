@@ -43,6 +43,8 @@
   const DEFAULT_TYPE_KEY = `${STORAGE_PREFIX}default-type`; // the chart type to show first, or "all"
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
   const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // the kinds on at airports without their own choice
+  const EXPIRED_CLOSED_KEY = `${STORAGE_PREFIX}expired-closed`; // when the warning about expired charts was closed
+  const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
@@ -966,11 +968,31 @@
     } else openInViewer(CENTER, airportId, chart);
   }
 
-  // Shows the red warning once the cycle has ended.
+  // Shows the red warning once the cycle has ended, unless it was closed in the last 12 hours. The dates in
+  // the footer stay red all the same.
   function checkExpiry() {
-    const late = markCycle(); // from footer.html
-    byId("expired").hidden = !late;
-    if (late) byId("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
+    const bar = byId("expired");
+    const closedFor = Date.now() - Number(store.get(EXPIRED_CLOSED_KEY));
+    const closed = closedFor >= 0 && closedFor < EXPIRED_CLOSED_MS; // below 0 if the computer's clock was wrong
+    const show = markCycle() && !closed; // markCycle is in footer.html
+    // Leave a bar that is right already alone, or screen readers would read it again every 5 minutes.
+    if (show === !bar.hidden) return;
+    bar.hidden = !show;
+    if (!show) return;
+    const close = make("button", "", "×");
+    close.title = "Hide this warning for 12 hours";
+    close.setAttribute("aria-label", close.title);
+    close.onclick = closeExpiry;
+    bar.replaceChildren(
+      make("span", "", `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`), close);
+  }
+  // The × on the red warning. It applies to every center and tab, and wears off after 12 hours.
+  function closeExpiry() {
+    store.set(EXPIRED_CLOSED_KEY, String(Date.now()));
+    checkExpiry();
+    // The button is gone, so give keyboard users a place to go on from.
+    byId("list").focus({ preventScroll: true });
+    announce("Warning hidden for 12 hours.");
   }
 
   // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
@@ -979,7 +1001,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.

@@ -26,7 +26,8 @@ flying or air traffic control.
 - **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
   It stays on for every chart until you switch it off. Printing is not affected.
 - **Current.** The site updates itself for each 28-day FAA cycle. The bottom of every page
-  shows the cycle's dates, and a warning appears if the charts have expired.
+  shows the cycle's dates, and a warning appears if the charts have expired. Its **×**
+  hides it for 12 hours.
 
 ## How to use it
 
