@@ -6,15 +6,17 @@
 # To stop the pull requests, delete this file.
 version: 2
 updates:
-  # Jinja and MarkupSafe, in requirements.txt.
+  # Jinja and MarkupSafe in requirements.txt, and zizmor in .github/requirements.txt.
   - package-ecosystem: pip
-    directory: /
+    directories: [/, /.github]
     target-branch: dev
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7  # a harmful release is usually found and withdrawn within days
     groups:
       python:
-        patterns: ["*"]  # one pull request for both, because they are released to work together
+        patterns: ["*"]  # together, because Jinja and MarkupSafe are released to work together
 
   # The actions in .github/workflows/. Dependabot updates the long code and the version comment.
   - package-ecosystem: github-actions
@@ -22,6 +24,8 @@ updates:
     target-branch: dev
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7  # a harmful release is usually found and withdrawn within days
     groups:
       actions:
         patterns: ["*"]  # one pull request for all of them

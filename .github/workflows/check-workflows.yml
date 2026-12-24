@@ -1,0 +1,44 @@
+# Checks the files in .github/ whenever a pull request changes them. actionlint finds mistakes in the
+# workflows and in the commands inside them, and zizmor finds security mistakes.
+# Neither runs the workflows, and this one can only read the repository.
+name: Check workflows
+
+on:
+  pull_request:
+    paths: [".github/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Dependabot does not watch actionlint. To update it, change the version and the fingerprint, which
+      # is in the checksums file of the release: https://github.com/rhysd/actionlint/releases
+      # Messages to ignore are in .github/actionlint.yaml.
+      - name: Run actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          file="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 -o "$file" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $file" | sha256sum --check
+          tar -xzf "$file" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: Check the scripts
+        run: shellcheck .github/*.sh
+      # Offline, so that it needs no token.
+      - name: Run zizmor
+        if: ${{ !cancelled() }}  # show both results, even when actionlint found something
+        run: |
+          pip install -r .github/requirements.txt
+          zizmor --offline .
