@@ -25,7 +25,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
 | `tests/` | Tests of the Python code | Python |
-| `.github/` | Publishing, testing and failure reports on GitHub | YAML and shell |
+| `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
 The larger files start with a list of their contents.
 
@@ -106,6 +106,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Add a color scheme | `static/style.css` and `templates/preferences.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
+| Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
 Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
 The flyer picture also shows some of these numbers, such as the 12 hours and the eight recent charts.
@@ -121,6 +122,16 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
   `[type, name, PDF]`. Change both sides together.
 - **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
   what changed in the FAA's data before you loosen a limit in `config.py`.
+
+## If the code scan finds something
+
+GitHub looks for security flaws in every pull request, and once a week on `main`
+(`.github/workflows/codeql.yml`). Findings are listed on GitHub under **Security**, **Code scanning**.
+Fix a real one in a pull request. Some are false alarms. For those, open the finding, choose
+**Dismiss alert**, and write why. It then stays dismissed for as long as that code is there.
+
+Do not turn on CodeQL's "default setup" in the repository settings. It turns this scan off, and it
+skips pull requests to `dev` and those from forks.
 
 ## What visitors' browsers save
 
