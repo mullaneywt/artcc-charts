@@ -35,7 +35,9 @@ from .fetch import _open_cache_parent
 TYPE_ORDER = {code: index for index, (code, *_) in enumerate(CHART_TYPES)}
 TYPE_BY_FAA_CODE = {faa: code for code, _, _, faa_codes in CHART_TYPES for faa in faa_codes}
 # A plain PDF file name, with no folders or other characters. ASCII keeps \w to letters, digits and _.
-PDF_NAME = re.compile(r"[\w.-]+\.pdf", re.IGNORECASE | re.ASCII)
+# Not a name that starts with a dot, and not one that Windows takes for a device, such as CON.pdf or
+# NUL.x.pdf: an offline copy saves each chart under its own name.
+PDF_NAME = re.compile(r"(?!\.|(?:CON|PRN|AUX|NUL|COM\d|LPT\d)\.)[\w.-]+\.pdf", re.IGNORECASE | re.ASCII)
 # An FAA identifier: capital letters and digits, such as DEN or 9V5.
 IDENT = re.compile(r"[A-Z0-9]{2,5}")
 # Characters that end a line or do not print. A build prints some FAA text, which must stay on its line.
@@ -160,9 +162,11 @@ def read_index(path: Path) -> ChartIndex:
     airports: dict[str, Airport] = {}
     unknown: Counter = Counter()
 
-    for state in root.iter("state_code"):
-        for city in state.iter("city_name"):
-            for node in city.iter("airport_name"):
+    # findall looks only one level down. Looking at every level would read an airport once for each
+    # state and city around it, so a small file with these nested inside themselves could take hours.
+    for state in root.findall("state_code"):
+        for city in state.findall("city_name"):
+            for node in city.findall("airport_name"):
                 ident = node.get("apt_ident", "").strip()
                 # The identifier becomes part of links and a name in the data files, so refuse anything unusual.
                 if not IDENT.fullmatch(ident):
@@ -176,7 +180,7 @@ def read_index(path: Path) -> ChartIndex:
                     city=clean(city.get("ID")),
                     state=clean(state.get("ID")),
                 ))
-                for record in node.iter("record"):
+                for record in node.findall("record"):
                     chart = _read_chart(record, unknown)
                     if chart:
                         airport.charts.append(chart)
