@@ -148,6 +148,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
+| `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours |
 
 ## If a build fails
 

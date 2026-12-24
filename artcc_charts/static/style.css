@@ -149,6 +149,12 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
 #center { margin-right: 8px; }
 .center-name { margin-right: 12px; color: var(--bright); }
+/* The bar that says the charts have expired has its text on the left and a × at the right end. The × is as
+   high as the bar, and at least 44px wide, to be easy to hit. Colors are further down. */
+#expired { display: flex; justify-content: space-between; gap: 12px; }
+#expired button { flex: none; width: 44px; margin: -6px -12px -6px 0; text-align: center; font-size: calc(20px + var(--grow)); line-height: 1; }
+#expired button:hover { background: #7f1d1d; }
+#expired button:focus-visible { outline-color: #fff; outline-offset: -3px; }
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
