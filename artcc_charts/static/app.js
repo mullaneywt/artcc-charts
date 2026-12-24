@@ -48,6 +48,10 @@
   const RECENT_SHOWN = 8; // charts in the row of recent ones
   const MAX_STORED_TEXT = 200; // characters in a stored chart name. A longer one is not ours, and is skipped
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
+  // Pins, or recent charts, read from what the browser saved. Far more than anyone keeps: the site itself
+  // saves at most RECENT_KEPT recent charts for each center. A longer list is not ours, and reading all of
+  // it would hold up the page for many seconds.
+  const MAX_STORED_ENTRIES = 1000;
   // byId("charts") is short for document.getElementById("charts").
   const byId = (id) => document.getElementById(id);
   // True on narrow screens. Keep the width the same as in the last part of style.css.
@@ -551,21 +555,37 @@
   // ---- Pins ----
   // A pin is { center, airport, type, name, expires }. No expiry means long-term.
   // "expires" is a moment in milliseconds, as from Date.now().
-  // readList reads the pins or the recent charts, whichever key it is given.
-  function readList(key) {
+  // The saved list under a key, exactly as stored. Empty if there is none or it cannot be read.
+  function readStored(key) {
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
-    // Skip damaged entries, so that one cannot stop the page.
-    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object"
-      && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
-      && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
-      && typeof p.airport === "string" && typeof p.name === "string"
-      // The FAA's longest names are under 100 characters, and the build cuts them at 200.
-      && p.airport.length <= MAX_STORED_TEXT && p.name.length <= MAX_STORED_TEXT
-      && (p.expires == null || Number.isFinite(p.expires))
-      && (p.opened == null || Number.isFinite(p.opened))
-      && (p.added == null || Number.isFinite(p.added)))
-      .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
+    return Array.isArray(list) ? list : [];
+  }
+  // True for a stored pin or recent chart that the page can use. A damaged one is skipped, so that it
+  // cannot stop the page.
+  const isUsable = (p) => p && typeof p === "object"
+    && typeof p.center === "string" && Object.hasOwn(SITE.centers, p.center)
+    && typeof p.type === "string" && Object.hasOwn(SITE.types, p.type)
+    && typeof p.airport === "string" && typeof p.name === "string"
+    // The FAA's longest names are under 100 characters, and the build cuts them at 200.
+    && p.airport.length <= MAX_STORED_TEXT && p.name.length <= MAX_STORED_TEXT
+    && (p.expires == null || Number.isFinite(p.expires))
+    && (p.opened == null || Number.isFinite(p.opened))
+    && (p.added == null || Number.isFinite(p.added));
+  // Where reading a stored list starts: at the first of its last MAX_STORED_ENTRIES usable entries.
+  // The last ones, because a new pin goes at the end and has to show.
+  function readStart(stored) {
+    let usable = 0;
+    for (let at = stored.length - 1; at >= 0; at--) {
+      if (isUsable(stored[at]) && ++usable === MAX_STORED_ENTRIES) return at;
+    }
+    return 0;
+  }
+  // readList reads the pins or the recent charts, whichever key it is given: the last
+  // MAX_STORED_ENTRIES usable ones, in the order they were stored.
+  function readList(key) {
+    const stored = readStored(key);
+    return stored.slice(readStart(stored)).filter(isUsable).map((p) => ({ ...p, type: currentType(p.type, p.name) }));
   }
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
   const currentName = (center, airport, type, name) => findChart(airportIn(center, airport), type, name)?.name ?? name;
@@ -600,9 +620,11 @@
     return pins.filter((p) => kept.get(chartOf(p)) === p);
   }
 
-  // Stores the pins, and shows them.
+  // Stores the pins, and shows them. Pins before the ones that were read stay in storage as they are,
+  // ahead of the others, so that no change on this page deletes them. They show up as later ones go.
   function writePins(pins) {
-    store.set(PIN_KEY, JSON.stringify(pins));
+    const stored = readStored(PIN_KEY);
+    store.set(PIN_KEY, JSON.stringify([...stored.slice(0, readStart(stored)), ...pins]));
     drawCharts();
     drawPins();
   }
@@ -775,15 +797,21 @@
   const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
   // True if the airport is in the full ECHO list of this center.
   const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
-  function readEcho(key) {
-    let list;
-    try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
-    return Array.isArray(list) ? list : [];
+  // Stored airports that are still in this center, and pins that have not expired. Each airport counts once,
+  // and a long-term pin wins over a short-term one. Each is looked up by airport, and checked against the
+  // page only after that: a list that repeats an airport thousands of times is not ours, and comparing
+  // every entry with every other one would hold up the page.
+  const recentEcho = () => [...new Set(readStored(ECHO_KEY))].filter(isEcho);
+  function echoPins() {
+    const pins = readStored(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && typeof p.airport === "string"
+      && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
+    const kept = new Map();
+    for (const p of pins) {
+      const other = kept.get(p.airport);
+      if (!other || (other.expires && !p.expires)) kept.set(p.airport, p);
+    }
+    return pins.filter((p) => kept.get(p.airport) === p && isEcho(p.airport));
   }
-  // Stored airports that are still in this center, and pins that have not expired.
-  const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
-  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => p && typeof p === "object" && isEcho(p.airport)
-    && (p.expires == null || Number.isFinite(p.expires) && p.expires > Date.now()));
   // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {

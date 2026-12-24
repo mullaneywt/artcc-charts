@@ -131,7 +131,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 
 | Name | Holds |
 | --- | --- |
-| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term). An entry with a name over 200 characters is skipped, here and in the next one |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term). An entry with a name over 200 characters is skipped, here and in the next one. Only the last 1,000 entries are read, here and in the next one; earlier pins stay saved and show as later ones are removed |
 | `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
 | `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
 | `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
