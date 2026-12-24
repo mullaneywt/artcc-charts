@@ -32,7 +32,7 @@ from jinja2 import Environment, FileSystemLoader
 from . import offline
 from .checks import summarize
 from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
-from .parse import SiteData
+from .parse import Airport, SiteData
 
 # This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
@@ -72,6 +72,11 @@ def _version(*data) -> str:
         digest.update(asset.read_bytes())
     digest.update(json.dumps(data, sort_keys=True).encode())
     return digest.hexdigest()[:12]
+
+
+def _procedures(airport: Airport) -> list[list[str]]:
+    """List an airport's procedures for the search, as [type, code, name]: first pages that have a code."""
+    return [[c.type, c.code, c.name] for c in airport.charts if c.code and ", CONT." not in c.name]
 
 
 def _add_policy(page: str) -> str:
@@ -152,7 +157,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     }
     # One short list per airport. The browser reads these by position, so keep the order.
     airport_list = [
-        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class]
+        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class, _procedures(a)]
         for center, airports in data.centers.items() for a in airports
     ]
     # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):

@@ -10,10 +10,11 @@ XML = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def record(code, name, pdf, action=""):
+def record(code, name, pdf, action="", filed=""):
     """Return the XML for one made-up chart."""
     return (f"<record><chartseq>1</chartseq><chart_code>{code}</chart_code><chart_name>{name}</chart_name>"
-            f"<useraction>{action}</useraction><pdf_name>{pdf}</pdf_name></record>")
+            f"<useraction>{action}</useraction><pdf_name>{pdf}</pdf_name>"
+            f"<faanfd18>{filed}</faanfd18></record>")
 
 
 # Each airport is here to test something. If you add one, tests that compare whole lists change:
@@ -25,9 +26,9 @@ def record(code, name, pdf, action=""):
 # HNL  a facility that is left out on purpose. NWR has no center at all
 AIRPORTS = [  # state, city, name, ident, icao, center, class, records
     ("CO", "DENVER", "DENVER INTL", "DEN", "KDEN", "ZDV", "B", [
-        record("DP", "PLAINS TWO", "09077PLAINS.PDF"),
-        record("STAR", "AALLE FOUR (RNAV)", "09077AALLE.PDF"),
-        record("STAR", "AALLE FOUR (RNAV), CONT.1", "09077AALLE_C.PDF"),
+        record("DP", "PLAINS TWO", "09077PLAINS.PDF", filed="PLAIN2.PLAIN"),
+        record("STAR", "AALLE FOUR (RNAV)", "09077AALLE.PDF", filed="AALLE.AALLE4"),
+        record("STAR", "AALLE FOUR (RNAV), CONT.1", "09077AALLE_C.PDF", filed="AALLE.AALLE4"),
         record("IAP", "ILS OR LOC RWY 07", "09077IL7.PDF"),
         record("MIN", "TAKEOFF MINIMUMS", "SW1TO.PDF"),
         record("APD", "AIRPORT DIAGRAM", "09077AD.PDF"),
