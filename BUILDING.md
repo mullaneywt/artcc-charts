@@ -74,4 +74,15 @@ publish from GitHub Actions. To see which cycle is online, it reads `build.json`
 itself, so it never commits anything.
 
 `.github/dependabot.yml` has GitHub open a pull request against `dev`, once a month, when Jinja
-or one of the GitHub actions has a newer version. It works once the file is on `main`.
+or one of the GitHub actions has a newer version. A version is offered only once it is a week old.
+It works once the file is on `main`.
+
+`requirements.txt` also lists a fingerprint for each official file of a package, so an altered file is
+refused. Dependabot changes them with the version. To do it by hand, install
+[uv](https://docs.astral.sh/uv/), run this with the new version, and replace that package's lines
+with the ones it prints:
+
+    echo "markupsafe==3.0.4" | uv pip compile - --universal --no-deps --generate-hashes
+
+`.github/workflows/check-workflows.yml` checks the files in `.github/` when a pull request changes
+them. A message that is wrong can be hidden in `.github/actionlint.yaml`, with the reason beside it.
