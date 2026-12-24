@@ -280,7 +280,12 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
 /* The PDF. White, because that is what shows before it loads. */
-.pdf { flex: 1; position: relative; display: flex; min-height: 0; }
+/* .pdfs fills the viewer below the title. Each chart kept loaded has a .pdf box of that full size, one on top
+   of the other. Only the open one is seen: app.js marks the others "kept". They are hidden with visibility,
+   not with display, because a browser unloads a PDF that is not laid out. */
+.pdfs { flex: 1; position: relative; min-height: 0; }
+.pdf { position: absolute; inset: 0; display: flex; }
+.pdf.kept { visibility: hidden; }
 .pdf object { flex: 1; width: 100%; background: #fff; }
 .pdf object p { color: #111827; padding: 16px; }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind

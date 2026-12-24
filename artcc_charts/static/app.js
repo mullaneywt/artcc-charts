@@ -523,6 +523,36 @@
     return button;
   }
 
+  // The charts opened last stay loaded, each in its own box, with only the open one in view. The FAA forbids
+  // browsers to keep its PDFs, so without this, going back to a chart would download it again and lose its
+  // zoom and position. Each kept chart uses some of the browser's memory.
+  const CHARTS_KEPT = 8; // also in MAINTAINING.md
+  let keptCharts = []; // the boxes, as { address, box }, with the one opened last first
+  // The box of the PDF at this address: the one kept from before, or else a new one that starts loading.
+  function chartBoxFor(address, label) {
+    const kept = keptCharts.find((entry) => entry.address === address);
+    if (kept) return kept;
+    // The browser's own PDF viewer. The text inside only shows if it has none.
+    const pdf = make("object");
+    pdf.type = "application/pdf";
+    pdf.data = address;
+    pdf.setAttribute("aria-label", label);
+    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
+    const box = make("div", "pdf");
+    box.append(pdf);
+    return { address, box };
+  }
+  // Puts one kept chart in view, or none. The others stay loaded but cannot be seen, clicked or reached by Tab.
+  // They are only hidden from view, never moved or taken out of the page, because a browser loads a PDF
+  // again when its box is moved or stops being laid out. style.css hides the ones marked "kept".
+  function showChartBox(shown) {
+    // A narrow window has no viewer (see `phone`), so nothing is kept loaded there.
+    const limit = phone.matches ? 1 : CHARTS_KEPT;
+    keptCharts = shown ? [shown, ...keptCharts.filter((entry) => entry !== shown)] : keptCharts;
+    for (const { box } of keptCharts.splice(limit)) box.remove(); // the ones opened longest ago
+    for (const entry of keptCharts) entry.box.classList.toggle("kept", entry !== shown);
+  }
+
   // Fills the right side: a line with the title and links, and the PDF below it.
   function drawViewer(url) {
     const title = make("div", "title");
@@ -540,22 +570,29 @@
     link.rel = "noopener";
     if (!missingOffline(chart)) title.append(darkChartButton());
     title.append(link);
+    // The viewer holds the title, then either a message or the box with the kept charts. Whatever is there
+    // from the last chart is replaced, except that box, which must stay where it is (see showChartBox).
+    const viewer = byId("viewer");
+    let charts = viewer.querySelector(":scope > .pdfs");
+    for (const node of [...viewer.childNodes]) if (node !== charts) node.remove();
+    viewer.prepend(title);
     if (missingOffline(chart)) {
       title.classList.add("missing");
-      byId("viewer").replaceChildren(title, make("p", "hint",
+      showChartBox(null);
+      viewer.append(make("p", "hint",
         "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
       drawDarkChart();
       return;
     }
-    // The browser's own PDF viewer. The text inside only shows if it has none.
-    const pdf = make("object");
-    pdf.type = "application/pdf";
-    pdf.data = `${url}${url.includes("#") ? "&" : "#"}navpanes=0`; // without the list of pages at the side, in Chrome and Edge
-    pdf.setAttribute("aria-label", chartTitle());
-    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
-    const box = make("div", "pdf");
-    box.append(pdf);
-    byId("viewer").replaceChildren(title, box);
+    if (!charts) { // the first chart, or the first after a message filled the viewer
+      charts = make("div", "pdfs");
+      viewer.append(charts);
+      keptCharts = [];
+    }
+    // "navpanes=0" leaves out the list of pages at the side, in Chrome and Edge.
+    const shown = chartBoxFor(`${url}${url.includes("#") ? "&" : "#"}navpanes=0`, chartTitle());
+    if (!shown.box.isConnected) charts.append(shown.box);
+    showChartBox(shown);
     drawDarkChart();
   }
 
