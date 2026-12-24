@@ -8,6 +8,20 @@ from artcc_charts import render
 STATIC = render.HERE / "static"
 
 
+class LookTest(unittest.TestCase):
+    """The colors and text sizes are written in two files, which must agree."""
+
+    def test_every_page_accepts_the_choices(self):
+        """applyLook in head.html knows each color scheme and text size of the Preferences page."""
+        head = (render.HERE / "templates" / "head.html").read_text()
+        page = (render.HERE / "templates" / "preferences.html").read_text()
+        sizes = re.findall(r'name="text" value="(\w+)"', page)
+        schemes = re.findall(r'\("(\w+)", "', re.search(r"for value, .*? in \[(.*?)\] %}", page, re.DOTALL).group(1))
+        for name, choices in (("colors", schemes), ("text", sizes)):
+            accepted = re.search(rf"/\^\((.*?)\)\$/\.test\({name}\)", head).group(1).split("|")
+            self.assertCountEqual(accepted, choices)
+
+
 class ApproachKindsTest(unittest.TestCase):
     """The kinds of approach are written in three files, which must agree."""
 
@@ -23,6 +37,29 @@ class ApproachKindsTest(unittest.TestCase):
         defaults = {re.search(r"DEFAULT_APPROACH_KINDS = \[.*?\]", (STATIC / name).read_text()).group()
                     for name in ("app.js", "preferences.js")}
         self.assertEqual(len(defaults), 1)
+
+
+class ClearButtonsTest(unittest.TestCase):
+    """The clear buttons name the same stored data as app.js."""
+
+    def test_app_js_uses_every_name_that_is_cleared(self):
+        """A stored name that changes in app.js must change on the Preferences page too."""
+        script = (STATIC / "preferences.js").read_text()
+        clears = script[script.index("const CLEARS"):script.index("let clearing")]
+        names = re.findall(r"`\$\{STORAGE_PREFIX\}([\w.-]+)`", clears)
+        self.assertEqual(names, ["recent", "echo.", "pages", "pins", "echo-pins."])
+        app = (STATIC / "app.js").read_text()
+        for name in names:
+            end = "${CENTER}`" if name.endswith(".") else "`"
+            self.assertIn("`${STORAGE_PREFIX}" + name + end, app)
+
+    def test_page_has_every_button(self):
+        """Each entry in CLEARS has its button, in the order recents, pins, all."""
+        page = (render.HERE / "templates" / "preferences.html").read_text()
+        script = (STATIC / "preferences.js").read_text()
+        buttons = re.findall(r'id="(clear-(?:recents|pins|all))"', page)
+        self.assertEqual(buttons, ["clear-recents", "clear-pins", "clear-all"])
+        self.assertEqual(re.findall(r'^    "(clear-\w+)": \{', script, re.MULTILINE), buttons)
 
 
 if __name__ == "__main__":

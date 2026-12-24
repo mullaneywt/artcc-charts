@@ -21,7 +21,7 @@
     <h2 class="above" id="colors-title">Color scheme</h2>
     <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
 {# A tile for each color scheme, with a small picture of the page (the "mini" part) in its colors.
-   The colors come from the scheme of the same name in style.css. To add a scheme, add it there and here. #}
+   The colors come from the scheme of the same name in style.css. To add a scheme, add it there, here and in applyLook in head.html. #}
 {% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
       <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
         <span class="mini" data-colors="{{ value }}" aria-hidden="true">
@@ -128,10 +128,15 @@
       <p class="note">Your pins, recent charts and airports, last center, approach switches and preferences.</p>
     </div>
     <div>
-      <button class="action danger" id="clear-ask">Clear stored data</button>
+      {# What each one removes is in CLEARS in preferences.js, with the question it asks first. #}
+      <div id="clear-buttons">
+        <button class="action danger" id="clear-recents">Clear recents</button>
+        <button class="action danger" id="clear-pins">Clear pins</button>
+        <button class="action danger" id="clear-all">Clear all stored data</button>
+      </div>
       <div id="clear-confirm" hidden>
-        <p>Clear all of it? The flyer will show again too. This cannot be undone.</p>
-        <button class="action danger" id="clear-yes">Clear everything</button>
+        <p id="clear-question"></p>
+        <button class="action danger" id="clear-yes"></button>
         <button class="action" id="clear-no">Cancel</button>
       </div>
       <p id="clear-done" role="status"></p>

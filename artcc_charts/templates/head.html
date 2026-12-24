@@ -17,7 +17,11 @@
 <script>
 // Every copy of the site shares one web address, so each saves under its own names:
 // artcc. for the full site, artcc-zdv. for a single center, artcc-dev. for the dev copy.
-var isDev = location.pathname.includes("/dev/");
+// Decoded first, because a server also answers to /%64ev/, which is /dev/ spelled another way. Without
+// this, the dev copy opened that way would use the live site's saved data.
+var pagePath = location.pathname;
+try { pagePath = decodeURIComponent(pagePath); } catch (e) {}
+var isDev = pagePath.includes("/dev/");
 var STORAGE_PREFIX = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
 if (isDev) document.documentElement.classList.add("dev");
 // Runs before the page is drawn, so that it never flashes in the wrong colors or text size.
@@ -27,8 +31,9 @@ function applyLook() {
     colors = localStorage.getItem(STORAGE_PREFIX + "colors");
     text = localStorage.getItem(STORAGE_PREFIX + "text-size");
   } catch (e) {}
-  document.documentElement.dataset.colors = colors || "dark";
-  document.documentElement.dataset.text = text || "normal";
+  // Anything else, such as a damaged value, counts as no choice. Name a new color scheme or text size here too.
+  document.documentElement.dataset.colors = /^(blue|dark|light)$/.test(colors) ? colors : "dark";
+  document.documentElement.dataset.text = /^(smaller|normal|larger)$/.test(text) ? text : "normal";
 }
 applyLook();
 try {
