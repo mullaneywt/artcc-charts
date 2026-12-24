@@ -266,13 +266,14 @@
     return !number ? [] : !sides ? [number] : sides.split("/").map((side) => number + side);
   };
   // Runways that only have approaches of kinds that are off, such as "RWY 13 (GPS)". Without this, it would
-  // look as if they had none. A runway without a letter, as in some visual approaches, stands for all sides.
+  // look as if they had none. The same goes for FIELD, the approaches without a runway. A runway without a
+  // letter, as in some visual approaches, stands for all sides.
   function hiddenRunways(groups, shown) {
     const kinds = {}; // by runway: the kinds it has
-    for (const [{ name }] of groups) for (const runway of runwaysOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
-    const seen = shown.flatMap(([{ name }]) => runwaysOf(name));
+    for (const [{ name }] of groups) for (const runway of runwayButtonsOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
+    const seen = shown.flatMap(([{ name }]) => runwayButtonsOf(name));
     return Object.keys(kinds).filter((runway) => !seen.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway))))
-      .sort().map((runway) => `RWY ${runway} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
+      .sort().map((runway) => `${runway === FIELD ? FIELD : `RWY ${runway}`} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
   }
 
   // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
