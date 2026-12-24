@@ -402,7 +402,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .centers input:checked + span { border-color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); color: var(--text); }
 .centers input:checked + span b { color: var(--bright); }
 #storage-off { margin-bottom: 8px; color: var(--warn); }
-#clear-confirm { text-align: right; }
+#clear-buttons { display: flex; justify-content: flex-end; gap: 6px; } /* wraps on phones, below */
+#clear-confirm, #clear-done { text-align: right; }
 #clear-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
 #clear-done { font-size: calc(14px + var(--step)); }
 
@@ -449,6 +450,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
+  #clear-buttons { flex-wrap: wrap; }
   #list { width: 100%; }
   #viewer { display: none; }
   #results { width: 100%; }

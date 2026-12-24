@@ -56,8 +56,8 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 
 Pins, recent charts and preferences are saved only in your own browser. They are not sent
 anywhere, and there are no accounts. Another browser or device starts fresh, and the full site
-and the ZDV site each keep their own. To clear everything, use **Clear stored data** in
-Preferences.
+and the ZDV site each keep their own. To clear them, use **Clear recents**, **Clear pins** or
+**Clear all stored data** in Preferences.
 
 ## Problems and ideas
 
