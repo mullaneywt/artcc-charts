@@ -447,7 +447,10 @@
       "_blank", "noopener");
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
+    // A chart of another airport, as from a pin, cannot go there, because the address also says which
+    // airport is listed. The address then names only that airport, and no longer the chart opened before.
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
+    else if (airportId) history.replaceState(null, "", hashOf(airportId));
     addRecent(center, airport, chart);
     rememberPage(center, airport, chart);
     drawViewer(url);

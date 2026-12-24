@@ -141,7 +141,8 @@
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This page needs JavaScript.</p></noscript>
-<script src="data/site.js"></script>
-<script src="preferences.js"></script>
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="preferences.js?v={{ version }}"></script>
 </body>
 </html>

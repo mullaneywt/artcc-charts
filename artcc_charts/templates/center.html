@@ -93,10 +93,11 @@
 </svg>
 {% include "footer.html" %}
 <noscript><p class="hint">This site needs JavaScript.</p></noscript>
-{# The order matters. See the top of static/shared.js. #}
-<script src="data/site.js"></script>
-<script src="data/{{ center }}.js"></script>
-<script src="shared.js"></script>
-<script src="app.js"></script>
+{# The order matters. See the top of static/shared.js. The ?v= part and checkVersion are explained in head.html. #}
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="data/{{ center }}.js?v={{ version }}"></script>
+<script src="shared.js?v={{ version }}"></script>
+<script src="app.js?v={{ version }}"></script>
 </body>
 </html>

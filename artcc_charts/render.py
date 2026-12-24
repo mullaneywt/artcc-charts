@@ -11,6 +11,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
 
+The pages ask for each of these files with the build's version, as in app.js?v=1a2b3c4d5e6f (see _version).
 The browser code depends on the exact shape of the data files. When you change one below, also
 change where static/app.js, static/shared.js or static/preferences.js reads it.
 """
@@ -50,6 +51,23 @@ def _script(target: Path, statement: str, value) -> None:
     # These separators leave out the spaces, which makes the files smaller.
     text = json.dumps(value, separators=(",", ":"))
     target.write_text(f"{statement}{text};\n", encoding="utf-8")
+
+
+def _version(*data) -> str:
+    """Return a short code that changes whenever a script, the styles or the data change.
+
+    Browsers keep each file of the site for ten minutes. After an update, a visitor could so have a
+    new page with an old script, which does not work, or new pages that open last cycle's charts.
+    The pages add this code to the address of every file they load (app.js?v=1a2b3c4d5e6f), so a
+    new page never gets an old file. It is also in data/site.js, so that an old page that was sent
+    new files notices, and loads itself again (checkVersion in templates/head.html).
+    """
+    digest = hashlib.sha256()
+    for asset in sorted((HERE / "static").iterdir()):
+        digest.update(asset.name.encode())
+        digest.update(asset.read_bytes())
+    digest.update(json.dumps(data, sort_keys=True).encode())
+    return digest.hexdigest()[:12]
 
 
 def _add_policy(page: str) -> str:
@@ -105,7 +123,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # "Open at FAA" link ("faa"), and lists charts with old dates or missing local PDFs.
     local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle,
              "missing": saved.missing} if saved else {}
-    _script(out / "data" / "site.js", "window.SITE=", {
+    site = {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
@@ -114,13 +132,24 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         "short": {code: short for code, _, short, _ in CHART_TYPES},
         "centers": centers,
         **local,
-    })
-    written.add("data/site.js")
+    }
     # One short list per airport. The browser reads these by position, so keep the order.
-    _script(out / "data" / "airports.js", "window.AIRPORTS=", [
+    airport_list = [
         [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class]
         for center, airports in data.centers.items() for a in airports
-    ])
+    ]
+    # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):
+    # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
+    charts = {
+        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+                 for a in airports}
+        for center, airports in data.centers.items()
+    }
+    # Made from everything above, and then added to site.js for the pages to compare with their own.
+    version = _version(site, airport_list, charts)
+    _script(out / "data" / "site.js", "window.SITE=", {**site, "version": version})
+    written.add("data/site.js")
+    _script(out / "data" / "airports.js", "window.AIRPORTS=", airport_list)
     written.add("data/airports.js")
 
     # ---- Pages ----
@@ -131,15 +160,11 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # What every template can use. A name added here works as {{ name }} in all of them.
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
-              "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES}
+              "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
+              "version": version}
     for center, airports in data.centers.items():
-        # Adds one center to window.CHARTS, because a page may load several (for pins elsewhere):
-        # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
-        _script(out / "data" / f"{center}.js",
-                f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
-                    a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
-                    for a in airports
-                })
+        # Adds one center to window.CHARTS, and leaves the centers that are there already.
+        _script(out / "data" / f"{center}.js", f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center])
         written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
