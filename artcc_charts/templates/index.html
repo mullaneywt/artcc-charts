@@ -53,8 +53,9 @@ if (!showFlyer) openCharts();
 </main>
 {% include "footer.html" %}
 {% include "flyer.html" %}
-<script src="data/site.js"></script>
-<script src="shared.js"></script>
-<script src="index.js"></script>
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="shared.js?v={{ version }}"></script>
+<script src="index.js?v={{ version }}"></script>
 </body>
 </html>

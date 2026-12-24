@@ -9,7 +9,7 @@
 {% endif %}
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v={{ version }}">
 <script>
 // Every copy of the site shares one web address, so each saves under its own names:
 // artcc. for the full site, artcc-zdv. for a single center, artcc-dev. for the dev copy.
@@ -39,4 +39,19 @@ try {
 } catch (e) {}
 window.addEventListener("storage", applyLook);
 window.addEventListener("pageshow", applyLook);
+// Browsers keep each file of the site for ten minutes, so just after an update a visitor can have files
+// of two versions, which do not work together. VERSION is the build that wrote this page (see _version
+// in render.py). The page adds it to the address of each file it loads, as in app.js?v=..., so a new
+// page always gets new files. An old page can still be sent a new file. Each page calls this right
+// after data/site.js, which names its own build, and an old page then loads itself again, once.
+var VERSION = "{{ version }}";
+function checkVersion() {
+  if (!window.SITE || !SITE.version || SITE.version === VERSION) return;
+  try {
+    // Remembered for this tab, so that a server which keeps sending the old page cannot make it reload forever.
+    if (sessionStorage.getItem(STORAGE_PREFIX + "reloaded") === SITE.version) return;
+    sessionStorage.setItem(STORAGE_PREFIX + "reloaded", SITE.version);
+  } catch (e) { return; }
+  location.reload();
+}
 </script>

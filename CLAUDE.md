@@ -63,6 +63,9 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
 - **Saved browser data.** Pins, recent charts and preferences must survive every change. Do not rename
   keys or change their formats without still reading the old ones. The codes in `CHART_TYPES`, `CENTERS`
   and `APPROACH_KINDS` are saved too. List new keys in MAINTAINING.md.
+- **Files of two versions.** Browsers keep files for ten minutes, so pages ask for every script, style
+  and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
+  (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
 - **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, and

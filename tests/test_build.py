@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import unittest
 from base64 import b64encode
@@ -146,13 +147,47 @@ class ParseTest(unittest.TestCase):
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.
             for tag in re.findall(r"<script\b[^>]*>", text):
-                self.assertRegex(tag, r'^<script( src="[\w./-]+")?>$', page.name)
+                self.assertRegex(tag, r'^<script( src="[\w./-]+\?v=[0-9a-f]{12}")?>$', page.name)
             scripts = re.findall(r"<script>(.*?)</script>", text, re.DOTALL)
             self.assertTrue(scripts, page.name)
             for script in scripts:
                 self.assertIn(f"'sha256-{b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", policy, page.name)
             # Nothing in a page may need a policy that it does not have.
             self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
+
+    def test_pages_and_files_carry_the_same_version(self):
+        """A page asks for its files by the build's version, which changes with the data and the scripts."""
+        data = load(sample.write(self.folder))
+
+        def build(name):
+            """Write a site, check that all of it agrees on one version, and return that version."""
+            site = self.folder / name
+            render.write_site(data, site)
+            version = re.search(r'"version":"([0-9a-f]{12})"', (site / "data" / "site.js").read_text()).group(1)
+            for page in ("index.html", "ZDV.html", "preferences.html", "about.html"):
+                text = (site / page).read_text(encoding="utf-8")
+                self.assertIn(f'var VERSION = "{version}";', text, page)
+                self.assertIn(f'href="style.css?v={version}"', text, page)
+                # Every file a page loads is asked for by version, and the check follows site.js at once.
+                files = re.findall(r'<script src="([^"]+)"', text)
+                self.assertTrue(all(file.endswith(f"?v={version}") for file in files), page)
+                if files:
+                    self.assertIn(f'<script src="data/site.js?v={version}"></script>\n<script>checkVersion();</script>', text, page)
+            return version
+
+        first = build("site")
+        self.assertEqual(first, build("same"))
+        # A single-center site has other data, so its own version.
+        self.assertNotEqual(first, re.search(r'"version":"(\w+)"', (self.folder / "site/zdv/data/site.js").read_text()).group(1))
+        data.centers["ZDV"][0].charts[0].name += " CHANGED"
+        changed = build("changed")
+        self.assertNotEqual(first, changed)
+        with mock.patch.object(render, "HERE", self.folder / "package"):
+            # The same site from a copy of the package with one more character in a script.
+            shutil.copytree(Path(render.__file__).parent, self.folder / "package")
+            with open(self.folder / "package" / "static" / "app.js", "a", encoding="utf-8") as script:
+                script.write("\n")
+            self.assertNotEqual(changed, build("script-changed"))
 
     def test_missing_column_is_clear(self):
         """A column the FAA has removed is named in the error."""

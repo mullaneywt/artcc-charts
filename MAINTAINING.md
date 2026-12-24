@@ -164,6 +164,20 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
+Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
+during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
+
+## Files of two versions
+
+Browsers keep each file of the site for ten minutes. Just after an update, a visitor could have a new
+page with an old script, or the other way round, and the page would not work. Two things prevent it:
+
+- Every build has a version, a code made from the scripts, the styles and the data (`_version` in
+  `render.py`). The pages add it to the address of each file they load, such as `app.js?v=1a2b3c4d5e6f`,
+  so a new page always gets new files. Do the same for a file you add to a template.
+- `data/site.js` names its build too. Each page compares that with its own (`checkVersion` in
+  `templates/head.html`), and an old page that was sent new files loads itself again, once.
+
 ## If a build fails
 
 On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
