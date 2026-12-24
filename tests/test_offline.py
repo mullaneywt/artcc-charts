@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import __main__ as cli
-from artcc_charts import checks, offline
+from artcc_charts import cache_cleanup, checks, fetch, offline
 from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 from tests import sample
@@ -25,8 +25,17 @@ ZDV = {"09077PLAINS.PDF", "09077AALLE.PDF", "09077AALLE_C.PDF", "09077IL7.PDF", 
 class OfflineTest(unittest.TestCase):
     """Runs the whole command and looks at the folder it leaves."""
 
+    by_path = False  # True tests what Windows does, where a folder cannot be held open
+
     def setUp(self):
         """Start with an empty folder and a server that has every chart."""
+        if self.by_path:
+            for patch in (mock.patch.object(cli, "DIR_FD_CLEANUP", False), mock.patch.object(cli, "ATOMIC_SUMMARY", False),
+                          mock.patch.object(fetch, "_CACHE_DIR_FDS", False), mock.patch.object(offline, "_PLAIN_FDS", False),
+                          mock.patch.object(cache_cleanup, "SAFE_CACHE_CLEANUP", False),
+                          mock.patch.object(os, "supports_fd", os.supports_fd - {os.utime})):
+                patch.start()
+                self.addCleanup(patch.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
@@ -262,6 +271,28 @@ class OfflineTest(unittest.TestCase):
     def test_saves_denver_unless_told_otherwise(self):
         """All 21 centers would be several gigabytes, so the default is one."""
         self.assertEqual(self.run_command(FIRST, centers=None), (0, ZDV))
+
+    def test_reused_charts_take_no_extra_space_and_keep_their_date(self):
+        """A chart is a second name for the saved file, with the FAA's date that the next run compares."""
+        source = self.folder / "R14.PDF"
+        source.write_text("chart")
+        os.utime(source, (1234567890, 1234567890))
+        site = self.folder / "copy"
+        site.mkdir()
+        offline.copy_charts_into_site(offline.SavedCharts({"R14.PDF": source}, [], [], 0), site)
+        self.assertTrue((site / "charts" / "R14.PDF").samefile(source))
+        self.assertEqual((site / "charts" / "R14.PDF").stat().st_mtime, 1234567890)
+
+    def test_spare_charts_are_cleared_from_the_cache(self):
+        """Once the copy is finished, the cache does not keep a second set."""
+        self.run_command(FIRST)
+        self.assertFalse((self.folder / "cache" / "2612" / "charts").exists())
+
+
+class OfflineByPathTest(OfflineTest):
+    """The same on Windows. These also run on other systems, so that a mistake shows there too."""
+
+    by_path = True
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ from statistics import median
 
 from .config import CHART_BASE, CORRECTION_AFTER_SECONDS, MAX_MISSING_CHARTS, ALWAYS_DOWNLOAD_TYPES
 from .cycle import Cycle
-from .fetch import Connection, NotAtFAA, download, last_changed
+from .fetch import Connection, NotAtFAA, download, is_link, last_changed
 from .parse import PDF_NAME, SiteData
 
 # The folder for the PDFs, inside the offline copy and inside the cache.
@@ -55,7 +55,7 @@ def find_reusable_charts(data: SiteData, cycle: Cycle, previous: dict | None, ol
     if not previous or "offline" not in previous:
         return set(), set()
     folder = old / FOLDER
-    if folder.is_symlink() or not folder.is_dir():
+    if is_link(folder) or not folder.is_dir():
         return set(), set()
     have = {path.name for path in folder.iterdir() if PDF_NAME.fullmatch(path.name)
             and not path.is_symlink() and path.is_file()}
@@ -172,7 +172,7 @@ def _directory_fd(path: Path) -> int | None:
     """Open each directory without following a link inserted in an ancestor."""
     absolute = Path(os.path.abspath(path))
     if not _PLAIN_FDS:
-        if any(part.is_symlink() for part in (absolute, *absolute.parents)):
+        if any(is_link(part) for part in (absolute, *absolute.parents)):
             raise OSError("a chart folder contains a link")
         return None
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -218,17 +218,21 @@ def _copy_chart(source: Path, target: Path, destination_fd: int | None) -> None:
             # A hard link keeps the file's date and takes no extra space. Never follow a link
             # substituted at the source pathname between the open and the link operation.
             linked = False
-            if parent_fd is not None and destination_fd is not None and os.link in os.supports_follow_symlinks:
+            by_folder = parent_fd is not None and destination_fd is not None
+            if not by_folder or os.link in os.supports_follow_symlinks:
                 try:
-                    os.link(source.name, target.name, src_dir_fd=parent_fd, dst_dir_fd=destination_fd,
-                            follow_symlinks=False)
+                    if by_folder:
+                        os.link(source.name, target.name, src_dir_fd=parent_fd, dst_dir_fd=destination_fd,
+                                follow_symlinks=False)
+                    else:  # Windows links by path only. What was linked is compared just below
+                        os.link(source, target)
                     linked = True
                 except FileExistsError:
                     raise
                 except OSError:
                     pass  # a drive without hard links gets a copy from the open descriptor
             if linked:
-                made = os.stat(target.name, dir_fd=destination_fd, follow_symlinks=False)
+                made = os.stat(target.name, dir_fd=destination_fd, follow_symlinks=False) if by_folder else target.lstat()
                 if not stat.S_ISREG(made.st_mode) or (made.st_dev, made.st_ino) != (
                         source_stat.st_dev, source_stat.st_ino):
                     raise OSError("saved chart changed while it was being linked")
@@ -241,6 +245,9 @@ def _copy_chart(source: Path, target: Path, destination_fd: int | None) -> None:
                 out.flush()
                 if os.utime in os.supports_fd:
                     os.utime(out.fileno(), ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
+            # Without the date, the next run would download this chart again.
+            if os.utime not in os.supports_fd:
+                os.utime(target, ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
         finally:
             os.close(source_fd)
     finally:

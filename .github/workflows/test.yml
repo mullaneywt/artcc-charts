@@ -1,4 +1,4 @@
-# Runs the tests on every pull request. The same as `python -m unittest` on your own computer.
+# Runs the tests on every pull request, on Linux and on Windows. The same as `python -m unittest` on your own computer.
 name: Test
 
 on:
@@ -9,7 +9,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # so that a failure on one still shows whether the other works
+      matrix:
+        # The site is published from Linux. Windows is where offline copies are made, and it handles
+        # links, open files and file dates differently.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

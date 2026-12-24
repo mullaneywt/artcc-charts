@@ -83,6 +83,7 @@ class ParseTest(unittest.TestCase):
     def test_unusual_identifiers_and_file_names_are_left_out(self):
         """An airport or chart whose identifier or PDF name could mean something to a browser is skipped."""
         def add(text):
+            """Add records to the index."""
             charts = "".join(sample.record("IAP", name, pdf) for name, pdf in [
                 ("GOOD", "GOOD.PDF"), ("FOLDER", "../UP.PDF"), ("ADDRESS", "javascript:X.PDF"), ("LETTERS", "&#1072;.PDF")])
             airports = "".join(
@@ -96,6 +97,7 @@ class ParseTest(unittest.TestCase):
     def test_text_from_the_faa_stays_on_one_line(self):
         """Text from the FAA with a line break in it is read as one line."""
         def edit(text):
+            """Change the index."""
             return (text.replace('ID="DENVER INTL"', 'ID="DENVER&#10;INTL"')
                     .replace("<chart_code>XYZ", "<chart_code>XYZ\nX")
                     .replace("<chart_name>NEW KIND", "<chart_name>NEW\r\nKIND"))
@@ -189,6 +191,39 @@ class ParseTest(unittest.TestCase):
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
 
+    def test_the_cache_folder_may_be_a_link(self):
+        """Someone may keep the cache on another drive. A link inside the cache is still refused."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / "drive").mkdir()
+            sample.write(root / "drive" / "2612")
+            try:
+                (root / "cache").symlink_to(root / "drive", target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+
+            def fetch_from(cycle, cache):
+                """Give the files where the build looks for them, without downloading any."""
+                return {key: cache / cycle.id / name for key, name in
+                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"))}
+
+            argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", side_effect=fetch_from), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+
+    def test_a_new_page_needs_no_other_change(self):
+        """A site with a page added to OTHER_PAGES can be replaced, also if its build stopped partway."""
+        with tempfile.TemporaryDirectory() as name:
+            site = Path(name) / "site"
+            render.write_site(load(sample.write(Path(name) / "faa")), site)
+            (site / "help.html").write_text("a page")
+            self.assertFalse(cli.is_safe_to_replace(site))
+            with mock.patch.object(cli, "OTHER_PAGES", (*cli.OTHER_PAGES, "help.html")):
+                self.assertTrue(cli.is_safe_to_replace(site))
+
     def test_build_creates_missing_output_parents(self):
         """An output under new nested directories can still be built."""
         with tempfile.TemporaryDirectory() as name:
@@ -244,6 +279,7 @@ class CommandTest(unittest.TestCase):
             swapped = False
 
             def copy_then_swap(source, target):
+                """Swap the folder after the first file is copied."""
                 nonlocal swapped
                 result = real_copy(source, target)
                 if not swapped:
@@ -284,6 +320,7 @@ class CommandTest(unittest.TestCase):
             swapped = False
 
             def copy_then_swap(source, target):
+                """Swap the folder after the first file is copied."""
                 nonlocal swapped
                 result = real_copy(source, target)
                 if not swapped:
@@ -534,6 +571,15 @@ class SampleTest(unittest.TestCase):
 
 class FetchTest(unittest.TestCase):
     """What happens to FAA files of the wrong kind."""
+
+    def test_good_files_with_the_faas_date_are_accepted(self):
+        """A download is dated by the FAA after it is written, which must not look like a change."""
+        with tempfile.TemporaryDirectory() as name:
+            files = sample.write(Path(name) / "2612")
+            for path in files.values():
+                os.utime(path, (1790000000, 1790000000))
+            with mock.patch.object(fetch, "download", side_effect=lambda url, target: target):
+                self.assertEqual(fetch.fetch_cycle(Cycle.at(NOW), Path(name)), files)
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""

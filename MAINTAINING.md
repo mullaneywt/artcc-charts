@@ -91,6 +91,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Text on the About page | `templates/about.html` |
 | Text on the first page | `templates/index.html`, and `static/index.js` for "Your centers" and similar headings |
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
+| Add a page | Put its template in `templates/`, and its name in `OTHER_PAGES` in `render.py` |
 | Which center an airport is under | `overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
@@ -168,6 +169,9 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
+| `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |
+| `unsafe cache folder`, `unsafe cached file` | Something inside `cache/` is a link to another place. Delete the link and run it again. `cache/` itself may be a link |
+| `its build summary is missing` | The live site is up, but its `build.json` is not, so there was nothing to compare the new one with. Try later. If it lasts, look at the last publish |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
 
 If a new cycle starts and no run appears under Actions at all, GitHub may have paused the schedule,
