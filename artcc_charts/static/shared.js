@@ -10,7 +10,8 @@
 // The Preferences page does not load this file. preferences.js has its own storage code.
 //
 // The data files are written by artcc_charts/render.py. Search loads data/airports.js when the
-// search box is first used: one list per airport, [identifier, ICAO code, name, city, state, center, airspace].
+// search box is first used: one list per airport, [identifier, ICAO code, name, city, state, center, airspace,
+// procedures]. The last part lists its departures and arrivals that have a short code: [type, code, chart name].
 
 // Makes an HTML element: make("b", "code", "DEN") gives <b class="code">DEN</b>.
 // The text is always shown as plain text, so names from the FAA cannot add HTML.
@@ -78,8 +79,12 @@ function pickedCenters() {
   return Array.isArray(list) ? list.filter((id) => typeof id === "string" && Object.hasOwn(SITE.centers, id)) : [];
 }
 
+// A chart's name as it appears in links: "ILS OR LOC RWY 16L" becomes ils-or-loc-rwy-16l.
+const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 // ---- Search ----
-// Airports in "here" come first. Without it, as on the first page, centers are found too.
+// Finds airports by code, name or city, and departures and arrivals by their short code, such as BAYLR6.
+// Those in "here" come first. Without it, as on the first page, centers are found too.
 // Both pages need elements with the ids "search" and "results".
 function setUpSearch(here) {
   const input = document.getElementById("search");
@@ -90,8 +95,8 @@ function setUpSearch(here) {
   // The FAA does have charts for these places, so say why they are not found. A single-center site covers less.
   const [only, ...more] = Object.keys(SITE.centers);
   const nothingFound = more.length
-    ? "No airport with charts matches. Hawaii, Guam, American Samoa, Puerto Rico and the Virgin Islands are not on this site."
-    : `No airport with charts in ${only} matches.`;
+    ? "No airport or procedure code matches. Hawaii, Guam, American Samoa, Puerto Rico and the Virgin Islands are not on this site."
+    : `No airport or procedure code in ${only} matches.`;
   // Describes the box and its list to screen readers: a list to pick from, whether it is open, and the
   // highlighted result, which the arrow keys move while the cursor stays in the box.
   results.setAttribute("role", "listbox");
@@ -122,6 +127,11 @@ function setUpSearch(here) {
   // Words the FAA writes both ways: FORT WORTH and FT WORTH, SAINT and ST, MOUNT and MT.
   const shorten = (text) => text.replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT");
   let airports; // window.AIRPORTS with names for the parts, made at the first search
+  const MIN_CODE_LETTERS = 3; // procedures are found from here on. Fewer letters would bury the airports
+  const MAX_RESULTS = 12; // lines in the list
+  const PROCEDURE_RANK = 3; // after airports whose code or name starts with what was typed, before weaker matches
+  // The order of results, before anything else: a whole airport code, a whole procedure code, and the rest.
+  const [WHOLE_AIRPORT, WHOLE_PROCEDURE, PARTIAL] = [0, 1, 2];
 
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
@@ -135,43 +145,71 @@ function setUpSearch(here) {
       });
   }
 
-  // Airports that match, best first, each as [rank, link].
-  function airportLinks(query) {
+  // Airports that match, each as { tier, rank, airport, link }. link() makes the line to show.
+  function findAirports(query) {
     // The plain and shortened forms are worked out once here, not at every key press for all 3,000 airports.
-    airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace]) => {
+    airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace, procedures]) => {
       const plainName = plain(name), plainCity = plain(city);
-      return { id, icao, name, city, state, center, airspace, plainName, plainCity, shortName: shorten(plainName), shortCity: shorten(plainCity) };
+      return { id, icao, name, city, state, center, airspace, procedures, plainName, plainCity, shortName: shorten(plainName), shortCity: shorten(plainCity) };
     });
-    // An exact identifier comes first wherever it is, then airports in this center.
     // How well an airport matches. Lower is better, and 9 means not at all.
     // For a name: the words as typed, or else with both sides shortened.
     const nameRank = (city, name, words) =>
       city.startsWith(words) || name.startsWith(words) ? 2 // the start of the city or name
-        : `${city} ${name}`.includes(words) ? 3 // anywhere in them
+        : `${city} ${name}`.includes(words) ? 4 // anywhere in them, after procedures
           : 9;
     const shortQuery = shorten(query);
     const rank = ({ id, icao, plainName, plainCity, shortName, shortCity }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code
           : Math.min(nameRank(plainCity, plainName, query), nameRank(shortCity, shortName, shortQuery));
-    return airports
-      .map((airport) => [rank(airport), airport]).filter(([r]) => r < 9)
-      // Each line only decides when the ones before it are equal. r and s are the ranks of a and b.
-      .sort(([r, a], [s, b]) =>
-        (r > 0) - (s > 0) // exact codes first
-        || (a.center !== here) - (b.center !== here) // then airports in this center
-        || r - s // then the better match
-        || (a.airspace < b.airspace ? -1 : a.airspace > b.airspace ? 1 : 0)) // then Class B before C, D and E
-      .map(([r, { id, icao, name, city, state, center, airspace }]) => {
-        const link = make("a");
-        link.href = `${center}.html#${id}`;
-        link.append(make("span", `class-${airspace.toLowerCase()}`, displayCode(center, id, icao)), ` ${name} `,
-          make("small", "", [`${city}, ${state}`, icao && (displayCode(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
-        return [r, link];
-      });
+    return airports.map((airport) => ({ rank: rank(airport), airport })).filter(({ rank }) => rank < 9)
+      .map(({ rank, airport }) => ({ tier: rank ? PARTIAL : WHOLE_AIRPORT, rank, airport, link: () => airportLink(airport) }));
   }
 
-  // Runs at every key press: finds the matches and shows the first 12.
+  // The line of an airport: DEN DENVER INTL, and in small type DENVER, CO · KDEN · ZDV.
+  function airportLink({ id, icao, name, city, state, center, airspace }) {
+    const link = make("a");
+    link.href = `${center}.html#${id}`;
+    link.append(make("span", `class-${airspace.toLowerCase()}`, displayCode(center, id, icao)), ` ${name} `,
+      make("small", "", [`${city}, ${state}`, icao && (displayCode(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
+    return link;
+  }
+
+  // Departures and arrivals whose short code starts with what was typed, in the same form as findAirports.
+  // A whole code gives the procedure at each airport that has it. A part of one gives it once, at the
+  // airport that comes first, so that one procedure does not fill the list.
+  function findProcedures(query) {
+    if (query.length < MIN_CODE_LETTERS) return [];
+    const found = airports.flatMap((airport) => (airport.procedures ?? []).filter(([, code]) => code.startsWith(query))
+      .map(([type, code, name]) => ({ tier: code === query ? WHOLE_PROCEDURE : PARTIAL, rank: PROCEDURE_RANK, airport, type, code, name })))
+      .sort(byOrder);
+    const lines = new Map(); // by procedure, or by procedure and airport if the whole code was typed
+    for (const one of found) {
+      const key = [one.type, one.code, one.name, one.tier === WHOLE_PROCEDURE && one.airport.id].join();
+      const line = lines.get(key);
+      if (line) line.more++; else lines.set(key, { ...one, more: 0 });
+    }
+    return [...lines.values()].map((line) => ({ ...line, link: () => procedureLink(line) }));
+  }
+
+  // The line of a procedure: BAYLR6 DEN BAYLR SIX (RNAV), and in small type DEP · ZDV.
+  function procedureLink({ airport: { id, icao, center }, type, code, name, more }) {
+    const link = make("a");
+    link.href = `${center}.html#${id}/${type}/${linkText(name)}`;
+    link.append(make("b", "", code), ` ${displayCode(center, id, icao)} ${name} `, make("small", "",
+      [SITE.short[type], center, more && `and ${more} more airport${more > 1 ? "s" : ""}`].filter(Boolean).join(" · ")));
+    return link;
+  }
+
+  // Which of two results comes first. Each line only decides when the ones before it are equal.
+  const byOrder = (a, b) =>
+    a.tier - b.tier // whole codes first, wherever they are: DEN the airport before DEN3 the procedure
+    || (a.airport.center !== here) - (b.airport.center !== here) // then everything in this center
+    || a.rank - b.rank // then the better match, with airports before procedures. See PROCEDURE_RANK
+    || (a.airport.airspace < b.airport.airspace ? -1 : a.airport.airspace > b.airport.airspace ? 1 : 0); // then Class B before C, D and E
+
+  // Runs at every key press: finds the matches and shows the first MAX_RESULTS.
   input.oninput = async () => {
     const query = typed();
     openWhenFound = false; // typing on takes back an Enter that is still waiting
@@ -187,10 +225,10 @@ function setUpSearch(here) {
     }
     // The visitor typed on while the airports were loading, and that key press shows its own results.
     if (query !== typed()) return;
-    // An airport whose whole code was typed comes before the centers: DEN is the airport, not Denver Center.
-    const found = airportLinks(query);
-    const linksWhere = (test) => found.filter(([r]) => test(r)).map(([, link]) => link);
-    const links = [...linksWhere((r) => r === 0), ...centerLinks(query), ...linksWhere((r) => r > 0)].slice(0, 12);
+    // Whole codes come before the centers: DEN is the airport, not Denver Center.
+    const found = [...findAirports(query), ...findProcedures(query)].sort(byOrder);
+    const linksWhere = (test) => found.filter(test).slice(0, MAX_RESULTS).map(({ link }) => link());
+    const links = [...linksWhere(({ tier }) => tier !== PARTIAL), ...centerLinks(query), ...linksWhere(({ tier }) => tier === PARTIAL)].slice(0, MAX_RESULTS);
     links.forEach((link, index) => {
       link.onclick = close;
       link.id = `result-${index}`;

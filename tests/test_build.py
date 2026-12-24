@@ -114,6 +114,9 @@ class ParseTest(unittest.TestCase):
         text = (site / "data" / "ZDV.js").read_text(encoding="utf-8")
         self.assertIn('["dp","PLAINS TWO","09077PLAINS.PDF","PLAIN2"]', text)
         self.assertIn('["star","DBRRY ONE","DBRRY.PDF","DBRRY1"]', text)
+        # The search gets first pages with a code only.
+        airports = (site / "data" / "airports.js").read_text(encoding="utf-8")
+        self.assertIn('"B",[["star","AALLE4","AALLE FOUR (RNAV)"],["dp","PLAIN2","PLAINS TWO"]]]', airports)
         self.assertIn('["min","TAKEOFF MINIMUMS","SW1TO.PDF"]', text)
 
     def test_override_and_capital_cycle(self):

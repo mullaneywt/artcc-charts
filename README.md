@@ -17,7 +17,8 @@ flying or air traffic control.
 - **Pins.** Pin a chart for 12 hours, or until you remove it. Pinned charts stay in a row at the
   top, whichever airport or ARTCC you are looking at.
 - **Recent charts.** The last eight charts you opened are one click away.
-- **Search.** Find any airport by its code, name or city.
+- **Search.** Find any airport by its code, name or city, or a departure or arrival by its short
+  code, such as BAYLR6. Results in the ARTCC you have open come first.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
 - **Procedure codes.** Departures and arrivals show their short code below the name, such as
