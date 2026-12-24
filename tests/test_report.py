@@ -11,7 +11,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / ".github" / "report-update.sh"
 
-UPDATE, DAILY = "The site update failed", "The daily chart check failed"
+UPDATE, SCHEDULED = "The site update failed", "The scheduled chart check failed"
 BOT = "github-actions[bot]"
 
 # A pretend "gh". It writes down what it was asked, and searches the open issues with the script's own filter.
@@ -55,7 +55,7 @@ class ReportTest(unittest.TestCase):
 
     def test_first_failure_opens_an_issue_for_the_owner(self):
         """A failed or timed-out build, or a failed publish, opens one issue and assigns it."""
-        for started_by, title in (("push", UPDATE), ("workflow_dispatch", UPDATE), ("schedule", DAILY)):
+        for started_by, title in (("push", UPDATE), ("workflow_dispatch", UPDATE), ("schedule", SCHEDULED)):
             for build, deploy in (("failure", "skipped"), ("cancelled", "skipped"), ("success", "failure")):
                 with self.subTest(started_by=started_by, build=build, deploy=deploy):
                     self.assertEqual(self.run_script(build, deploy, started_by=started_by),
@@ -66,6 +66,12 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(self.run_script("failure", "skipped", issue(3, "Other"), issue(4, UPDATE), issue(2, UPDATE)),
                          ["issue comment 4 --body"])
 
+    def test_repeat_scheduled_failure_adds_nothing(self):
+        """The check runs every hour, so an open issue about it must not get a comment, and a notification, each time."""
+        self.assertEqual(self.run_script("failure", "skipped", issue(5, SCHEDULED), started_by="schedule"), [])
+        self.assertEqual(self.run_script("failure", "skipped", issue(4, UPDATE), started_by="schedule")[0],
+                         f"issue create --title {SCHEDULED}")
+
     def test_an_issue_from_someone_else_does_not_count(self):
         """Anyone can open an issue with the same title. The report must not end up there, or close it."""
         stranger = issue(4, UPDATE, "stranger")
@@ -74,7 +80,7 @@ class ReportTest(unittest.TestCase):
 
     def test_success_closes_the_open_issues(self):
         """Publishing again closes both reports."""
-        self.assertEqual(self.run_script("success", "success", issue(4, UPDATE), issue(5, DAILY)),
+        self.assertEqual(self.run_script("success", "success", issue(4, UPDATE), issue(5, SCHEDULED)),
                          ["issue close 5 --comment", "issue close 4 --comment"])
 
     def test_nothing_to_report(self):
@@ -82,9 +88,9 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(self.run_script("success", "success"), [])
         self.assertEqual(self.run_script("success", "skipped", nothing_new="true"), [])
 
-    def test_quiet_daily_run_closes_only_the_daily_report(self):
-        """With nothing new to publish, the daily check is fine again, but a failed change is still not online."""
-        self.assertEqual(self.run_script("success", "skipped", issue(4, UPDATE), issue(5, DAILY),
+    def test_quiet_scheduled_run_closes_only_its_own_report(self):
+        """With nothing new to publish, the scheduled check is fine again, but a failed change is still not online."""
+        self.assertEqual(self.run_script("success", "skipped", issue(4, UPDATE), issue(5, SCHEDULED),
                                          nothing_new="true", started_by="schedule"),
                          ["issue close 5 --comment"])
 
@@ -96,7 +102,7 @@ class ReportTest(unittest.TestCase):
         """The live site was published without the dev copy, which is reported and not closed."""
         self.assertEqual(self.run_script("success", "success", dev_failed="true", started_by="schedule")[0],
                          f"issue create --title {UPDATE}")
-        self.assertEqual(self.run_script("success", "success", issue(4, UPDATE), issue(5, DAILY), dev_failed="true"),
+        self.assertEqual(self.run_script("success", "success", issue(4, UPDATE), issue(5, SCHEDULED), dev_failed="true"),
                          ["issue close 5 --comment", "issue comment 4 --body"])
 
 

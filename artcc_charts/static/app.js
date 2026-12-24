@@ -43,6 +43,8 @@
   const DEFAULT_TYPE_KEY = `${STORAGE_PREFIX}default-type`; // the chart type to show first, or "all"
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
   const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // the kinds on at airports without their own choice
+  const EXPIRED_CLOSED_KEY = `${STORAGE_PREFIX}expired-closed`; // when the warning about expired charts was closed
+  const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
@@ -470,7 +472,10 @@
       "_blank", "noopener");
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
+    // A chart of another airport, as from a pin, cannot go there, because the address also says which
+    // airport is listed. The address then names only that airport, and no longer the chart opened before.
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
+    else if (airportId) history.replaceState(null, "", hashOf(airportId));
     addRecent(center, airport, chart);
     rememberPage(center, airport, chart);
     drawViewer(url);
@@ -524,6 +529,36 @@
     return button;
   }
 
+  // The charts opened last stay loaded, each in its own box, with only the open one in view. The FAA forbids
+  // browsers to keep its PDFs, so without this, going back to a chart would download it again and lose its
+  // zoom and position. Each kept chart uses some of the browser's memory.
+  const CHARTS_KEPT = 8; // also in MAINTAINING.md
+  let keptCharts = []; // the boxes, as { address, box }, with the one opened last first
+  // The box of the PDF at this address: the one kept from before, or else a new one that starts loading.
+  function chartBoxFor(address, label) {
+    const kept = keptCharts.find((entry) => entry.address === address);
+    if (kept) return kept;
+    // The browser's own PDF viewer. The text inside only shows if it has none.
+    const pdf = make("object");
+    pdf.type = "application/pdf";
+    pdf.data = address;
+    pdf.setAttribute("aria-label", label);
+    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
+    const box = make("div", "pdf");
+    box.append(pdf);
+    return { address, box };
+  }
+  // Puts one kept chart in view, or none. The others stay loaded but cannot be seen, clicked or reached by Tab.
+  // They are only hidden from view, never moved or taken out of the page, because a browser loads a PDF
+  // again when its box is moved or stops being laid out. style.css hides the ones marked "kept".
+  function showChartBox(shown) {
+    // A narrow window has no viewer (see `phone`), so nothing is kept loaded there.
+    const limit = phone.matches ? 1 : CHARTS_KEPT;
+    keptCharts = shown ? [shown, ...keptCharts.filter((entry) => entry !== shown)] : keptCharts;
+    for (const { box } of keptCharts.splice(limit)) box.remove(); // the ones opened longest ago
+    for (const entry of keptCharts) entry.box.classList.toggle("kept", entry !== shown);
+  }
+
   // Fills the right side: a line with the title and links, and the PDF below it.
   function drawViewer(url) {
     const title = make("div", "title");
@@ -541,22 +576,29 @@
     link.rel = "noopener";
     if (!missingOffline(chart)) title.append(darkChartButton());
     title.append(link);
+    // The viewer holds the title, then either a message or the box with the kept charts. Whatever is there
+    // from the last chart is replaced, except that box, which must stay where it is (see showChartBox).
+    const viewer = byId("viewer");
+    let charts = viewer.querySelector(":scope > .pdfs");
+    for (const node of [...viewer.childNodes]) if (node !== charts) node.remove();
+    viewer.prepend(title);
     if (missingOffline(chart)) {
       title.classList.add("missing");
-      byId("viewer").replaceChildren(title, make("p", "hint",
+      showChartBox(null);
+      viewer.append(make("p", "hint",
         "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
       drawDarkChart();
       return;
     }
-    // The browser's own PDF viewer. The text inside only shows if it has none.
-    const pdf = make("object");
-    pdf.type = "application/pdf";
-    pdf.data = `${url}${url.includes("#") ? "&" : "#"}navpanes=0`; // without the list of pages at the side, in Chrome and Edge
-    pdf.setAttribute("aria-label", chartTitle());
-    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
-    const box = make("div", "pdf");
-    box.append(pdf);
-    byId("viewer").replaceChildren(title, box);
+    if (!charts) { // the first chart, or the first after a message filled the viewer
+      charts = make("div", "pdfs");
+      viewer.append(charts);
+      keptCharts = [];
+    }
+    // "navpanes=0" leaves out the list of pages at the side, in Chrome and Edge.
+    const shown = chartBoxFor(`${url}${url.includes("#") ? "&" : "#"}navpanes=0`, chartTitle());
+    if (!shown.box.isConnected) charts.append(shown.box);
+    showChartBox(shown);
     drawDarkChart();
   }
 
@@ -951,11 +993,31 @@
     } else openInViewer(CENTER, airportId, chart);
   }
 
-  // Shows the red warning once the cycle has ended.
+  // Shows the red warning once the cycle has ended, unless it was closed in the last 12 hours. The dates in
+  // the footer stay red all the same.
   function checkExpiry() {
-    const late = markCycle(); // from footer.html
-    byId("expired").hidden = !late;
-    if (late) byId("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
+    const bar = byId("expired");
+    const closedFor = Date.now() - Number(store.get(EXPIRED_CLOSED_KEY));
+    const closed = closedFor >= 0 && closedFor < EXPIRED_CLOSED_MS; // below 0 if the computer's clock was wrong
+    const show = markCycle() && !closed; // markCycle is in footer.html
+    // Leave a bar that is right already alone, or screen readers would read it again every 5 minutes.
+    if (show === !bar.hidden) return;
+    bar.hidden = !show;
+    if (!show) return;
+    const close = make("button", "", "×");
+    close.title = "Hide this warning for 12 hours";
+    close.setAttribute("aria-label", close.title);
+    close.onclick = closeExpiry;
+    bar.replaceChildren(
+      make("span", "", `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`), close);
+  }
+  // The × on the red warning. It applies to every center and tab, and wears off after 12 hours.
+  function closeExpiry() {
+    store.set(EXPIRED_CLOSED_KEY, String(Date.now()));
+    checkExpiry();
+    // The button is gone, so give keyboard users a place to go on from.
+    byId("list").focus({ preventScroll: true });
+    announce("Warning hidden for 12 hours.");
   }
 
   // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
@@ -964,7 +1026,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.

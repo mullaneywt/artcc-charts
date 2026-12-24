@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from . import config
 from .config import (CHART_BASE, CHECK_RETRY_SECONDS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
                      MIN_CHARTS_PER_CENTER)
 from .cycle import LENGTH, Cycle
@@ -22,6 +23,8 @@ def summarize(data: SiteData) -> dict:
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
+        # Which version of the FAA's chart index this is. --check-list compares it with the FAA's.
+        "index_changed": data.index_changed,
         "centers": {
             center: {"airports": len(airports), "charts": sum(len(a.charts) for a in airports)}
             for center, airports in data.centers.items()
@@ -30,7 +33,7 @@ def summarize(data: SiteData) -> dict:
 
 
 def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
-    """List the reasons not to publish: wrong cycle, too few charts, or airports without a center."""
+    """List the reasons not to publish: wrong cycle, too few or too many charts, odd data, or airports without a center."""
     found = []
     # The date on this computer and the FAA's own index must agree on the cycle.
     if data.cycle != cycle.id or data.start != cycle.start:
@@ -51,9 +54,47 @@ def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[s
         before = (previous or {}).get("centers", {}).get(center, {}).get("charts", 0)
         if now < before * (1 - MAX_CENTER_SHRINK):
             found.append(f"{center} dropped from {before} charts to {now}")
+        # before is 0 when there is nothing to compare with, and then any number passes.
+        if before and now > before * (1 + config.MAX_CENTER_GROWTH):
+            found.append(f"{center} grew from {before} charts to {now}")
+        # A center without airports has already failed the minimum above, unless a test set that to 0.
+        if data.centers[center]:
+            found += find_odd_data(center, data.centers[center])
     if len(data.unplaced) > MAX_UNPLACED_AIRPORTS:
         names = ", ".join(ident for ident, _ in data.unplaced[:20])
         found.append(f"{len(data.unplaced)} airports have no center: {names}")
+    return found
+
+
+def find_odd_data(center: str, airports: list) -> list[str]:
+    """List what looks wrong in one center's data even though it has enough charts.
+
+    The counts above pass a file whose charts are all there but unnamed, repeated, of unknown types or
+    all the same PDF, and an airspace file that arrived empty. The limits are in config.py.
+    """
+    found = []
+    charts = [chart for airport in airports for chart in airport.charts]
+    other = sum(chart.type == "dau" for chart in charts)
+    unnamed = sum(not chart.name for chart in charts) + sum(not airport.name for airport in airports)
+    # A chart is repeated when the same type, name and PDF come twice at one airport.
+    repeated = sum(len(airport.charts) - len({(chart.type, chart.name, chart.pdf) for chart in airport.charts})
+                   for airport in airports)
+    class_b = sum(airport.airspace_class == "B" for airport in airports)
+    # Each line is: what is counted, how many there are, and the most allowed.
+    for what, count, limit in (
+            ("charts of a type this site does not know, shown under Other", other, config.MAX_OTHER_CHARTS_PER_CENTER),
+            ("charts or airports without a name", unnamed, config.MAX_UNNAMED_PER_CENTER),
+            ("charts listed twice at the same airport", repeated, config.MAX_REPEATED_CHARTS_PER_CENTER),
+            ("Class B airports", class_b, config.MAX_CLASS_B_PER_CENTER)):
+        if count > limit:
+            found.append(f"{center} has {count} {what}, expected at most {limit}")
+    different = len({chart.pdf for chart in charts})
+    if different < len(charts) * config.MIN_DIFFERENT_PDFS:
+        found.append(f"{center} has {len(charts)} charts but only {different} different PDFs")
+    class_b_or_c = sum(airport.airspace_class in ("B", "C") for airport in airports)
+    if class_b_or_c < config.MIN_CLASS_B_OR_C_PER_CENTER:
+        found.append(f"{center} has {class_b_or_c} Class B or C airports, expected at least "
+                     f"{config.MIN_CLASS_B_OR_C_PER_CENTER}. The FAA's airspace file may be incomplete")
     return found
 
 

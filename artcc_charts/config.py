@@ -100,6 +100,17 @@ NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zi
 MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomplete
 MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
+# The next limits catch FAA files that are complete enough to count, but wrong. Each is for one
+# center, and far from the real numbers, which are given for cycle 2613 (December 2026).
+MAX_CENTER_GROWTH = 0.25  # share of charts a center may gain in one cycle. Doubled records would double it
+MAX_OTHER_CHARTS_PER_CENTER = 50  # charts of a type missing from CHART_TYPES, shown under Other. Really 0
+MAX_UNNAMED_PER_CENTER = 5  # charts or airports without a name. Really 0
+MAX_REPEATED_CHARTS_PER_CENTER = 5  # the same chart listed again at the same airport. Really 0
+MIN_DIFFERENT_PDFS = 0.4  # different PDFs as a share of a center's charts. Really 0.60 to 0.75
+# Airspace classes come from a file of their own. If it arrives empty, no airport is Class B or C.
+# Every center has at least one such airport (ZAN has only Anchorage), and at most four in Class B.
+MIN_CLASS_B_OR_C_PER_CENTER = 1
+MAX_CLASS_B_PER_CENTER = 10
 CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
 # The build asks the FAA for about 8 sample charts of each center. A few that do not open are only noted,
 # one for every 4 centers, so that one missing PDF does not keep the whole site on old charts.

@@ -35,9 +35,10 @@
     byId("saved").hidden = !worked;
     return worked;
   }
-  // Removes every stored value whose name starts with the prefix.
-  const removeAll = (prefix) => change((storage) =>
-    Object.keys(storage).filter((key) => key.startsWith(prefix)).forEach((key) => storage.removeItem(key)));
+  // Removes the stored values with these names. A name that ends in a dot stands for all that start with it.
+  const removeAll = (...names) => change((storage) => Object.keys(storage)
+    .filter((key) => names.some((name) => (name.endsWith(".") ? key.startsWith(name) : key === name)))
+    .forEach((key) => storage.removeItem(key)));
 
   // ---- Centers in the menu ----
   // Builds a checkbox tile for each center, and keeps the checkboxes in this list.
@@ -132,21 +133,56 @@
   byId("overrides").querySelector("button").onclick = () => { removeAll(CODES_KEY); draw(); };
 
   // ---- Clear stored data ----
-  // Swaps between the "Clear stored data" button and the question that follows it.
-  function askToClear(asking) {
-    byId("clear-ask").hidden = asking;
-    byId("clear-confirm").hidden = !asking;
+  // What each button removes, by the id of the button. The names are the ones that removeAll takes.
+  // Both the pins and the recent ones include the ECHO airports, which each center keeps in a list of its own.
+  // List a new kind of pin or history here too. "clear-all" needs no change, because it takes everything.
+  const CLEARS = {
+    "clear-recents": {
+      names: [`${STORAGE_PREFIX}recent`, `${STORAGE_PREFIX}echo.`, `${STORAGE_PREFIX}pages`],
+      question: "Clear all recent charts and airports, in every ARTCC? Pins stay. This cannot be undone.",
+      yes: "Clear recents",
+      done: "Recent charts and airports cleared.",
+    },
+    "clear-pins": {
+      names: [`${STORAGE_PREFIX}pins`, `${STORAGE_PREFIX}echo-pins.`],
+      question: "Clear all pinned charts and airports, short-term and long-term, in every ARTCC? This cannot be undone.",
+      yes: "Clear pins",
+      done: "Pinned charts and airports cleared.",
+    },
+    "clear-all": {
+      names: [PREFIX],
+      question: "Clear all of it, preferences too? The flyer will show again. This cannot be undone.",
+      yes: "Clear everything",
+      done: "All stored data cleared.",
+    },
+  };
+  let clearing = null; // the id of the button that was used, while its question shows
+  // Swaps the three buttons for the question that follows the one with this id.
+  function askToClear(id) {
+    clearing = id;
+    byId("clear-question").textContent = CLEARS[id].question;
+    byId("clear-yes").textContent = CLEARS[id].yes;
+    byId("clear-buttons").hidden = true;
+    byId("clear-confirm").hidden = false;
     byId("clear-done").textContent = "";
-    byId(asking ? "clear-no" : "clear-ask").focus();
+    byId("clear-no").focus();
   }
-  byId("clear-ask").onclick = () => askToClear(true);
-  byId("clear-no").onclick = () => askToClear(false);
+  // Brings the three buttons back, with the keyboard on the one that was used.
+  function closeQuestion() {
+    byId("clear-buttons").hidden = false;
+    byId("clear-confirm").hidden = true;
+    byId(clearing).focus();
+  }
+  for (const id of Object.keys(CLEARS)) byId(id).onclick = () => askToClear(id);
+  byId("clear-no").onclick = closeQuestion;
   byId("clear-yes").onclick = () => {
-    const cleared = removeAll(PREFIX);
-    // The flyer also remembers that it was shown during this visit.
-    try { sessionStorage.removeItem(`${PREFIX}flyer`); } catch { /* storage is off */ }
-    askToClear(false);
-    if (cleared) byId("clear-done").textContent = "Stored data cleared.";
+    const cleared = removeAll(...CLEARS[clearing].names);
+    if (clearing === "clear-all") {
+      // The flyer also remembers that it was shown during this visit.
+      try { sessionStorage.removeItem(`${PREFIX}flyer`); } catch { /* storage is off */ }
+    }
+    closeQuestion();
+    if (cleared) byId("clear-done").textContent = CLEARS[clearing].done;
     draw();
   };
 

@@ -1,0 +1,9 @@
+# Settings for actionlint, which check-workflows.yml runs. Each line below hides one message that is
+# wrong or accepted. Anything else it finds makes the check fail.
+paths:
+  .github/workflows/publish.yml:
+    ignore:
+      # GitHub allows "queue: max" (runs wait in line), but actionlint 1.7.12 does not know it yet.
+      - 'unexpected key "queue" for "concurrency" section'
+      # The build step leaves $FORCE without quotes on purpose, so that an empty one adds no argument.
+      - 'shellcheck reported issue in this script: SC2086:'

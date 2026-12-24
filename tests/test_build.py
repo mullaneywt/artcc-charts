@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import unittest
 from base64 import b64encode
@@ -146,13 +147,47 @@ class ParseTest(unittest.TestCase):
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.
             for tag in re.findall(r"<script\b[^>]*>", text):
-                self.assertRegex(tag, r'^<script( src="[\w./-]+")?>$', page.name)
+                self.assertRegex(tag, r'^<script( src="[\w./-]+\?v=[0-9a-f]{12}")?>$', page.name)
             scripts = re.findall(r"<script>(.*?)</script>", text, re.DOTALL)
             self.assertTrue(scripts, page.name)
             for script in scripts:
                 self.assertIn(f"'sha256-{b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", policy, page.name)
             # Nothing in a page may need a policy that it does not have.
             self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
+
+    def test_pages_and_files_carry_the_same_version(self):
+        """A page asks for its files by the build's version, which changes with the data and the scripts."""
+        data = load(sample.write(self.folder))
+
+        def build(name):
+            """Write a site, check that all of it agrees on one version, and return that version."""
+            site = self.folder / name
+            render.write_site(data, site)
+            version = re.search(r'"version":"([0-9a-f]{12})"', (site / "data" / "site.js").read_text()).group(1)
+            for page in ("index.html", "ZDV.html", "preferences.html", "about.html"):
+                text = (site / page).read_text(encoding="utf-8")
+                self.assertIn(f'var VERSION = "{version}";', text, page)
+                self.assertIn(f'href="style.css?v={version}"', text, page)
+                # Every file a page loads is asked for by version, and the check follows site.js at once.
+                files = re.findall(r'<script src="([^"]+)"', text)
+                self.assertTrue(all(file.endswith(f"?v={version}") for file in files), page)
+                if files:
+                    self.assertIn(f'<script src="data/site.js?v={version}"></script>\n<script>checkVersion();</script>', text, page)
+            return version
+
+        first = build("site")
+        self.assertEqual(first, build("same"))
+        # A single-center site has other data, so its own version.
+        self.assertNotEqual(first, re.search(r'"version":"(\w+)"', (self.folder / "site/zdv/data/site.js").read_text()).group(1))
+        data.centers["ZDV"][0].charts[0].name += " CHANGED"
+        changed = build("changed")
+        self.assertNotEqual(first, changed)
+        with mock.patch.object(render, "HERE", self.folder / "package"):
+            # The same site from a copy of the package with one more character in a script.
+            shutil.copytree(Path(render.__file__).parent, self.folder / "package")
+            with open(self.folder / "package" / "static" / "app.js", "a", encoding="utf-8") as script:
+                script.write("\n")
+            self.assertNotEqual(changed, build("script-changed"))
 
     def test_missing_column_is_clear(self):
         """A column the FAA has removed is named in the error."""
@@ -186,6 +221,26 @@ class ParseTest(unittest.TestCase):
     def test_reports_overrides_that_match_nothing(self):
         """An override written with the ICAO code has no effect, so it is named."""
         self.assertEqual(load(sample.write(self.folder), {"DEN": "ZLC", "KCOS": "ZLC"}).unused_overrides, ["KCOS"])
+
+    def test_pages_load_their_script_files_early(self):
+        """Every page with a policy has a preload line for each of its script files, right after the policy."""
+        data = load(sample.write(self.folder))
+        render.write_site(data, self.folder / "site")
+        for page in sorted((self.folder / "site").rglob("*.html")):
+            text = page.read_text(encoding="utf-8")
+            self.assertNotIn(render.PRELOAD_MARK, text, page.name)
+            files = re.findall(r'<script src="([^"]+)"></script>', text)
+            lines = "".join(f'\n<link rel="preload" href="{src}" as="script">' for src in files)
+            # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
+            self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
+            self.assertEqual(text.count('rel="preload"'), len(files), page.name)
+        # A center page has four script files, and the first page three.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 3)
+
+    def test_offline_pages_have_no_preload_mark(self):
+        """A page without a policy, as in an offline copy, is left as it is."""
+        self.assertEqual(render._add_policy("<head></head>"), "<head></head>")
 
 
 class CommandTest(unittest.TestCase):
@@ -372,6 +427,41 @@ class CommandTest(unittest.TestCase):
             (out / "build.json").write_text('{"cycle": "26')
             self.assertEqual(run(), (0, True))
             self.assertEqual(run(), (0, False))
+
+    def test_check_list_rebuilds_only_after_a_change(self):
+        """With --check-list, a finished cycle is built again if the FAA's chart index is newer than the one used."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            files = sample.write(folder / "cache" / "2612")
+            os.utime(files["metafile"], (1000, 1000))
+
+            def run(*extra, latest=1000):
+                """Run the command, and return whether it asked for the FAA's date and whether it built the site."""
+                argv = ["x", "--out", str(folder / "site"), "--cache", str(folder / "cache"),
+                        "--centers", "ZOB,ZDV,ZAN", *extra]
+                answer = {"side_effect": latest} if isinstance(latest, Exception) else {"return_value": latest}
+                with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                        mock.patch.object(cli, "fetch_cycle", return_value=files) as fetch, \
+                        mock.patch.object(cli, "last_changed", **answer) as ask, \
+                        mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                        mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                    self.assertEqual(cli.main(), 0)
+                    return ask.called, fetch.called
+
+            self.assertEqual(run("--check-list"), (False, True))  # nothing built yet, so no need to ask
+            self.assertEqual(run(), (False, False))
+            self.assertEqual(run("--check-list"), (True, False))
+            self.assertEqual(run("--check-list", latest=None), (True, False))  # the FAA took the file down
+            self.assertEqual(run("--check-list", latest=RuntimeError("no answer")), (True, False))
+            os.utime(files["metafile"], (2000, 2000))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))  # the new site knows the new date
+            # A site from before the date was recorded is built once more.
+            summary = json.loads((folder / "site" / "build.json").read_text())
+            del summary["index_changed"]
+            (folder / "site" / "build.json").write_text(json.dumps(summary))
+            self.assertEqual(run("--check-list", latest=2000), (True, True))
+            self.assertEqual(run("--check-list", latest=2000), (True, False))
 
     def test_refuses_a_folder_with_other_files(self):
         """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""
