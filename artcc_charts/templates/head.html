@@ -27,8 +27,9 @@ function applyLook() {
     colors = localStorage.getItem(STORAGE_PREFIX + "colors");
     text = localStorage.getItem(STORAGE_PREFIX + "text-size");
   } catch (e) {}
-  document.documentElement.dataset.colors = colors || "dark";
-  document.documentElement.dataset.text = text || "normal";
+  // Anything else, such as a damaged value, counts as no choice. Name a new color scheme or text size here too.
+  document.documentElement.dataset.colors = /^(blue|dark|light)$/.test(colors) ? colors : "dark";
+  document.documentElement.dataset.text = /^(smaller|normal|larger)$/.test(text) ? text : "normal";
 }
 applyLook();
 try {
