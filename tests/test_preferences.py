@@ -25,5 +25,28 @@ class ApproachKindsTest(unittest.TestCase):
         self.assertEqual(len(defaults), 1)
 
 
+class ClearButtonsTest(unittest.TestCase):
+    """The clear buttons name the same stored data as app.js."""
+
+    def test_app_js_uses_every_name_that_is_cleared(self):
+        """A stored name that changes in app.js must change on the Preferences page too."""
+        script = (STATIC / "preferences.js").read_text()
+        clears = script[script.index("const CLEARS"):script.index("let clearing")]
+        names = re.findall(r"`\$\{STORAGE_PREFIX\}([\w.-]+)`", clears)
+        self.assertEqual(names, ["recent", "echo.", "pages", "pins", "echo-pins."])
+        app = (STATIC / "app.js").read_text()
+        for name in names:
+            end = "${CENTER}`" if name.endswith(".") else "`"
+            self.assertIn("`${STORAGE_PREFIX}" + name + end, app)
+
+    def test_page_has_every_button(self):
+        """Each entry in CLEARS has its button, in the order recents, pins, all."""
+        page = (render.HERE / "templates" / "preferences.html").read_text()
+        script = (STATIC / "preferences.js").read_text()
+        buttons = re.findall(r'id="(clear-(?:recents|pins|all))"', page)
+        self.assertEqual(buttons, ["clear-recents", "clear-pins", "clear-all"])
+        self.assertEqual(re.findall(r'^    "(clear-\w+)": \{', script, re.MULTILINE), buttons)
+
+
 if __name__ == "__main__":
     unittest.main()

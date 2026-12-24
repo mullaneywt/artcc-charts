@@ -129,6 +129,10 @@ the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `art
 on the dev copies. Changes must keep reading what earlier versions
 saved: add a new name instead of changing a format, or convert the old data.
 
+On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`, **Clear pins** removes
+`pins` and `echo-pins.`, and **Clear all stored data** removes every name of that site. The lists are in
+`CLEARS` in `preferences.js`.
+
 | Name | Holds |
 | --- | --- |
 | `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term). An entry with a name over 200 characters is skipped, here and in the next one |
