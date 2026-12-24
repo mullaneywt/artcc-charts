@@ -188,7 +188,7 @@ page with an old script, or the other way round, and the page would not work. Tw
 
 ## If the FAA changes its files
 
-The FAA changes its files from time to time. In 2026, for example, it renamed the chart type `STAR` to
+The FAA changes its files from time to time. For example, arrivals had the chart type `STAR`, and now have
 `STR`. This command checks that they still look the way the site expects:
 
     python -m artcc_charts.check_formats
