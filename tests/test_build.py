@@ -222,6 +222,26 @@ class ParseTest(unittest.TestCase):
         """An override written with the ICAO code has no effect, so it is named."""
         self.assertEqual(load(sample.write(self.folder), {"DEN": "ZLC", "KCOS": "ZLC"}).unused_overrides, ["KCOS"])
 
+    def test_pages_load_their_script_files_early(self):
+        """Every page with a policy has a preload line for each of its script files, right after the policy."""
+        data = load(sample.write(self.folder))
+        render.write_site(data, self.folder / "site")
+        for page in sorted((self.folder / "site").rglob("*.html")):
+            text = page.read_text(encoding="utf-8")
+            self.assertNotIn(render.PRELOAD_MARK, text, page.name)
+            files = re.findall(r'<script src="([^"]+)"></script>', text)
+            lines = "".join(f'\n<link rel="preload" href="{src}" as="script">' for src in files)
+            # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
+            self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
+            self.assertEqual(text.count('rel="preload"'), len(files), page.name)
+        # A center page has four script files, and the first page three.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 3)
+
+    def test_offline_pages_have_no_preload_mark(self):
+        """A page without a policy, as in an offline copy, is left as it is."""
+        self.assertEqual(render._add_policy("<head></head>"), "<head></head>")
+
 
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
