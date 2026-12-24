@@ -2,10 +2,14 @@
    drawn. It is written in older JavaScript (var, and function in place of arrows) like the other
    scripts inside the pages. STORAGE_PREFIX and applyLook are used by all of the files in static/. #}
 {# render.py writes the policy in place of the mark. An offline copy is opened from a folder, where
-   browsers do not agree on what a policy means, so it has none. The second line keeps the address of
-   the page from being sent to the FAA with each chart. #}
+   browsers do not agree on what a policy means, so it has none. The line after it keeps the address of
+   the page from being sent to the FAA with each chart.
+   render.py also writes, in place of the second mark, a line for each script file at the bottom of the
+   page, which starts loading them all at once. Without those lines, Chrome and Edge load them one after
+   another on a page with a policy, which is much slower. Keep the mark right after the policy. #}
 {% if not offline %}
 <meta http-equiv="Content-Security-Policy" content="@@policy@@">
+@@preloads@@
 {% endif %}
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.svg">

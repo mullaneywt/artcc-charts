@@ -9,8 +9,8 @@
 //   app.js or index.js       The page itself
 // The Preferences page does not load this file. preferences.js has its own storage code.
 //
-// The data files are written by artcc_charts/render.py. Search loads data/airports.js when it is
-// first used: one list per airport, [identifier, ICAO code, name, city, state, center, airspace].
+// The data files are written by artcc_charts/render.py. Search loads data/airports.js when the
+// search box is first used: one list per airport, [identifier, ICAO code, name, city, state, center, airspace].
 
 // Makes an HTML element: make("b", "code", "DEN") gives <b class="code">DEN</b>.
 // The text is always shown as plain text, so names from the FAA cannot add HTML.
@@ -134,8 +134,11 @@ function setUpSearch(here) {
 
   // Airports that match, best first, each as [rank, link].
   function airportLinks(query) {
-    airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace]) =>
-      ({ id, icao, name, city, state, center, airspace, plainName: plain(name), plainCity: plain(city) }));
+    // The plain and shortened forms are worked out once here, not at every key press for all 3,000 airports.
+    airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace]) => {
+      const plainName = plain(name), plainCity = plain(city);
+      return { id, icao, name, city, state, center, airspace, plainName, plainCity, shortName: shorten(plainName), shortCity: shorten(plainCity) };
+    });
     // An exact identifier comes first wherever it is, then airports in this center.
     // How well an airport matches. Lower is better, and 9 means not at all.
     // For a name: the words as typed, or else with both sides shortened.
@@ -144,10 +147,10 @@ function setUpSearch(here) {
         : `${city} ${name}`.includes(words) ? 3 // anywhere in them
           : 9;
     const shortQuery = shorten(query);
-    const rank = ({ id, icao, plainName, plainCity }) =>
+    const rank = ({ id, icao, plainName, plainCity, shortName, shortCity }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code
-          : Math.min(nameRank(plainCity, plainName, query), nameRank(shorten(plainCity), shorten(plainName), shortQuery));
+          : Math.min(nameRank(plainCity, plainName, query), nameRank(shortCity, shortName, shortQuery));
     return airports
       .map((airport) => [rank(airport), airport]).filter(([r]) => r < 9)
       // Each line only decides when the ones before it are equal. r and s are the ranks of a and b.
@@ -202,7 +205,9 @@ function setUpSearch(here) {
     if (openWhenFound) { openWhenFound = false; links[0]?.click(); }
   };
   // Back in the search box after a click elsewhere: show the results again.
-  input.onfocus = input.oninput;
+  // The first time, also fetch the airports already, so that the first key press need not wait for them.
+  // A failed load is tried again at the first key press, which shows the message.
+  input.onfocus = () => { loadScript("data/airports.js").catch(() => {}); return input.oninput(); };
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
   input.onkeydown = (event) => {
     const links = results.hidden || shownFor !== typed() ? [] : [...results.querySelectorAll("a")];
