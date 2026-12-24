@@ -118,7 +118,7 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 - **Names used in two places.** The `id` and `data-` names in the templates are looked up in the
   JavaScript, and class names in the CSS. Search the whole project before you rename one.
 - **The data files.** `render.py` writes lists that the JavaScript reads by position, such as
-  `[type, name, PDF]`. Change both sides together.
+  `[type, name, PDF, code]`. Change both sides together.
 - **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
   what changed in the FAA's data before you loosen a limit in `config.py`.
 

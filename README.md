@@ -20,6 +20,8 @@ flying or air traffic control.
 - **Search.** Find any airport by its code, name or city.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
+- **Procedure codes.** Departures and arrivals show their short code below the name, such as
+  BAYLR6 for BAYLR SIX, when the FAA gives one.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.

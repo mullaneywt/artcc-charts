@@ -26,8 +26,10 @@
 //
 // THE DATA, written by artcc_charts/render.py:
 //   An airport is { name, icao, charts }, and window.CHARTS.ZDV.DEN is Denver's.
-//   A chart is { type, name, pdf }, such as { type: "iap", name: "ILS RWY 16L", pdf: "00000IL16L.PDF" }.
-//   The data files hold each chart as a shorter list, [type, name, pdf]. nameChartParts converts them.
+//   A chart is { type, name, pdf, code }, such as { type: "iap", name: "ILS RWY 16L", pdf: "00000IL16L.PDF" }.
+//   code is the short code of a departure or arrival, such as BAYLR6. Other charts have none, and it is only
+//   shown: pins, recent charts and links use the name.
+//   The data files hold each chart as a shorter list, [type, name, pdf, code]. nameChartParts converts them.
 //   SITE.types and SITE.short hold the headings and button labels from CHART_TYPES in config.py.
 //
 // TAKE CARE with anything stored in visitors' browsers. MAINTAINING.md lists it under "What visitors'
@@ -52,14 +54,14 @@
   // True on narrow screens. Keep the width the same as in the last part of style.css.
   const phone = matchMedia("(max-width: 760px)");
 
-  // Turns each chart of a center from [type, name, pdf], as in the data file, into { type, name, pdf }.
+  // Turns each chart of a center from [type, name, pdf, code], as in the data file, into { type, name, pdf, code }.
   // Several pins may ask for one center, so a center that was done already is left alone.
   const namedCenters = new Set();
   function nameChartParts(center) {
     if (namedCenters.has(center)) return;
     namedCenters.add(center);
     for (const airport of Object.values(window.CHARTS[center])) {
-      airport.charts = airport.charts.map(([type, name, pdf]) => ({ type, name, pdf }));
+      airport.charts = airport.charts.map(([type, name, pdf, code]) => ({ type, name, pdf, code }));
     }
   }
   nameChartParts(CENTER); // this center's own charts are loaded with the page
@@ -389,7 +391,7 @@
   // CAT approaches split before the bracket instead, to fit on two lines.
   const splitName = (name) => /^.{1,16} \([^)]*CAT[^)]*\)$/.test(name) ? name.replace(/ (?=\([^)]*CAT)/, "\n") : name.replace(/ (?=RWYS? )/, "\n");
 
-  // One button in the list: the chart name, its page numbers if it has several, and the pin.
+  // One button in the list: the chart name, its short code if it has one, its page numbers if it has several, and the pin.
   function chartBox(pins, pages) {
     const { type, name } = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
@@ -401,6 +403,8 @@
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
+    // The short code on a line of its own, such as BAYLR6. Part of the link, so that screen readers read it too.
+    if (last.code) link.append("\n", make("small", "procedure-code", last.code));
     if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
@@ -510,6 +514,7 @@
     const { center, airport, chart } = openChart;
     const pages = pagesOf(center, airport, chart);
     title.append(make("span", "", viewerTitle()));
+    if (chart.code) title.append(make("small", "procedure-code", chart.code));
     if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
     // Only in an offline copy: charts kept from an earlier cycle.
     if (SITE.carried?.includes(chart.pdf)) {

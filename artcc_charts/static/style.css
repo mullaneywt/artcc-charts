@@ -240,6 +240,8 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .chart:has(.set-pin.on) { padding-right: 18px; } /* keeps the name clear of the pin */
 .chart > div { min-width: 0; overflow-wrap: anywhere; }
 .chart .open { color: var(--chart-text); text-decoration: none; white-space: pre-line; }
+/* The short code of a departure or arrival, such as BAYLR6, below its name. */
+.chart .procedure-code { font-size: calc(12px + var(--step)); font-weight: 400; }
 .chart .offline-missing { display: block; color: var(--muted); font-size: calc(11px + var(--step)); }
 .chart .open::after { content: ""; position: absolute; inset: -1px; } /* the whole button opens the chart */
 .chart:hover { background: var(--lit); }
