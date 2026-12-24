@@ -152,14 +152,15 @@ saved: add a new name instead of changing a format, or convert the old data.
 ## If a build fails
 
 On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
-"The daily chart check failed" is about a scheduled run. The next one tries again by itself.
+"The scheduled chart check failed" is about the check for a new cycle, which tries again every hour.
+It gets no comment when the next try fails too, and closes by itself once one works.
 "The site update failed" is about a change to `main` or `dev`. If the cause has passed, choose
 **Re-run failed jobs** on the page of the log. The log shows one of these messages.
 
 | Message | Usual meaning |
 | --- | --- |
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
-| `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
+| `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The next hourly try may work |
 | `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
 | `Could not read the summary of the site that is online` | The live site did not answer properly, so there was nothing to compare the new one with. Try later |
 | `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
@@ -174,9 +175,15 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `its build summary is missing` | The live site is up, but its `build.json` is not, so there was nothing to compare the new one with. Try later. If it lasts, look at the last publish |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
 
-If a new cycle starts and no run appears under Actions at all, GitHub may have paused the schedule,
-which it does after 60 days without activity in the repository. Open Actions, choose **Update and
-publish charts**, choose **Enable workflow**, then **Run workflow**.
+The check for a new cycle is set for every hour, all day, because GitHub often starts scheduled runs
+late. On December 23, 2026, two runs started 5 to 7 hours after their time. A try that finds nothing
+new stops within about a minute, contacts only our own site, and publishes nothing. To see only the
+other runs, filter the list under Actions by event. To publish a new cycle without waiting, open
+Actions, choose **Update and publish charts**, then **Run workflow** on `main`.
+
+If no scheduled run appears under Actions for a day, GitHub may have paused the schedule, which it
+does after 60 days without activity in the repository. On the same page, choose **Enable workflow**,
+then **Run workflow**.
 
 ## Words used in the code
 

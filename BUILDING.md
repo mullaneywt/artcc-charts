@@ -62,10 +62,10 @@ error and leaves the existing site in place. The site then warns visitors once i
 charts expire.
 
 On GitHub, a failed run also opens an issue, assigned to the repository's owner, with a link to the
-log. The issue closes by itself once the site is published again, or, for a failed daily check, once
-the check works again. A run that never starts, such as during a GitHub outage, reports nothing.
+log. The issue closes by itself once the site is published again, or, for a failed check for
+a new cycle, once the check works again. A run that never starts, such as during a GitHub outage, reports nothing.
 
-On GitHub, `.github/workflows/publish.yml` does all of this and publishes to GitHub
+On GitHub, `.github/workflows/publish.yml` does all of this, trying every hour, and publishes to GitHub
 Pages. In the repository's settings, set Pages to publish from GitHub Actions. To see which
 cycle is online, it reads `build.json` from the site itself, so it never commits anything.
 

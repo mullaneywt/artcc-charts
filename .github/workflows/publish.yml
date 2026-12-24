@@ -20,10 +20,10 @@ name: Update and publish charts
 on:
   schedule:
     # Minute, hour, then * for every day, month and weekday. Times are UTC.
-    # FAA cycles take effect at 0901Z. The later runs cover a late or failed first one.
-    - cron: "10 9 * * *"
-    - cron: "40 10 * * *"
-    - cron: "10 15 * * *"
+    # FAA cycles take effect at 0901Z. GitHub often starts a scheduled run hours late, and may skip
+    # it, so there is a try every hour. A late one from before 0901Z then still finds the new cycle.
+    # A try that finds nothing new stops within about a minute and does not contact the FAA.
+    - cron: "17 * * * *"
   push:
     branches: [main]
     paths-ignore: ["**.md"]
@@ -70,7 +70,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m unittest
       # Keeps the FAA files from one run to the next, so publishing a site change does not
-      # download them again. GitHub drops a copy unused for 7 days; the daily run prevents that.
+      # download them again. GitHub drops a copy unused for 7 days; the scheduled runs prevent that.
       - name: Find the FAA cycle
         id: cycle
         run: python -c "from artcc_charts.cycle import Cycle; print('id=' + Cycle.current().id)" >> "$GITHUB_OUTPUT"
