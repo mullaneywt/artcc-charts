@@ -194,7 +194,8 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The next hourly try may work |
 | `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
 | `Could not read the summary of the site that is online` | The live site did not answer properly, so there was nothing to compare the new one with. Try later |
-| `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
+| `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py`, and `MAX_XML_BYTES`, `MAX_CSV_BYTES` and `MAX_CSV_ROWS` in `parse.py` |
+| `... is damaged and cannot be unpacked`, `... is not a readable CSV file` | The FAA's airport or airspace zip is broken. Nothing to do but wait for the FAA to replace it. A later run downloads it again once the FAA's copy changes |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |

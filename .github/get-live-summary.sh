@@ -20,6 +20,15 @@ curl_options=(--silent --show-error --location --proto '=http,https' --proto-red
 status=$(curl "${curl_options[@]}" --output "$new" --write-out '%{http_code}' \
   "${1%/}/build.json?at=$(date +%s)")
 
+# What a summary must be for the build to compare with it: a cycle as text, and for each center
+# counts that are whole numbers of 0 or more. The build sets aside a summary with anything else and
+# goes on without the comparison (see is_summary in __main__.py), so such a file must stop here.
+# A count that is missing is fine, because older builds wrote fewer of them.
+is_summary='
+  def count: . == null or (type == "number" and . >= 0 and . == floor);
+  (.cycle | type) == "string" and (.centers | type) == "object"
+  and ([.centers[] | type == "object" and (.charts | count) and (.airports | count)] | all)'
+
 if [ "$status" = 404 ]; then
   # A missing summary on an existing site must not skip the previous-cycle checks.
   root_status=$(curl "${curl_options[@]}" --output /dev/null --write-out '%{http_code}' "${1%/}/")
@@ -28,7 +37,7 @@ if [ "$status" = 404 ]; then
     exit 1
   fi
   echo "Nothing is published at $1 yet"
-elif [ "$status" = 200 ] && jq --exit-status '(.cycle | type) == "string" and (.centers | type) == "object"' "$new" > /dev/null; then
+elif [ "$status" = 200 ] && jq --exit-status "$is_summary" "$new" > /dev/null; then
   mv "$new" "$2"
   echo "Cycle $(jq '.cycle' "$2") is online at $1"
 else
