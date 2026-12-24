@@ -177,9 +177,11 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 
 The check for a new cycle is set for every hour, all day, because GitHub often starts scheduled runs
 late. On December 23, 2026, two runs started 5 to 7 hours after their time. A try that finds nothing
-new stops within about a minute, contacts only our own site, and publishes nothing. To see only the
-other runs, filter the list under Actions by event. To publish a new cycle without waiting, open
-Actions, choose **Update and publish charts**, then **Run workflow** on `main`.
+new stops within about a minute and publishes nothing. The first one each day (by UTC date) also
+asks the FAA whether it changed the chart list since the site was built, and updates the site if it
+did. The others contact only our own site. If the FAA does not answer, that waits for the next day.
+To see only the other runs, filter the list under Actions by event. To publish a new cycle without
+waiting, open Actions, choose **Update and publish charts**, then **Run workflow** on `main`.
 
 If no scheduled run appears under Actions for a day, GitHub may have paused the schedule, which it
 does after 60 days without activity in the repository. On the same page, choose **Enable workflow**,

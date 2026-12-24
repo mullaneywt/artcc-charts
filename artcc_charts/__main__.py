@@ -31,9 +31,9 @@ from pathlib import Path
 from . import offline
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, SINGLE_CENTER_SITES
+from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
 from .cycle import Cycle
-from .fetch import fetch_cycle, is_link
+from .fetch import Connection, fetch_cycle, is_link, last_changed
 from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
                     read_index, read_overrides)
 from .render import OTHER_PAGES, write_site
@@ -125,6 +125,24 @@ def load_previous(out: Path) -> dict | None:
         return summary
     print(f"Note: {out / 'build.json'} is damaged, so this build is not compared with the last one")
     return None
+
+
+def chart_list_changed(cycle: Cycle, previous: dict) -> bool:
+    """Ask the FAA whether its chart index is newer than the one the last build used. One small request."""
+    connection = Connection()
+    try:
+        latest = last_changed(METAFILE_URL.format(cycle=cycle.id), connection)
+    except RuntimeError as error:
+        print(f"Note: could not ask the FAA whether its chart list changed: {error}")
+        return False
+    finally:
+        connection.close()
+    if latest is None:
+        print("Note: the FAA no longer has the chart list of this cycle")
+        return False
+    built_from = previous.get("index_changed")
+    # Sites built before this was recorded do not say, so they are built once more.
+    return not isinstance(built_from, int) or latest > built_from
 
 
 def site_entries(folder: Path) -> set[str]:
@@ -633,6 +651,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="where to write the site (default: site, or offline with --offline)")
     parser.add_argument("--cache", type=Path, default=ROOT / "cache", help="where to keep FAA files")
     parser.add_argument("--force", action="store_true", help="rebuild even if up to date")
+    parser.add_argument("--check-list", action="store_true",
+                        help="if up to date, ask the FAA whether its chart list changed since, and rebuild if so")
     parser.add_argument("--centers", type=lambda text: text.upper().split(","), help="build only these, for example ZDV or ZDV,ZLC (default: all, or ZDV with --offline)")
     parser.add_argument("--offline", action="store_true",
                         help="also save the charts, to use without a network. One center is 120 to 290 MB")
@@ -670,7 +690,10 @@ def main() -> int:
     # centers and the same kind, offline or not. --force always counts as different.
     already_built = bool(previous) and previous["cycle"] == cycle.id and not args.force \
         and set(previous["centers"]) == set(args.centers) and ("offline" in previous) == args.offline
-    if already_built and not args.offline:  # an offline copy first looks for corrected charts
+    if already_built and args.check_list and not args.offline and chart_list_changed(cycle, previous):
+        print(f"The FAA changed its chart list for cycle {cycle.id}")
+        already_built = False
+    if already_built and not args.offline:  # an offline copy always looks for changes
         print(f"Cycle {cycle.id} is already built. Nothing to do.")
         return 0
 
@@ -685,6 +708,7 @@ def main() -> int:
             read_airspace_classes(files["airspace"]),
             read_overrides(ROOT / "overrides.csv"),
         )
+        data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:
