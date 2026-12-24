@@ -6,6 +6,7 @@ import io
 import tempfile
 import threading
 import unittest
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -203,6 +204,59 @@ class DownloadTest(unittest.TestCase):
         """A file the FAA does not have is told apart from a failure."""
         with self.assertRaises(fetch.NotAtFAA):
             self.get_many(1, "missing")
+
+
+class InputGuardTest(unittest.TestCase):
+    """Refuse malformed or oversized responses without a network connection."""
+
+    def test_malformed_response_headers_fail_cleanly(self):
+        """An invalid length or date fails as a download error and leaves no target file."""
+        class Response(io.BytesIO):
+            def __init__(self, headers):
+                super().__init__(BODY)
+                self.headers = headers
+
+        with tempfile.TemporaryDirectory() as name, mock.patch.object(fetch, "ATTEMPTS", 1):
+            target = Path(name) / "file"
+            for headers, message in (
+                ({"Content-Length": "not-a-length", "Last-Modified": FIRST}, "invalid Content-Length"),
+                ({"Content-Length": str(len(BODY)), "Last-Modified": "not-a-date"}, "invalid Last-Modified"),
+            ):
+                with self.subTest(message=message), mock.patch.object(fetch, "_open", return_value=Response(headers)):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        fetch.download("https://example.invalid/file", target, quiet=True)
+                    self.assertFalse(target.exists())
+
+    def test_connection_drain_has_a_limit(self):
+        """An oversized remainder or error response closes the connection after a bounded read."""
+        class EndlessResponse:
+            headers = {}
+            reason = "error"
+
+            def __init__(self, status):
+                self.status = status
+                self.requested = []
+
+            def read(self, size):
+                self.requested.append(size)
+                return b"x" * size
+
+        for status in (200, 404):
+            with self.subTest(status=status):
+                connection = fetch.Connection()
+                connection.http = mock.Mock()
+                response = EndlessResponse(status)
+                with mock.patch.object(connection, "_send", return_value=response):
+                    if status == 200:
+                        with connection.open("http://example.invalid/file"):
+                            pass
+                    else:
+                        with self.assertRaises(urllib.error.HTTPError) as caught:
+                            with connection.open("http://example.invalid/file"):
+                                pass
+                        caught.exception.close()
+                self.assertEqual(sum(response.requested), fetch.MAX_DRAIN_BYTES)
+                self.assertIsNone(connection.http)
 
 
 if __name__ == "__main__":

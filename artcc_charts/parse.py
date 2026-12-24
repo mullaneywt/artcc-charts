@@ -39,6 +39,7 @@ IDENT = re.compile(r"[A-Z0-9]{2,5}")
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 200_000_000  # the FAA's airport file is about 10 MB
+MAX_XML_BYTES = 50_000_000  # the chart index is about 16 MB
 
 
 def clean(text: str | None) -> str:
@@ -104,11 +105,24 @@ def read_index(path: Path) -> ChartIndex:
     #       <record> <chart_code>IAP</chart_code> <chart_name>...</chart_name> <pdf_name>... </record>
     # The index has never declared a document type. One could define text that grows without end
     # when it is read, or that is taken from other files.
-    raw = path.read_bytes()
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-        raise RuntimeError("the FAA index declares a document type, which it should not have")
+    # Read once, with a cap that also applies to a cached file returned by a 304 response.
+    with path.open("rb") as source:
+        raw = source.read(MAX_XML_BYTES + 1)
+    if len(raw) > MAX_XML_BYTES:
+        raise RuntimeError("the FAA index is far larger than expected")
     try:
-        root = ET.parse(path).getroot()
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise RuntimeError("the FAA index must be UTF-8 XML") from None
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise RuntimeError("the FAA index declares a document type, which it should not have")
+    # An alternate declared encoding could make the XML parser see different markup.
+    declaration = text.split("?>", 1)[0] if text.startswith("<?xml") else ""
+    encoding = re.search(r"\bencoding\s*=\s*(['\"])(.*?)\1", declaration)
+    if encoding and encoding.group(2).lower() != "utf-8":
+        raise RuntimeError("the FAA index must be UTF-8 XML")
+    try:
+        root = ET.fromstring(text)
     except ET.ParseError as error:
         raise RuntimeError(f"the FAA's chart index cannot be read: {error}") from error
     # The FAA has changed the capitalization of these attributes before.

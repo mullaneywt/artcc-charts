@@ -26,18 +26,23 @@ from pathlib import Path
 
 from . import offline
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER
+from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, SINGLE_CENTER_SITES
 from .cycle import Cycle
 from .fetch import fetch_cycle
-from .parse import (sort_airports_into_centers, read_airports, read_airspace_classes, read_index, read_overrides)
+from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
+                    read_index, read_overrides)
 from .render import write_site
 
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
+MANIFEST_KEY = "files"
+# Files that macOS and Windows add on their own to a folder that someone has looked into. They are
+# nobody's work, so they do not make a folder one that must be kept, and they go when it is replaced.
+OS_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
-# build.json is written last, by render.py, so a folder that has one holds a finished site. It
-# records the cycle and the number of airports and charts in each center.
+# build.json records the cycle and each center's counts. Once all files are in place,
+# mark_site_files adds their names so a later build can protect files added by the user.
 def load_previous(out: Path) -> dict | None:
     """Read the summary of the site already in the output folder, if there is a usable one."""
     try:
@@ -52,8 +57,108 @@ def load_previous(out: Path) -> dict | None:
     return None
 
 
+def site_entries(folder: Path) -> set[str]:
+    """List all files and folders in a site, including empty folders, but not what the system added."""
+    entries = set()
+    pending = [folder]
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                raise ValueError("a site contains a link or special file")
+            if path.is_file() and path.name in OS_FILES:
+                continue
+            name = path.relative_to(folder).as_posix()
+            if path.is_dir():
+                entries.add(name + "/")
+                pending.append(path)
+            else:
+                entries.add(name)
+    return entries
+
+
+def mark_site_files(folder: Path) -> None:
+    """Record what a finished build wrote, so later builds can spot added files."""
+    summary = load_previous(folder)
+    summary[MANIFEST_KEY] = sorted(site_entries(folder) - {"build.json"})
+    (folder / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+
+def is_dev_placeholder(folder: Path) -> bool:
+    """Recognize the page the publish job writes when its dev preview fails."""
+    try:
+        return site_entries(folder) == {"index.html"} and (folder / "index.html").read_text(
+            encoding="utf-8").strip() == (
+                "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.")
+    except (OSError, ValueError):
+        return False
+
+
+def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -> set[str] | None:
+    """Recognize files written by older builds, which did not record a manifest."""
+    # The publish job also stages only last-build.json as build.json before a new build.
+    if entries == {"build.json"}:
+        return entries
+    try:
+        text = (folder / "data" / "site.js").read_text(encoding="utf-8")
+        if not text.startswith("window.SITE="):
+            return None
+        try:
+            site = json.loads(text[len("window.SITE="):].strip().removesuffix(";"))
+        except ValueError:
+            # An interrupted write may have left this file incomplete, before build.json exists.
+            if summary is not None:
+                return None
+            site = {"centers": CENTERS}
+        if not isinstance(site, dict):
+            return None
+        centers = (summary or {}).get("centers", site.get("centers", {}))
+        if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
+            return None
+        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", "about.html", "preferences.html"}
+        if summary:
+            allowed.add("build.json")
+        allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
+        for center in centers:
+            allowed.update((f"{center}.html", f"data/{center}.js"))
+        if (summary and "offline" in summary) or "faa" in site:
+            allowed.add("charts/")
+            for center in centers:
+                path = folder / "data" / f"{center}.js"
+                if not path.exists():
+                    continue  # a build that stopped partway may have no charts yet
+                prefix = f"(window.CHARTS=window.CHARTS||{{}}).{center}="
+                contents = path.read_text(encoding="utf-8")
+                if not contents.startswith(prefix):
+                    return None
+                airports = json.loads(contents[len(prefix):].strip().removesuffix(";"))
+                for airport in airports.values():
+                    for chart in airport["charts"]:
+                        pdf = chart[2]
+                        if not isinstance(pdf, str) or not PDF_NAME.fullmatch(pdf):
+                            return None
+                        allowed.add(f"charts/{pdf}")
+        # Single-center sites and the dev preview are sites in their own right.
+        subfolders = [code.lower() for code in SINGLE_CENTER_SITES if code in centers] \
+            if len(centers) == len(CENTERS) and "faa" not in site else []
+        if "dev/" in entries:
+            subfolders.append("dev")
+        for name in subfolders:
+            sub = folder / name
+            if not sub.is_dir() or sub.is_symlink():
+                continue
+            if not (is_safe_to_replace(sub) or name == "dev" and is_dev_placeholder(sub)):
+                return None
+            allowed.add(f"{name}/")
+            allowed.update(f"{name}/{entry}" for entry in site_entries(sub))
+        return allowed
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
 def is_safe_to_replace(folder: Path) -> bool:
-    """True if a folder can be replaced: it is missing, empty, or holds a site this script wrote."""
+    """True if replacing this folder would remove only files written by this script."""
+    if folder.is_symlink():
+        return False
     if not folder.exists():
         return True
     if not folder.is_dir():
@@ -61,16 +166,39 @@ def is_safe_to_replace(folder: Path) -> bool:
     if not any(folder.iterdir()):
         return True
     try:
-        # Many tools write a file called build.json, so look inside for our own entries.
-        summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
-        return isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys()
-    except (OSError, ValueError):
-        pass
-    # A build that stopped partway has no build.json yet.
-    try:
-        return (folder / "data" / "site.js").read_text(encoding="utf-8").startswith("window.SITE=")
+        entries = site_entries(folder)
     except (OSError, ValueError):
         return False
+    damaged = False
+    try:
+        summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
+        if not isinstance(summary, dict) or not {"cycle", "centers"} <= summary.keys():
+            return False
+    except FileNotFoundError:
+        summary = None  # a build that stopped partway has no build.json yet
+    except ValueError:
+        # A summary that was cut short says nothing, so the other files are checked as for a build
+        # that stopped partway. Refusing here would stop every later build.
+        summary, damaged = None, True
+    except OSError:
+        return False
+    if summary and MANIFEST_KEY in summary:
+        listed = summary[MANIFEST_KEY]
+        if not isinstance(listed, list) or not all(
+                isinstance(name, str) and name and name != "build.json"
+                and all(part not in ("", ".", "..") for part in name.rstrip("/").split("/"))
+                and "\\" not in name for name in listed):
+            return False
+        allowed = set(listed) | {"build.json"}
+        # Publishing adds the dev preview after the main site's own build is finished.
+        dev = folder / "dev"
+        if "dev/" in entries and "dev/" not in allowed and dev.is_dir() and (
+                is_safe_to_replace(dev) or is_dev_placeholder(dev)):
+            allowed.add("dev/")
+            allowed.update(f"dev/{entry}" for entry in site_entries(dev))
+        return entries <= allowed
+    allowed = legacy_site_entries(folder, summary, entries)
+    return allowed is not None and entries <= allowed | ({"build.json"} if damaged else set())
 
 
 def find_unsafe_folders(out: Path) -> list[Path]:
@@ -232,10 +360,18 @@ def main() -> int:
     new = args.out.with_name(args.out.name + ".new")
     try:
         # Clear away what a run that stopped partway may have left.
+        if blocked := find_unsafe_folders(args.out):
+            raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
         shutil.rmtree(new, ignore_errors=True)
         write_site(data, new, saved)
         if saved:
             offline.copy_charts_into_site(saved, new)
+        if not is_safe_to_replace(new):
+            raise OSError(f"{new} contains files this script did not write")
+        mark_site_files(new)
+        # A file may have been added to an old site while this build was running.
+        if blocked := find_unsafe_folders(args.out):
+            raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
         replace_site(new, args.out)
     except OSError as error:
         print(f"FAILED: {error}\nThe existing copy was kept. If a file or folder in it is open, close it "

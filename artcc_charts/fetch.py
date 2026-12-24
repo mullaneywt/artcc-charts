@@ -37,6 +37,7 @@ HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 # No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
 MAX_BYTES = 200_000_000
+MAX_DRAIN_BYTES = 1_000_000
 
 
 class NotAtFAA(RuntimeError):
@@ -98,6 +99,16 @@ class Connection:
         self.http.request(method, site.path + (f"?{site.query}" if site.query else ""), headers={**HEADERS, **headers})
         return self.http.getresponse()
 
+    def _drain(self, response: http.client.HTTPResponse) -> None:
+        """Read a small remainder for reuse, or close a connection with a larger response."""
+        left = MAX_DRAIN_BYTES
+        while left > 0:
+            piece = response.read(min(left, 1 << 16))
+            if not piece:
+                return
+            left -= len(piece)
+        self.close()
+
     @contextmanager
     def open(self, url: str, method: str = "GET", **headers: str):
         """Give the open response, like _open. After any problem, the next request connects again."""
@@ -112,11 +123,11 @@ class Connection:
                 self.close()  # servers drop idle connections, so that is no failure yet
                 response = self._send(url, method, headers)
             if response.status != 200:
-                response.read()
+                self._drain(response)
                 raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
             # The caller's `with` block runs here, and then this carries on.
             yield response
-            response.read()  # anything left over would get in the way of the next answer
+            self._drain(response)  # anything left over would get in the way of the next answer
         except urllib.error.HTTPError:
             raise  # an answer like any other, so the connection is still good
         except BaseException:
@@ -144,13 +155,23 @@ def _save(response, partial: Path) -> None:
                 raise OSError("far larger than any FAA file")
             out.write(piece)
     expected = response.headers.get("Content-Length")
-    if expected and not zipped and partial.stat().st_size != int(expected):
-        raise OSError("incomplete download")
+    if expected and not zipped:
+        if not expected.isascii() or not expected.isdecimal():
+            raise OSError("invalid Content-Length")
+        try:
+            length = int(expected)
+        except ValueError:
+            raise OSError("invalid Content-Length") from None
+        if partial.stat().st_size != length:
+            raise OSError("incomplete download")
     # Put the FAA's date on the file, for If-Modified-Since next time.
     changed = response.headers.get("Last-Modified")
     if changed:
-        moment = parsedate_to_datetime(changed).timestamp()
-        os.utime(partial, (moment, moment))
+        try:
+            moment = parsedate_to_datetime(changed).timestamp()
+            os.utime(partial, (moment, moment))
+        except (TypeError, ValueError, OverflowError):
+            raise OSError("invalid Last-Modified") from None
 
 
 def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"",
@@ -207,7 +228,7 @@ def last_changed(url: str, connection: Connection) -> float | None:
         try:
             with connection.open(url, "HEAD") as response:
                 return parsedate_to_datetime(response.headers["Last-Modified"]).timestamp()
-        except (OSError, http.client.HTTPException, TypeError, ValueError) as error:  # the last two: no date
+        except (OSError, http.client.HTTPException, TypeError, ValueError, OverflowError) as error:
             try:
                 _wait_or_give_up(url, attempt, error)
             except NotAtFAA:

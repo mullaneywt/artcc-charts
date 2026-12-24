@@ -164,8 +164,13 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"])[0], 0)
         self.assertNotIn("R14.PDF", self.saved())
         self.assertEqual(self.record()["missing"], ["R14.PDF"])
+        site = (self.out / "data" / "site.js").read_text()
+        self.assertEqual(json.loads(site.removeprefix("window.SITE=").removesuffix(";\n"))["missing"], ["R14.PDF"])
+        self.assertIn("R14.PDF", (self.out / "data" / "ZDV.js").read_text())
         self.absent = set()
         self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"R14.PDF"}))
+        site = (self.out / "data" / "site.js").read_text()
+        self.assertEqual(json.loads(site.removeprefix("window.SITE=").removesuffix(";\n"))["missing"], [])
 
     def test_never_replaces_other_files(self):
         """Pointing --out at someone's own folder, or beside one that ends in .old, deletes nothing."""

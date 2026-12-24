@@ -109,6 +109,11 @@ function setUpSearch(here) {
   // Words the FAA writes both ways: FORT WORTH and FT WORTH, SAINT and ST, MOUNT and MT.
   const shorten = (text) => text.replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT");
   let airports; // window.AIRPORTS with names for the parts, made at the first search
+  // What is typed now, as the search reads it, and what the results on the page were found for.
+  const typed = () => plain(input.value);
+  let shownFor = null;
+  // True after Enter was pressed before the results were there, as when typing DEN and Enter quickly.
+  let openWhenFound = false;
 
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
@@ -157,8 +162,8 @@ function setUpSearch(here) {
 
   // Runs at every key press: finds the matches and shows the first 12.
   input.oninput = async () => {
-    const typed = () => plain(input.value);
     const query = typed();
+    openWhenFound = false; // typing on takes back an Enter that is still waiting
     if (!query) { hide(); return; }
     try { await loadScript("data/airports.js"); } catch {
       results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
@@ -185,6 +190,8 @@ function setUpSearch(here) {
       announce(nothingFound);
     }
     show();
+    shownFor = query;
+    if (openWhenFound) { openWhenFound = false; links[0]?.click(); }
   };
   // Back in the search box after a click elsewhere: show the results again.
   input.onfocus = input.oninput;
@@ -193,7 +200,10 @@ function setUpSearch(here) {
     const links = results.hidden ? [] : [...results.querySelectorAll("a")]; // hidden results cannot be opened
     const at = links.findIndex((a) => a.classList.contains("selected"));
     if (event.key === "Escape") close();
-    else if (event.key === "Enter") links[at]?.click();
+    else if (event.key === "Enter") {
+      // The results may still be on their way, most of all on the first search, which loads the airports.
+      if (shownFor === typed()) links[at]?.click(); else openWhenFound = Boolean(typed());
+    }
     else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
       event.preventDefault();
       // The % wraps around: down from the last goes to the first, and up from the first to the last.

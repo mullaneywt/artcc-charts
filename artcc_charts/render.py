@@ -94,8 +94,9 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # ---- Data files ----
     base = CHART_BASE.format(cycle=data.cycle)
     # An offline copy opens charts from its own folder ("base"), keeps the FAA's address for the
-    # "Open at FAA" link ("faa"), and lists the charts with old dates printed on them ("carried").
-    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle} if saved else {}
+    # "Open at FAA" link ("faa"), and lists charts with old dates or missing local PDFs.
+    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle,
+             "missing": saved.missing} if saved else {}
     _script(out / "data" / "site.js", "window.SITE=", {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
