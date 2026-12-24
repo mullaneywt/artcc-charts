@@ -32,6 +32,7 @@
     </span>
     <div class="search">
       <input id="search" type="search" placeholder="Find airport or procedure" aria-label="Find an airport or a procedure code{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
+      <button id="search-clear" class="clear" title="Clear the search" aria-label="Clear the search">×</button>
       <div id="results" hidden></div>
     </div>
   </div>
@@ -64,7 +65,14 @@
       <h1 id="heading" hidden></h1>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
-    <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
+    {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
+    <div id="filter-row">
+      <div id="filters" role="group" aria-label="Chart type to show" hidden></div>
+      <div id="find-row" hidden>
+        <input id="find" type="search" placeholder="Find chart" title="Find a chart at this airport. Press / to type here" aria-label="Find a chart at this airport" aria-keyshortcuts="/" autocomplete="off" spellcheck="false">
+        <button id="find-clear" class="clear" title="Show all charts again" aria-label="Clear, and show all charts again">×</button>
+      </div>
+    </div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>
   {# The right side: the open chart. #}

@@ -18,9 +18,17 @@ flying or air traffic control.
   top, whichever airport or ARTCC you are looking at.
 - **Recent charts.** The last eight charts you opened are one click away.
 - **Search.** Find any airport by its code, name or city, or a departure or arrival by its short
-  code, such as BAYLR6. Results in the ARTCC you have open come first.
+  code, such as BAYLR6. Results in the ARTCC you have open come first. Escape or the
+  **×** clears the box.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
+- **Runways.** At airports with approaches to more than one runway, click the wheel beside
+  Approaches to hide the runways that are not in use. FIELD stands for approaches without a
+  runway, such as VOR-A. The site remembers your choice at each airport for 12 hours, and **Show
+  all runways** brings them back sooner.
+- **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
+  **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
+  Enter opens the first chart, and Escape or the **×** clears it.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
