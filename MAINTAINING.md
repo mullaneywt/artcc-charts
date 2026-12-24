@@ -95,6 +95,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Which center an airport is under | `overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
+| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the text that says "12 hours" in `runwayPanel` there |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
@@ -161,7 +162,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
-| `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows. `FIELD` stands for approaches without a runway, such as VOR-A |
+| `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |

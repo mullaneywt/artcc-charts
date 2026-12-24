@@ -23,8 +23,8 @@ flying or air traffic control.
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
 - **Runways.** At airports with approaches to more than one runway, click the wheel beside
   Approaches to hide the runways that are not in use. FIELD stands for approaches without a
-  runway, such as VOR-A. The site remembers your choice for each airport, and **Show all runways**
-  brings them back.
+  runway, such as VOR-A. The site remembers your choice at each airport for 12 hours, and **Show
+  all runways** brings them back sooner.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape clears it.
