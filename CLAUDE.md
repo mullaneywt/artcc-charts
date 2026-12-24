@@ -43,7 +43,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 `__main__.py` runs `fetch.py` → `parse.py` → `checks.py` → `render.py`. The new site is written to
 `site.new/` and swapped in only when complete, so a failed download or check leaves the old site up.
 `build.json` is written last and marks a folder as a finished site. The next build compares itself with
-it. Do not edit or rely on `last-build.json`: only the publish workflow uses it, and it is being retired.
+it, and the publish workflow reads it from the live site.
 
 `offline.py` runs only with `--offline`. The live site never uses it.
 
