@@ -500,10 +500,9 @@
   };
 
   // Empties the box. The caller redraws the list.
-  const clearFind = () => { findBox.value = ""; byId("find-clear").hidden = true; };
+  const clearFind = () => { findBox.value = ""; };
   // Runs at every key press.
   findBox.oninput = () => {
-    byId("find-clear").hidden = !findBox.value;
     drawFilters();
     drawCharts();
     byId("list").scrollTop = 0;

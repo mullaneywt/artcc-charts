@@ -167,7 +167,15 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 
 /* ==== Search ==== */
 .search { position: relative; flex: 0 1 340px; }
-#search { width: 100%; }
+#search { display: block; width: 100%; }
+/* The × at the right end of this box and of the Find chart box, while something is typed. Chrome's own × is hidden,
+   because it is faint and Firefox may have none. */
+:is(#search, #find)::-webkit-search-cancel-button { display: none; }
+:is(#search, #find):not(:placeholder-shown) { padding-right: 30px; }
+.clear { position: absolute; right: 0; top: 0; bottom: 0; width: 28px; font-size: calc(18px + var(--step)); line-height: 1; text-align: center; color: var(--text); }
+:placeholder-shown + .clear { display: none; }
+.clear:hover { background: var(--hover); color: var(--bright); }
+.clear:focus-visible { outline-offset: -2px; }
 /* The list hangs below the search box, over the rest of the page. */
 #results {
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 10; width: 420px;
@@ -222,12 +230,6 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
   display: block; width: 100%; height: calc(24px + 2 * var(--step)); padding: 0 6px;
   border: 1px solid var(--line); border-radius: 0; background: var(--page); font-size: calc(13px + var(--step)); color: var(--bright);
 }
-/* The × at the right end, while something is typed. Chrome's own × is hidden, because it is faint and Firefox may have none. */
-#find::-webkit-search-cancel-button { display: none; }
-#find-row:has(#find-clear:not([hidden])) #find { padding-right: 26px; }
-#find-clear { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; font-size: calc(18px + var(--step)); line-height: 1; text-align: center; color: var(--text); }
-#find-clear:hover { background: var(--hover); color: var(--bright); }
-#find-clear:focus-visible { outline-offset: -2px; }
 #find::placeholder { color: var(--muted); opacity: 1; }
 #filters button, .switches button, .runways-row button, .title .pages a {
   padding: 0 5px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted);
@@ -381,6 +383,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* ==== First page ==== */
 .home .search { width: 100%; margin-bottom: 14px; }
 .home #search { height: auto; padding: calc(8px + 2 * var(--step)) 12px; background: var(--bar-background); font-size: calc(16px + var(--step)); }
+.home #search:not(:placeholder-shown) { padding-right: 30px; }
 .home #results { width: 100%; }
 .home #results a, .home #results p { padding: 6px 12px; }
 .picks h2 { margin: calc(18px + 4 * var(--step)) 0 calc(8px + 2 * var(--step)); font-size: calc(16px + 2 * var(--step)); }
