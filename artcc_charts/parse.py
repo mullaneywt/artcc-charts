@@ -6,6 +6,9 @@ The steps, as main() in __main__.py calls them:
     read_airports()                apt.zip       -> each airport's center, and which have a tower
     read_airspace_classes()        cls_arsp.zip  -> each airport's airspace class
     read_overrides()               overrides.csv -> airports we move by hand
+    read_approach_controls()       atc.zip       -> the approach control of each airport, and their names
+    read_approach_overrides()      approach-overrides.csv -> airports whose approach control we change by hand
+    add_approach_controls()        puts the last two into SiteData
     sort_airports_into_centers()   all of these  -> SiteData, which the pages are written from
 
 "Ident" always means the FAA identifier (DEN), and "icao" the ICAO code (KDEN), which small
@@ -46,6 +49,10 @@ IDENT = re.compile(r"[A-Z0-9]{2,5}")
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 # The short code of a procedure, such as BAYLR6: up to six letters or digits, and the revision number.
 PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
+# The code of an approach control: D01 for a TRACON, or COS for one in the tower of that airport.
+APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
+# What follows the place in the name of a TRACON: DENVER TRACON, SEATTLE-TACOMA APPROACH CONTROL.
+TRACON_WORDS = re.compile(r"( LARGE| CONSOLIDATED)? (TRACON|APPROACH CONTROL)$")
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 50_000_000  # the FAA's airport file is about 10 MB
 MAX_CSV_ROWS = 200_000  # the airport file has about 20,000 rows
@@ -102,6 +109,7 @@ class Airport:
     state: str  # two letters
     charts: list[Chart] = field(default_factory=list)
     airspace_class: str = "E"  # decides the color, and the row: E goes under the ECHO button
+    approach: str = ""  # its approach control, such as "D01", or empty if its center does that itself
 
 
 @dataclass
@@ -129,6 +137,7 @@ class SiteData:
     unknown_types: Counter  # copied from ChartIndex, like the next one
     changed_pdfs: set[str]
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
+    approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
     index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970
 
 
@@ -307,21 +316,74 @@ def read_airspace_classes(zip_path: Path) -> dict[str, str]:
     return classes
 
 
-def read_overrides(path: Path) -> dict[str, str]:
-    """Airports to move to another center: lines of 'airport,center'."""
+def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return the approach control of each airport that has one, and the name of each approach control.
+
+    For example, {"DEN": "D01", "COS": "COS"} and {"D01": "Denver", "COS": "Colorado Springs"}.
+    """
+    rows = read_csv(zip_path, "ATC_BASE.csv", ["FACILITY_ID", "SITE_TYPE_CODE", "FACILITY_TYPE", "FACILITY_NAME",
+                                               "CITY", "APCH_P_PROVIDER", "APCH_P_PROV_TYPE_CD"])
+    # As in read_airports, airports come last and so win over heliports with the same identifier.
+    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
+    facilities = {row["FACILITY_ID"]: row for row in rows}
+    controls, names = {}, {}
+    for ident, row in facilities.items():
+        code = row["APCH_P_PROVIDER"]
+        # C is a center. The FAA also writes a sentence here for a few airports, mostly near Canada, and
+        # such a text is not the code of any facility.
+        if row["APCH_P_PROV_TYPE_CD"] == "C" or code not in facilities or not APPROACH_CODE.fullmatch(code):
+            continue
+        controls[ident] = code
+        # A TRACON has a name of its own, such as DENVER TRACON. Any other approach control is in the
+        # tower of an airport, and is named after the city.
+        unit = facilities[code]
+        name = TRACON_WORDS.sub("", unit["FACILITY_NAME"]) if unit["FACILITY_TYPE"] == "TRACON" else unit["CITY"]
+        names[code] = name.title()
+    return controls, names
+
+
+def _read_pairs(path: Path, example: str) -> dict[str, str]:
+    """Read one of our own files with lines of 'airport,code'. Anything after a # is a comment."""
     if not path.exists():
         return {}
-    moves = {}
+    pairs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
-        # Anything after a # is a comment.
         line = line.split("#")[0].strip()
         if line:
-            ident, comma, center = (part.strip().upper() for part in line.partition(","))
+            ident, comma, code = (part.strip().upper() for part in line.partition(","))
             if not ident or not comma:
-                raise RuntimeError(f"{path.name}: write an airport, a comma and a center, not {line!r}")
-            if center not in CENTERS:
-                raise RuntimeError(f"{path.name}: {center} is not a center")
-            moves[ident] = center
+                raise RuntimeError(f"{path.name}: write an airport, a comma and {example}, not {line!r}")
+            pairs[ident] = code
+    return pairs
+
+
+def read_approach_overrides(path: Path) -> dict[str, str]:
+    """Airports to put under another approach control: lines of 'airport,approach control'."""
+    pairs = _read_pairs(path, "an approach control")
+    for ident, code in pairs.items():
+        if not APPROACH_CODE.fullmatch(code):
+            raise RuntimeError(f"{path.name}: {code or 'nothing'} is not the code of an approach control, for {ident}")
+    return pairs
+
+
+def add_approach_controls(data: SiteData, controls: dict[str, str], names: dict[str, str],
+                          overrides: dict[str, str]) -> list[str]:
+    """Give each airport its approach control. Return the airports whose override could not be used."""
+    airports = {airport.ident: airport for group in data.centers.values() for airport in group}
+    # An override for an airport without charts, or to an approach control that the FAA does not have.
+    unused = sorted(ident for ident, code in overrides.items() if ident not in airports or code not in names)
+    for ident, airport in airports.items():
+        airport.approach = overrides[ident] if ident in overrides and ident not in unused else controls.get(ident, "")
+    data.approach_names = names
+    return unused
+
+
+def read_overrides(path: Path) -> dict[str, str]:
+    """Airports to move to another center: lines of 'airport,center'."""
+    moves = _read_pairs(path, "a center")
+    for center in moves.values():
+        if center not in CENTERS:
+            raise RuntimeError(f"{path.name}: {center} is not a center")
     return moves
 
 

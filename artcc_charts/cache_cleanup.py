@@ -12,7 +12,7 @@ from .fetch import is_link
 from .parse import PDF_NAME, read_index
 
 _CYCLE = re.compile(r"[0-9]{4}")
-_CYCLE_FILES = {"metafile.xml", "apt.zip", "cls_arsp.zip"}
+_CYCLE_FILES = {"metafile.xml", "apt.zip", "cls_arsp.zip", "atc.zip"}
 _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 # True where files can be deleted through a folder that is held open. Windows cannot, so the functions
 # that end in _by_path check each path just before they delete it.
@@ -115,7 +115,7 @@ def _prune_cycle_by_path(folder: Path) -> None:
         if any(path.name not in pdf_names or not _plain_file(path) for path in saved):
             return
         # The index goes last, because without it a later run could not recognize what is left.
-        for path in (*saved, folder / "apt.zip", folder / "cls_arsp.zip"):
+        for path in (*saved, folder / "apt.zip", folder / "cls_arsp.zip", folder / "atc.zip"):
             if _plain_folder(path.parent) and _plain_file(path):
                 path.unlink()
         if charts.exists():
@@ -221,7 +221,7 @@ def _prune_cycle(cache: Path, cache_fd: int, cycle: str, cycle_fd: int) -> None:
         remaining = os.listdir(cycle_fd)
         if any(name not in _CYCLE_FILES or not _regular_at(cycle_fd, name) for name in remaining):
             return
-        for name in ("apt.zip", "cls_arsp.zip", "metafile.xml"):
+        for name in ("apt.zip", "cls_arsp.zip", "atc.zip", "metafile.xml"):
             if name in remaining:
                 os.unlink(name, dir_fd=cycle_fd)
         if _same_dir_entry(cache_fd, cycle, cycle_fd):

@@ -8,6 +8,7 @@
      Search
      Pins                   The rows of pinned and recent charts
      Chart list             The left side: heading, filters and chart buttons
+     Session                The button, the row and the window of a session
      Viewer                 The right side
      Footer
      First page, About and Preferences, then a part for each of them
@@ -301,6 +302,71 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .t-apd { --chart-color: var(--apd); } .t-min { --chart-color: var(--min); } .t-lah { --chart-color: var(--lah); } .t-hot { --chart-color: var(--hot); }
 .t-star { --chart-color: var(--star); } .t-iap { --chart-color: var(--iap); } .t-dp { --chart-color: var(--dp); } .t-dau { --chart-color: var(--dau); }
 
+/* ==== Session ====
+   The button beside the search, the row of active runways, and the window that sets them. */
+#session-button { height: calc(34px + 2 * var(--step)); margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); background: var(--page); white-space: nowrap; }
+#session-button:hover, #session-button.on { background: var(--hover); color: var(--bright); }
+#session-button.on { overflow: hidden; max-width: 320px; text-overflow: ellipsis; box-shadow: inset 0 -2px var(--mark); }
+#session-button small { font-size: calc(13px + var(--step)); }
+#session-button b, #session-name, #session-active, .position b, .airport-line b, .direction { font-family: var(--codes); }
+#session-row { gap: 2px 14px; max-height: 25vh; overflow-y: auto; padding: 3px 12px; border-top: 1px solid var(--hover); background: var(--panel-background); font-size: calc(13px + var(--step)); color: var(--muted); }
+#session-name { color: var(--bright); }
+#session-active { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+/* One airport in the row. The line under it shows which one is open, as in the row of airports. */
+.active-airport { min-height: 24px; padding: 2px 8px 0; border-bottom: 2px solid transparent; color: var(--bright); }
+.active-airport .all { color: var(--muted); }
+.active-airport:hover, .active-airport[aria-current] { background: var(--page); }
+.active-airport[aria-current] { border-bottom-color: var(--mark); }
+#session-row .text-button { min-height: 24px; font-size: inherit; }
+/* The link to the window in the panel of the wheel. */
+.runways .others { min-height: 24px; margin-top: 4px; }
+
+/* The window has a head, a body that scrolls, and a foot. The backdrop is what darkens the page behind it. */
+#session { width: min(880px, 96vw); max-width: none; max-height: 94vh; padding: 0; border: 1px solid var(--line); background: var(--panel-background); color: var(--text); font-size: calc(14px + var(--step)); }
+#session[open] { display: flex; flex-direction: column; }
+#session::backdrop { background: #000000b3; }
+#session .head { display: flex; align-items: center; justify-content: space-between; padding: 5px 5px 5px 16px; border-bottom: 1px solid var(--hover); background: var(--bar-background); }
+#session h2 { margin: 0; font-size: calc(18px + var(--step)); color: var(--bright); }
+#session-close { width: 44px; height: 36px; font-size: 22px; line-height: 1; text-align: center; }
+#session-close:hover { background: var(--hover); }
+#session .body { min-height: 0; overflow-y: auto; padding: 12px 16px; }
+#session h3 { margin: 0; font-size: calc(15px + var(--step)); color: var(--bright); }
+#session h3 small { margin-left: 8px; font-size: calc(13px + var(--step)); font-weight: 400; color: var(--muted); }
+/* The positions: a word on the left, and buttons on the right. */
+.positions { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 8px 0 18px; }
+.positions > span { padding-top: 4px; color: var(--muted); }
+.positions > div, #session-towers, #session-tower-form { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#session-towers:empty { display: none; }
+.position, #session-tower-form button { min-height: 30px; padding: 3px 10px; border: 1px solid var(--line); background: var(--bar-background); }
+.position:hover, #session-tower-form button:hover { background: var(--page); color: var(--bright); }
+.position[aria-pressed="true"] { background: var(--hover); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+#session-tower { width: 175px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 0; background: var(--page); }
+#session-tower::placeholder { color: var(--muted); opacity: 1; }
+#session-tower:placeholder-shown + button { display: none; } /* Add shows once something is typed */
+#session-tower-problem { color: var(--warn); }
+/* A line for each airport: its name, its runways by direction, and All or Clear. */
+.airport-line { display: grid; grid-template-columns: 160px 1fr 40px; align-items: center; gap: 4px 10px; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--hover); }
+.airport-line:first-child { margin-top: 8px; border-top: 1px solid var(--hover); }
+.airport-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px + var(--step)); color: var(--muted); }
+.airport-line b { display: inline-block; min-width: 42px; font-size: calc(15px + var(--step)); }
+.airport-line .state { justify-self: end; min-height: 24px; line-height: 24px; font-size: calc(13px + var(--step)); }
+.airport-line span.state { color: var(--muted); }
+.directions { display: flex; flex-wrap: wrap; gap: 5px 10px; }
+.direction { display: inline-flex; font-size: calc(13px + var(--step)); }
+.direction button { min-width: 36px; height: 28px; margin-left: -1px; padding: 0 5px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); text-align: center; }
+/* The arrow, which picks all of the runways beside it. */
+.direction button:first-child { display: grid; place-items: center; min-width: 30px; margin-left: 0; background: var(--page); color: var(--text); }
+.direction svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.direction button:hover { background: var(--hover); color: var(--bright); }
+.direction button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.direction button:focus-visible { position: relative; z-index: 1; } /* keeps the outline above the next button */
+#session .off-note { margin: 10px 0 0; }
+#session .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; padding: 9px 16px; border-top: 1px solid var(--line); background: var(--bar-background); font-size: calc(13px + var(--step)); }
+#session .foot span { margin-right: auto; color: var(--muted); }
+#session .action { font-size: calc(14px + var(--step)); }
+#session-start:not(:disabled) { border-color: var(--bright); background: var(--bright); color: var(--bar-background); font-weight: 600; }
+#session-start:disabled { background: none; color: var(--muted); cursor: default; }
+
 /* ==== Viewer ==== */
 #viewer { flex: 1; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
 #viewer .title { display: flex; align-items: center; gap: 6px 12px; padding: 5px 12px; font-size: calc(14px + var(--step)); color: var(--bright); border-bottom: 1px solid var(--line); }
@@ -494,6 +560,11 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find { padding: 0 5px; font-size: max(12px, 12px + var(--step)); }
 }
 
+/* Room for the session button beside the search. */
+@media (max-width: 1099px) {
+  [data-center] .search { flex: 1 1 160px; }
+}
+
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
@@ -507,6 +578,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   .switches { order: 1; }
   .switches + .wheel { margin-left: auto; }
   .lead, .facts > div { grid-template-columns: 1fr; }
+  /* The runways of an airport go below its name. */
+  .airport-line { grid-template-columns: 1fr auto; }
+  .directions { grid-area: 2 / 1 / auto / -1; }
   .split { flex-wrap: wrap; }
   .schemes { gap: 8px; }
   .dev footer::after { position: static; flex-basis: 100%; transform: none; text-align: center; }
@@ -516,5 +590,10 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find-row { flex-basis: 120px; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
+  /* Easier to hit with a finger. 16px keeps iPhones from zooming in on the box. */
+  .direction button { min-width: 38px; height: 38px; }
+  .position, #session-tower-form button { min-height: 38px; }
+  #session-tower { height: 38px; font-size: 16px; }
+  .active-airport { min-height: 34px; }
   .chart .set-pin { opacity: 1; right: 0; top: 0; bottom: 0; width: 30px; height: auto; background: none !important; }
 }

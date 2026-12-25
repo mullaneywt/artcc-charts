@@ -90,7 +90,8 @@ CHART_TYPES = [
 
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
 # The parts in braces are filled in when used: {cycle} is a cycle such as 2612, {date} is its
-# first day such as 26_Nov_2026, and {group} is APT (airports) or CLS_ARSP (airspace classes).
+# first day such as 26_Nov_2026, and {group} is APT (airports), CLS_ARSP (airspace
+# classes) or ATC (approach controls).
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
