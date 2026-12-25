@@ -24,6 +24,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
@@ -109,6 +110,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
+| Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
@@ -183,6 +185,43 @@ page with an old script, or the other way round, and the page would not work. Tw
   so a new page always gets new files. Do the same for a file you add to a template.
 - `data/site.js` names its build too. Each page compares that with its own (`checkVersion` in
   `templates/head.html`), and an old page that was sent new files loads itself again, once.
+
+## If the FAA changes its files
+
+The FAA changes its files from time to time. For example, arrivals had the chart type `STAR`, and now have
+`STR`. This command checks that they still look the way the site expects:
+
+    python -m artcc_charts.check_formats
+
+It gets one of every kind of file the site uses: the chart index, the airport and airspace files, and
+a chart of each type. It checks that the parts we read are there, that codes and names are
+written as before, that Denver still has the right facts, and that a page may still show the charts. It
+uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
+is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
+downloads about 10 MB the first time, and after that only what the FAA changed.
+
+GitHub runs it every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
+issue "The FAA's data format may have changed", with a list. The issue is updated when the list
+changes, and closes by itself once nothing is wrong. If the FAA's server does not answer, that
+waits for the next day, except in the last five days before a new cycle.
+
+What to do about an issue:
+
+1. Run the command, and look at the file it names, in the `cache/` folder.
+2. If the FAA renamed or rewrote something, change the code that reads it: `parse.py` or `config.py` for
+   the files, `static/app.js` for patterns in chart names. Where possible, accept the old form too,
+   because the coming cycle's files may differ from the current ones.
+3. If it is harmless, such as a new kind of tower, add it to the lists at the top of `check_formats.py`.
+4. Run the command again. The issue closes after the change is released to `main`.
+
+| Message | Where to look |
+| --- | --- |
+| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports` or `read_airspace_classes` in `parse.py` |
+| `unknown chart types` | `CHART_TYPES` in `config.py` |
+| `names of type ... do not have ...` | `static/app.js`: runways, approach kinds, revisions and later pages come from chart names |
+| `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
+| `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
+| `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
 ## If a build fails
 

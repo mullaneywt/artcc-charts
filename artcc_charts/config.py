@@ -79,7 +79,7 @@ CENTER_FOR_OTHER_FAA_CODE = {
 # the build prints a note about them.
 CHART_TYPES = [
     ("iap", "Approaches", "APP", {"IAP"}),
-    ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
+    ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA renamed STAR to STR
     ("dp", "Departures", "DEP", {"DP", "ODP", "DAU"}),  # DAU: the notes for RNAV departures, "RNAV DP AAUP"
     ("apd", "Diagram", "DIAG", {"APD"}),
     ("lah", "LAHSO", "LAHSO", {"LAH"}),

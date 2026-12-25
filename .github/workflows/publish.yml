@@ -233,9 +233,12 @@ jobs:
       # turning a workflow on again, while it is still on, starts the count over, but GitHub does not
       # promise it. A new cycle does this every 28 days. MAINTAINING.md says what to do if the
       # schedule is paused anyway.
-      - name: Keep the schedule on
+      - name: Keep the schedules on
         continue-on-error: true  # the site is already up
-        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/enable"
+        run: |
+          for workflow in publish.yml check-formats.yml; do
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+          done
         env:
           GH_TOKEN: ${{ github.token }}
 
