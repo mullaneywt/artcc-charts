@@ -263,7 +263,7 @@ class ParseTest(unittest.TestCase):
         """A center's data file lists its approach controls, with the ECHO airports (9V5) left out."""
         files = sample.write(self.folder)
         data = load(files)
-        self.assertEqual(parse.add_approach_controls(data, *parse.read_approach_controls(files["control"]), {}), [])
+        self.assertEqual(parse.add_approach_controls(data, *parse.read_approach_controls(files["control"]), ({}, {})), [])
         render.write_site(data, self.folder / "site")
         for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"]], ["COS", "Colorado Springs", ["COS"]]]), ("ZOB", [])):
             line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[1]
@@ -275,15 +275,22 @@ class ParseTest(unittest.TestCase):
         data = load(files)
         controls, names = parse.read_approach_controls(files["control"])
         moves = self.folder / "approach-overrides.csv"
-        moves.write_text("# a comment\nako,cos\nCLE, D01 # why\nKDEN,D01\nDEN,X99\n")
+        moves.write_text("# a comment\nako,cos\nCLE, D01 # why\nKDEN,D01\nDEN,X99\n9V5, 9v5, Rushville\n")
         unused = parse.add_approach_controls(data, controls, names, parse.read_approach_overrides(moves))
         self.assertEqual(unused, ["DEN", "KDEN"])
         found = {airport.ident: airport.approach for group in data.centers.values() for airport in group}
-        self.assertEqual(found, {"DEN": "D01", "COS": "COS", "AKO": "COS", "9V5": "D01", "CLE": "D01", "ANC": ""})
-        for wrong in ("DEN D01", "DEN,", ",D01", "DEN,DENVER"):
+        self.assertEqual(found, {"DEN": "D01", "COS": "COS", "AKO": "COS", "9V5": "9V5", "CLE": "D01", "ANC": ""})
+        self.assertEqual(data.approach_names, {"D01": "Denver", "COS": "Colorado Springs", "9V5": "Rushville"})
+        for wrong in ("DEN D01", "DEN,", ",D01", "DEN,DENVER", "DEN,,Denver"):
             moves.write_text(wrong)
             with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "approach-overrides.csv"):
                 parse.read_approach_overrides(moves)
+
+    def test_our_own_approach_overrides(self):
+        """The file in the repository can be read, and has the sectors of D01 apart, each with a name."""
+        controls, names = parse.read_approach_overrides(cli.ROOT / "approach-overrides.csv")
+        self.assertEqual((controls["GJT"], controls["PUB"]), ("GJT", "PUB"))
+        self.assertEqual((names["GJT"], names["PUB"]), ("Grand Junction", "Pueblo"))
 
     def test_site_is_built_without_approach_controls(self):
         """A file that the FAA changed only leaves a note, because the charts do not depend on it."""
