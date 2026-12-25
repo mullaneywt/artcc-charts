@@ -24,6 +24,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
@@ -93,9 +94,10 @@ to merge. Then do step 1, so that `dev` has it too.
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
 | Add a page | Put its template in `templates/`, and its name in `OTHER_PAGES` in `render.py` |
 | Which center an airport is under | `overrides.csv` |
+| Which approach control an airport is under in **Set up session**, where VATSIM differs from the FAA, such as the sectors of D01 | `approach-overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
-| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the text that says "12 hours" in `runwayPanel` there |
+| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
@@ -109,6 +111,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
+| Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
@@ -163,6 +166,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
+| `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
@@ -183,6 +187,44 @@ page with an old script, or the other way round, and the page would not work. Tw
   so a new page always gets new files. Do the same for a file you add to a template.
 - `data/site.js` names its build too. Each page compares that with its own (`checkVersion` in
   `templates/head.html`), and an old page that was sent new files loads itself again, once.
+
+## If the FAA changes its files
+
+The FAA changes its files from time to time. For example, arrivals had the chart type `STAR`, and now have
+`STR`. This command checks that they still look the way the site expects:
+
+    python -m artcc_charts.check_formats
+
+It gets one of every kind of file the site uses: the chart index, the airport, airspace and approach
+control files, and a chart of each type. It checks that the parts we read are there, that codes and names are
+written as before, that Denver still has the right facts, and that a page may still show the charts. It
+uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
+is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
+downloads about 10 MB the first time, and after that only what the FAA changed.
+
+GitHub runs it every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
+issue "The FAA's data format may have changed", with a list. The issue is updated when the list
+changes, and closes by itself once nothing is wrong. If the FAA's server does not answer, that
+waits for the next day, except in the last five days before a new cycle.
+
+What to do about an issue:
+
+1. Run the command, and look at the file it names, in the `cache/` folder.
+2. If the FAA renamed or rewrote something, change the code that reads it: `parse.py` or `config.py` for
+   the files, `static/app.js` for patterns in chart names. Where possible, accept the old form too,
+   because the coming cycle's files may differ from the current ones.
+3. If it is harmless, such as a new kind of tower, add it to the lists at the top of `check_formats.py`.
+4. Run the command again. The issue closes after the change is released to `main`.
+
+| Message | Where to look |
+| --- | --- |
+| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports`, `read_airspace_classes` or `read_approach_controls` in `parse.py` |
+| `unknown chart types` | `CHART_TYPES` in `config.py` |
+| `names of type ... do not have ...` | `static/app.js`: runways, approach kinds, revisions and later pages come from chart names |
+| `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
+| `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
+| `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
+| `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
 ## If a build fails
 
@@ -205,6 +247,8 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
+| `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
+| `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |
 | `unsafe cache folder`, `unsafe cached file` | Something inside `cache/` is a link to another place. Delete the link and run it again. `cache/` itself may be a link |
@@ -236,5 +280,7 @@ then **Run workflow**.
 | Metafile | The FAA's list of every chart |
 | NASR | The FAA's airport and airspace data |
 | Override | An airport we put under a different center than the FAA does |
+| Approach control | A TRACON such as D01, or the approach control in the tower of an airport, such as COS. The GJT and PUB sectors of D01 count as their own |
+| Session | The positions and active runways set with **Set up session** |
 | Carried | In an offline copy, a chart kept from an earlier cycle because it did not change |
 | Template | A page with gaps, which `render.py` fills in |

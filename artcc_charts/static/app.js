@@ -18,11 +18,13 @@
 //   ---- Airport rows                The ECHO button, and opening an airport
 //   ---- ECHO airports               Pinned and recent ECHO airports
 //   ---- Center menu                 Switching to another ARTCC
+//   ---- Session                     The window for positions and active runways, and the row it adds
 //   ---- Links and page start        Reading the address, the expiry warning, and what runs first
 //
 // HOW IT WORKS. Clicks change something stored in the browser or one of the values under
 // "Current page state". Then a draw... function builds that part of the page again from scratch:
 //   drawCharts    the chart list      drawPins    the pinned and recent charts
+//   drawSessionRow   the session button and the row of active runways
 //   drawEcho      the ECHO airports   drawCodes   everything that shows an airport code
 //   drawHeading, drawFilters, drawViewer, drawCenterMenu   what their names say
 //
@@ -142,7 +144,7 @@
   }
   // The two buttons of the switch. The choice is for this center only.
   document.querySelectorAll("[data-codes]").forEach((button) => {
-    button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); };
+    button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); drawSessionRow(); };
   });
 
   // ---- Charts with several pages ----
@@ -379,22 +381,27 @@
     return number > 18 ? `${number - 18}${{ L: "R", R: "L" }[side] ?? side}` : `${number}${side}`;
   })).size;
 
-  // The runways that the visitor switched off at this airport, or none once the choice has run out. Those are
+  // The runways that the visitor switched off at an airport, normally the open one, or none once the choice has run out. Those are
   // what is stored, not the ones that are on, so that a runway the airport gets later shows. It is stored as
   // { off: ["07", "08"], expires: 1766620800000 }. For a few hours in December 2026 the dev copy stored only
   // the list. That has no time, so it counts as run out.
-  function savedRunwaysOff() {
+  function savedRunwaysOff(airport = airportId) {
     let saved;
-    try { saved = JSON.parse(store.get(RUNWAYS_OFF_KEY + airportId)); } catch { /* unreadable, so all are on */ }
+    try { saved = JSON.parse(store.get(RUNWAYS_OFF_KEY + airport)); } catch { /* unreadable, so all are on */ }
     const left = saved?.expires - Date.now(); // not a number, and so not above 0, if there is no time
     return left > 0 && left <= RUNWAYS_OFF_MS && Array.isArray(saved.off) ? saved.off : [];
   }
-  // Stores them, or nothing when all are on. Each change starts the 12 hours again. Then the list is redrawn,
+  // Stores them, or nothing when all are on.
+  function storeRunwaysOff(airport, off, expires) {
+    if (off.length) store.set(RUNWAYS_OFF_KEY + airport, JSON.stringify({ off, expires }));
+    else store.remove(RUNWAYS_OFF_KEY + airport);
+  }
+  // Stores a change made with the wheel. Each change starts the 12 hours again. Then the list is redrawn,
   // so "focus" says which element keyboard users should be on afterwards.
   function saveRunwaysOff(off, focus) {
-    if (off.length) store.set(RUNWAYS_OFF_KEY + airportId, JSON.stringify({ off, expires: Date.now() + RUNWAYS_OFF_MS }));
-    else store.remove(RUNWAYS_OFF_KEY + airportId);
+    storeRunwaysOff(airportId, off, Date.now() + RUNWAYS_OFF_MS);
     drawCharts();
+    drawSessionRow();
     document.querySelector(focus)?.focus();
   }
 
@@ -462,7 +469,9 @@
       button.onclick = () => saveRunwaysOff(isOff ? off.filter((other) => other !== runway) : [...off, runway], `[data-runway="${runway}"]`);
       return button;
     }));
-    panel.append(top, row);
+    const others = make("button", "text-button others", "Set the runways of other airports too");
+    others.onclick = () => openSession();
+    panel.append(top, row, others);
     return panel;
   }
 
@@ -577,6 +586,7 @@
     drawFilters();
     drawCharts();
     byId("list").scrollTop = 0;
+    drawSessionRow();
     announce(`${displayCode(CENTER, id)}, ${airport.name}, ${airport.charts.length} chart pages`);
     return true;
   }
@@ -1180,6 +1190,288 @@
     try { event.target.showPicker(); } catch { /* not allowed */ }
   };
 
+  // ---- Session ----
+  // "Set up session" asks which positions the visitor works, and then which runways are in use at their
+  // airports, all in one window. A position is one of these codes:
+  //   ZDV       this center, which covers every airport in the row at the top
+  //   D01       an approach control. window.APPROACHES says which airports each one covers
+  //   DEN_TWR   the tower of one airport, which can also be an ECHO airport
+  // The runways go where the wheel keeps them, so both show the same. Only the positions are stored here, as
+  // { positions: ["D01"], expires: 1766620800000 }.
+  const SESSION_KEY = `${STORAGE_PREFIX}session.${CENTER}`;
+  const SESSION_MS = RUNWAYS_OFF_MS; // as long as the runways, because they go together
+  const TOWER = "_TWR"; // the end of a tower's code
+  const MANY_ACTIVE = 12; // with more airports than this, the row leaves out those where every runway is on
+  // Each approach control of this center as [code, name, airports], with the largest first.
+  const approaches = window.APPROACHES?.[CENTER] ?? [];
+  const sessionWindow = byId("session");
+  // What is picked in the open window. Nothing is stored until Start session.
+  //   positions  the codes of the positions that are picked
+  //   runways    by airport, the runways that are picked: { DEN: ["16L", "16R"] }. None means that all are on
+  let draft = { positions: [], runways: {} };
+
+  const towerOf = (position) => position.endsWith(TOWER) ? position.slice(0, -TOWER.length) : undefined;
+  // True for a position that this center has in this cycle. Stored ones may be gone, or damaged.
+  const isPosition = (position) => typeof position === "string" && (position === CENTER
+    || approaches.some(([code]) => code === position) || Boolean(airportIn(CENTER, towerOf(position))));
+
+  // The session that is running, or undefined if there is none.
+  function savedSession() {
+    let saved;
+    try { saved = JSON.parse(store.get(SESSION_KEY)); } catch { /* unreadable, so there is none */ }
+    const left = saved?.expires - Date.now(); // not a number, and so not above 0, if there is no time
+    if (!(left > 0 && left <= SESSION_MS) || !Array.isArray(saved.positions)) return undefined;
+    const positions = [...new Set(saved.positions.filter(isPosition))];
+    return positions.length ? { positions, hoursLeft: Math.ceil(left / 3600000) } : undefined;
+  }
+
+  // The airports of some positions: those in the row at the top, in that order, and then ECHO airports.
+  function airportsOf(positions) {
+    const covered = new Set([...approaches.filter(([code]) => positions.includes(code)).flatMap(([, , airports]) => airports),
+      ...positions.map(towerOf).filter(Boolean)]);
+    const inRow = [...document.querySelectorAll("nav > [data-airport]")].map((tab) => tab.dataset.airport);
+    return [...new Set([...inRow.filter((id) => positions.includes(CENTER) || covered.has(id)), ...covered])];
+  }
+
+  // The runways of an airport that approaches go to. FIELD stays with the wheel, because no runway goes with it.
+  const landingRunways = (airport) =>
+    runwaysIn(groupPages(airportIn(CENTER, airport).charts.filter(({ type }) => type === "iap"))).filter((runway) => runway !== FIELD);
+  const hasChoice = (airport) => countStrips(landingRunways(airport)) > 1; // the same airports as have a wheel
+  // The runways that are on at an airport, or undefined if all of them are.
+  function activeRunways(airport) {
+    const off = savedRunwaysOff(airport);
+    const all = landingRunways(airport);
+    const on = all.filter((runway) => !off.includes(runway));
+    return on.length < all.length ? on : undefined;
+  }
+
+  // Groups the runways that point about the same way: 16L 16R 17L 17R at DEN. 36 and 01 do too.
+  function directionsOf(runways) {
+    const groups = [];
+    for (const runway of runways) {
+      const last = groups.at(-1);
+      if (last && parseInt(runway, 10) - parseInt(last.at(-1), 10) <= 1) last.push(runway); else groups.push([runway]);
+    }
+    if (groups.length > 1 && parseInt(groups[0][0], 10) === 1 && parseInt(groups.at(-1)[0], 10) >= 35) groups[0].unshift(...groups.pop());
+    return groups;
+  }
+  // The way to land on such a group, in degrees. 36 counts as 0 beside 01.
+  const landingHeading = (runways) => runways.reduce((sum, runway) => {
+    const number = parseInt(runway, 10);
+    return sum + (number > 18 && parseInt(runways.at(-1), 10) < 18 ? number - 36 : number) * 10;
+  }, 0) / runways.length;
+  const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+  const ARROW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2M3 7l5-5 5 5"/></svg>';
+
+  // An airport's code in the color of its airspace, taken from its button in the rows at the top.
+  const coloredCode = (airport) => make("b",
+    [...document.querySelector(`[data-airport="${CSS.escape(airport)}"]`).classList].find((name) => name.startsWith("class-")), displayCode(CENTER, airport));
+
+  // Opens the window with the session that is running, if any. "position" is picked as well, if given.
+  function openSession(position) {
+    draft = { positions: [...savedSession()?.positions ?? []], runways: {} };
+    if (position && !draft.positions.includes(position)) draft.positions.push(position);
+    byId("session-title").textContent = savedSession() ? "Change session" : "Set up a session";
+    byId("session-start").textContent = savedSession() ? "Save" : "Start session";
+    byId("session-tower").value = "";
+    byId("session-tower-problem").textContent = "";
+    drawSession();
+    if (!sessionWindow.open) sessionWindow.showModal();
+    // Start on the positions, not on the × that comes first.
+    sessionWindow.querySelector('.position[aria-pressed="true"], .position').focus();
+    sessionWindow.querySelector(".body").scrollTop = 0;
+  }
+  // The runways picked for an airport in the window. At first those that are on now, or none if all are.
+  const picksOf = (airport) => draft.runways[airport] ??= activeRunways(airport) ?? [];
+
+  // The button of one position. "focus" is how to find it again after the window was redrawn.
+  function positionButton(position, code, name) {
+    const isOn = draft.positions.includes(position);
+    const button = make("button", "position");
+    button.append(make("b", "", code), ` ${name}`);
+    button.dataset.position = position;
+    button.setAttribute("aria-pressed", String(isOn));
+    button.onclick = () => {
+      draft.positions = isOn ? draft.positions.filter((other) => other !== position) : [...draft.positions, position];
+      drawSession(`[data-position="${position}"]`);
+    };
+    return button;
+  }
+
+  // One line of the window: an airport, its runways by direction, and what is picked.
+  function airportLine(airport) {
+    const picks = picksOf(airport);
+    // Stores a new choice in the draft, in the order of the runways.
+    const pick = (runways, focus) => {
+      draft.runways[airport] = landingRunways(airport).filter((runway) => runways.includes(runway));
+      drawSession(focus);
+    };
+    const line = make("div", "airport-line");
+    line.setAttribute("role", "group");
+    line.setAttribute("aria-label", `${displayCode(CENTER, airport)}, active runways`);
+    const name = make("div", "name");
+    name.append(coloredCode(airport), ` ${airportIn(CENTER, airport).name}`);
+    name.title = airportIn(CENTER, airport).name; // long names are cut off
+    const directions = make("div", "directions");
+    directions.append(...directionsOf(landingRunways(airport)).map((runways) => {
+      const box = make("span", "direction");
+      const allOn = runways.every((runway) => picks.includes(runway));
+      const heading = landingHeading(runways);
+      const arrow = make("button");
+      arrow.innerHTML = ARROW_ICON;
+      arrow.firstChild.style.transform = `rotate(${heading}deg)`;
+      arrow.title = `Landing ${COMPASS[(Math.round(heading / 45) + 8) % 8]}: ${runways.join(", ")}`;
+      arrow.setAttribute("aria-label", arrow.title);
+      arrow.setAttribute("aria-pressed", String(allOn));
+      arrow.dataset.direction = `${airport}/${runways[0]}`;
+      arrow.onclick = () => pick(allOn ? picks.filter((other) => !runways.includes(other)) : [...picks, ...runways], `[data-direction="${airport}/${runways[0]}"]`);
+      box.append(arrow, ...runways.map((runway) => {
+        const isOn = picks.includes(runway);
+        const button = make("button", "", runway);
+        button.dataset.pick = `${airport}/${runway}`;
+        button.setAttribute("aria-pressed", String(isOn));
+        button.onclick = () => pick(isOn ? picks.filter((other) => other !== runway) : [...picks, runway], `[data-pick="${airport}/${runway}"]`);
+        return button;
+      }));
+      return box;
+    }));
+    let state = make("span", "state", "All");
+    if (picks.length) {
+      state = make("button", "state text-button", "Clear");
+      state.setAttribute("aria-label", `Clear the runways of ${displayCode(CENTER, airport)}`);
+      state.onclick = () => pick([], `[data-direction^="${airport}/"]`);
+    }
+    line.append(name, directions, state);
+    return line;
+  }
+
+  // Fills the window from the draft. "focus" says which element keyboard users should be on afterwards.
+  function drawSession(focus) {
+    byId("session-center").replaceChildren(positionButton(CENTER, CENTER, SITE.centers[CENTER]));
+    byId("session-approaches").replaceChildren(...approaches.map(([code, name]) => positionButton(code, code, name)));
+    byId("session-approaches").hidden = byId("session-approaches-label").hidden = !approaches.length;
+    byId("session-towers").replaceChildren(...draft.positions.filter(towerOf)
+      .map((position) => positionButton(position, displayCode(CENTER, towerOf(position)), "Tower")));
+    const airports = airportsOf(draft.positions);
+    const withChoice = airports.filter(hasChoice);
+    const others = airports.filter((airport) => !hasChoice(airport));
+    byId("session-help").hidden = !withChoice.length;
+    const parts = withChoice.map(airportLine);
+    if (!draft.positions.length) parts.push(make("p", "hint", "Pick a position to see its airports."));
+    if (others.length) {
+      parts.push(make("p", "off-note", `One runway, so nothing to pick: ${others.map((airport) => displayCode(CENTER, airport)).join(", ")}`));
+    }
+    byId("session-airports").replaceChildren(...parts);
+    byId("session-start").disabled = !draft.positions.length;
+    if (focus) sessionWindow.querySelector(focus)?.focus();
+  }
+
+  // Adds the tower typed in the box, by its FAA or ICAO code. False if the center has no such airport.
+  function addTower() {
+    const box = byId("session-tower");
+    const typed = box.value.trim().toUpperCase();
+    const problem = byId("session-tower-problem");
+    problem.textContent = "";
+    if (!typed) return true;
+    const airport = airportIn(CENTER, typed) ? typed
+      : Object.keys(window.CHARTS[CENTER]).find((id) => window.CHARTS[CENTER][id].icao === typed);
+    if (!airport) {
+      problem.textContent = `That airport is not in ${CENTER}, or has no charts.`;
+      box.focus();
+      return false;
+    }
+    box.value = "";
+    if (!draft.positions.includes(airport + TOWER)) draft.positions.push(airport + TOWER);
+    drawSession();
+    return true;
+  }
+  byId("session-tower-form").onsubmit = (event) => { event.preventDefault(); if (addTower()) byId("session-tower").focus(); };
+
+  // Stores the positions, and the runways of all their airports, for the next 12 hours.
+  byId("session-start").onclick = () => {
+    if (!addTower()) return; // a code was typed but not added yet
+    const expires = Date.now() + SESSION_MS;
+    for (const airport of airportsOf(draft.positions).filter(hasChoice)) {
+      const picks = picksOf(airport);
+      const off = picks.length ? landingRunways(airport).filter((runway) => !picks.includes(runway)) : [];
+      // Approaches without a runway stay off if the wheel switched them off.
+      if (off.length && savedRunwaysOff(airport).includes(FIELD)) off.push(FIELD);
+      storeRunwaysOff(airport, off, expires);
+    }
+    store.set(SESSION_KEY, JSON.stringify({ positions: draft.positions, expires }));
+    closeSession();
+    drawCharts();
+    drawSessionRow();
+    announce(`Session set for ${sessionName(draft.positions)}`);
+  };
+  // Closes the window. The browser gives the keyboard back to the button that opened it, if that is still there.
+  function closeSession() {
+    sessionWindow.close();
+    if (document.activeElement === document.body) byId("session-button").focus();
+  }
+  byId("session-cancel").onclick = byId("session-close").onclick = closeSession;
+  byId("session-button").onclick = () => openSession();
+  byId("session-change").onclick = () => openSession();
+  // Ends the session, and switches on every runway of its airports again.
+  byId("session-end").onclick = () => {
+    for (const airport of airportsOf(savedSession()?.positions ?? [])) store.remove(RUNWAYS_OFF_KEY + airport);
+    store.remove(SESSION_KEY);
+    drawCharts();
+    drawSessionRow();
+    byId("session-button").focus(); // the row with this button is gone
+    announce("Session ended. Every runway shows again.");
+  };
+
+  // The positions as a visitor reads them: D01 + DEN TWR.
+  const sessionName = (positions) => positions
+    .map((position) => towerOf(position) ? `${displayCode(CENTER, towerOf(position))} TWR` : position).join(" + ");
+
+  // The button at the top, and while a session runs, the row with the active runways of its airports.
+  function drawSessionRow() {
+    const session = savedSession();
+    const button = byId("session-button");
+    button.classList.toggle("on", Boolean(session));
+    button.title = session ? "Change the session" : "Pick your positions and the active runways of their airports";
+    byId("session-row").hidden = !session;
+    if (!session) { button.replaceChildren("Set up session"); return; }
+    const name = sessionName(session.positions);
+    button.replaceChildren(make("b", "", name), " ", make("small", "", `${session.hoursLeft}h left`));
+    byId("session-name").textContent = name;
+    const covered = airportsOf(session.positions);
+    const picked = covered.filter((airport) => hasChoice(airport) || session.positions.includes(airport + TOWER));
+    const airports = picked.length ? picked : covered; // GJT approach has no runways to pick, but still a way to GJT
+    const shown = airports.length > MANY_ACTIVE ? airports.filter(activeRunways) : airports;
+    const box = byId("session-active");
+    // The buttons are about to be replaced, so remember which one a keyboard user was on.
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.active : undefined;
+    box.replaceChildren(...shown.map((airport) => {
+      const runways = activeRunways(airport);
+      const tab = make("button", "active-airport");
+      tab.dataset.active = airport;
+      tab.title = airportIn(CENTER, airport).name;
+      tab.append(coloredCode(airport), " ", make("span", runways ? "" : "all", runways ? runways.join(" ") || "none" : "all"));
+      if (airport === airportId) tab.setAttribute("aria-current", "true");
+      tab.onclick = () => pickAirport(airport);
+      return tab;
+    }));
+    if (shown.length < airports.length) box.append(make("span", "all", shown.length ? "others: all" : "all runways"));
+    if (focused) box.querySelector(`[data-active="${CSS.escape(focused)}"]`)?.focus();
+  }
+
+  // Lines for the search: a position whose whole code was typed. An airport with the same code, such as COS,
+  // comes from the search itself, so its approach control is left out.
+  function findPositions(query) {
+    if (airportIn(CENTER, query)) return [];
+    return [[CENTER, `${SITE.centers[CENTER]} Center`], ...approaches.map(([code, name]) => [code, `${name} Approach`])]
+      .filter(([code]) => code === query).map(([code, name]) => {
+        const link = make("a");
+        link.href = location.hash || "#";
+        link.append(make("b", "", code), ` ${name} `, make("small", "", "Set up session"));
+        link.addEventListener("click", (event) => { event.preventDefault(); openSession(code); });
+        return link;
+      });
+  }
+
   // ---- Links and page start ----
   // Opens what the address asks for: ZDV.html#DEN or #KDEN for an airport, and
   // ZDV.html#DEN/iap/ils-or-loc-rwy-16l for a chart.
@@ -1257,18 +1549,19 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); checkExpiry(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionRow(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
-  // Every 5 minutes, for pages left open: the expiry warning, and pins and runway choices that run out.
-  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
+  // Every 5 minutes, for pages left open: the expiry warning, and pins, runway choices and sessions that run out.
+  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); drawSessionRow(); }, 5 * 60 * 1000);
 
   // What runs when the page opens. The first page uses the stored center next time.
   store.set(`${STORAGE_PREFIX}center`, CENTER);
-  setUpSearch(CENTER);
+  setUpSearch(CENTER, findPositions);
   drawCenterMenu();
   checkExpiry();
   readDarkChart();
   openFromLink();
   drawCodes();
+  drawSessionRow();
 })();

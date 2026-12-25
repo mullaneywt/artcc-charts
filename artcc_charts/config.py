@@ -79,7 +79,7 @@ CENTER_FOR_OTHER_FAA_CODE = {
 # the build prints a note about them.
 CHART_TYPES = [
     ("iap", "Approaches", "APP", {"IAP"}),
-    ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
+    ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA renamed STAR to STR
     ("dp", "Departures", "DEP", {"DP", "ODP", "DAU"}),  # DAU: the notes for RNAV departures, "RNAV DP AAUP"
     ("apd", "Diagram", "DIAG", {"APD"}),
     ("lah", "LAHSO", "LAHSO", {"LAH"}),
@@ -90,7 +90,8 @@ CHART_TYPES = [
 
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
 # The parts in braces are filled in when used: {cycle} is a cycle such as 2612, {date} is its
-# first day such as 26_Nov_2026, and {group} is APT (airports) or CLS_ARSP (airspace classes).
+# first day such as 26_Nov_2026, and {group} is APT (airports), CLS_ARSP (airspace
+# classes) or ATC (approach controls).
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"

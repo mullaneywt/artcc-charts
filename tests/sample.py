@@ -44,15 +44,30 @@ AIRPORTS = [  # state, city, name, ident, icao, center, class, records
     ("XX", "NOWHERE", "NOWHERE", "NWR", "", "", "", [record("APD", "AIRPORT DIAGRAM", "NWRAD.PDF")]),
 ]
 
+# The approach controls: D01 is a TRACON, COS is in the tower there, and ZDV is a center. The FAA writes a
+# sentence in place of a code for some airports. The first line is a heliport that DEN must win over.
+CONTROLS = """"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"
+"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"
+"DEN","H","NON-ATCT","DENVER HELIPORT","DENVER","COS","A"
+"D01","","TRACON","DENVER TRACON","DENVER","",""
+"COS","A","ATCT-TRACON","CITY OF COLORADO SPRINGS MUNI","COLORADO SPRINGS","COS","A"
+"AKO","A","ATCT","COLORADO PLAINS RGNL","AKRON","D01","T"
+"9V5","A","NON-ATCT","MODISETT","RUSHVILLE","D01","T"
+"CLE","A","ATCT","CLEVELAND-HOPKINS INTL","CLEVELAND","APCH/P CALL IS TORONTO","S"
+"ANC","A","ATCT","TED STEVENS ANCHORAGE INTL","ANCHORAGE","ZAN","C"
+"ZAN","","ARTCC","ANCHORAGE","ANCHORAGE","",""
+"""
+
 
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
-    """Write made-up versions of the three FAA files and return where each one is."""
+    """Write made-up versions of the four FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
         f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
-    files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip"}
+    files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
+             "control": folder / "atc.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
     # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
     rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
@@ -63,4 +78,6 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
     rows += [f'"{a[3]}",' + ",".join('"Y"' if a[6] == letter else '""' for letter in "BCD") for a in AIRPORTS]
     with zipfile.ZipFile(files["airspace"], "w") as archive:
         archive.writestr("CLS_ARSP.csv", "\n".join(rows))
+    with zipfile.ZipFile(files["control"], "w") as archive:
+        archive.writestr("ATC_BASE.csv", CONTROLS)
     return files

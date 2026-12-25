@@ -35,6 +35,8 @@
       <button id="search-clear" class="clear" title="Clear the search" aria-label="Clear the search">×</button>
       <div id="results" hidden></div>
     </div>
+    {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
+    <button id="session-button" aria-haspopup="dialog">Set up session</button>
   </div>
   <nav class="bar" aria-label="Airports">
 {# Airports in Class B, C and D, then the ECHO button if there are others. #}
@@ -54,6 +56,13 @@
 {% for a in echo_airports %}
     <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
+  </div>
+  {# Shown while a session runs: the active runways of its airports. #}
+  <div class="bar" id="session-row" role="group" aria-label="Session" hidden>
+    <span><b id="session-name"></b> active:</span>
+    <span id="session-active"></span>
+    <button class="text-button" id="session-change">Change</button>
+    <button class="text-button" id="session-end">End session</button>
   </div>
   <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
   <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
@@ -78,6 +87,39 @@
   {# The right side: the open chart. #}
   <section id="viewer" aria-label="Chart viewer"></section>
 </main>
+{# The window behind "Set up session". See "Session" in app.js, which fills in the positions and the airports.
+   The 12 hours are SESSION_MS there. #}
+<dialog id="session" aria-labelledby="session-title">
+  <div class="head">
+    <h2 id="session-title">Set up a session</h2>
+    <button id="session-close" aria-label="Close without saving">&times;</button>
+  </div>
+  <div class="body">
+    <h3>What are you working? <small>Pick one or more</small></h3>
+    <div class="positions">
+      <span>Center</span>
+      <div id="session-center"></div>
+      <span id="session-approaches-label">Approach</span>
+      <div id="session-approaches"></div>
+      <span>Tower</span>
+      <div>
+        <span id="session-towers"></span>
+        <form id="session-tower-form">
+          <input id="session-tower" placeholder="Airport, such as {{ main_airports[0].ident if main_airports else 'DEN' }}" aria-label="Add the tower of an airport" aria-describedby="session-tower-problem" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5">
+          <button>Add</button>
+        </form>
+        <span id="session-tower-problem" role="alert"></span>
+      </div>
+    </div>
+    <h3>Active runways <small id="session-help">Click an arrow for every runway that way, or pick them one by one</small></h3>
+    <div id="session-airports"></div>
+  </div>
+  <div class="foot">
+    <span>Kept for 12 hours. An airport with nothing picked shows every runway.</span>
+    <button class="action" id="session-cancel">Cancel</button>
+    <button class="action" id="session-start">Start session</button>
+  </div>
+</dialog>
 {# Turns a white chart dark, for the "Dark chart" button, in Chrome and Edge. style.css lays it over the PDF. It works on
    the picture of the browser's PDF viewer, because a page may not look inside a PDF from the FAA. #}
 <svg width="0" height="0" style="position: absolute" aria-hidden="true">

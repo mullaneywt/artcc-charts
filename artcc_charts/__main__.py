@@ -34,8 +34,9 @@ from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
 from .cycle import Cycle
 from .fetch import Connection, fetch_cycle, is_link, last_changed
-from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
-                    read_index, read_overrides)
+from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
+                    read_approach_controls, read_approach_overrides, read_index, read_overrides,
+                    sort_airports_into_centers)
 from .render import OTHER_PAGES, write_site
 
 # The repository folder.
@@ -652,6 +653,24 @@ def chart_list_changed(cycle: Cycle, previous: dict) -> bool:
     return not isinstance(built_from, int) or latest > built_from
 
 
+def read_positions(data: SiteData, path: Path | None) -> None:
+    """Add the approach controls to the data, for the session window. The site also works without them.
+
+    So a file that is missing, or that the FAA changed, only leaves a note in the log. The daily check in
+    check_formats.py opens an issue about it.
+    """
+    if not path:
+        return
+    try:
+        controls, names = read_approach_controls(path)
+    except RuntimeError as error:
+        print(f"Note: the site is built without approach controls: {error}")
+        return
+    for ident in add_approach_controls(data, controls, names, read_approach_overrides(ROOT / "approach-overrides.csv")):
+        print(f"Note: approach-overrides.csv has a line for {ident} that was not used. Either the FAA lists no charts "
+              "there, or it has no approach control with that code and the line gives no name for it")
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -722,6 +741,7 @@ def main() -> int:
             read_overrides(ROOT / "overrides.csv"),
         )
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
+        read_positions(data, files.get("control"))
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:
