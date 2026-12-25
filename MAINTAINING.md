@@ -94,7 +94,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
 | Add a page | Put its template in `templates/`, and its name in `OTHER_PAGES` in `render.py` |
 | Which center an airport is under | `overrides.csv` |
-| Which approach control an airport is under in **Set up session**, where VATSIM differs from the FAA | `approach-overrides.csv` |
+| Which approach control an airport is under in **Set up session**, where VATSIM differs from the FAA, such as the sectors of D01 | `approach-overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
 | How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
@@ -248,7 +248,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
-| `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line |
+| `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |
 | `unsafe cache folder`, `unsafe cached file` | Something inside `cache/` is a link to another place. Delete the link and run it again. `cache/` itself may be a link |
@@ -280,7 +280,7 @@ then **Run workflow**.
 | Metafile | The FAA's list of every chart |
 | NASR | The FAA's airport and airspace data |
 | Override | An airport we put under a different center than the FAA does |
-| Approach control | A TRACON such as D01, or the approach control in the tower of an airport, such as COS |
+| Approach control | A TRACON such as D01, or the approach control in the tower of an airport, such as COS. The GJT and PUB sectors of D01 count as their own |
 | Session | The positions and active runways set with **Set up session** |
 | Carried | In an offline copy, a chart kept from an earlier cycle because it did not change |
 | Template | A page with gaps, which `render.py` fills in |

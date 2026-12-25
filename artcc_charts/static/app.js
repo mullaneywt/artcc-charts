@@ -1437,7 +1437,9 @@
     const name = sessionName(session.positions);
     button.replaceChildren(make("b", "", name), " ", make("small", "", `${session.hoursLeft}h left`));
     byId("session-name").textContent = name;
-    const airports = airportsOf(session.positions).filter((airport) => hasChoice(airport) || session.positions.includes(airport + TOWER));
+    const covered = airportsOf(session.positions);
+    const picked = covered.filter((airport) => hasChoice(airport) || session.positions.includes(airport + TOWER));
+    const airports = picked.length ? picked : covered; // GJT approach has no runways to pick, but still a way to GJT
     const shown = airports.length > MANY_ACTIVE ? airports.filter(activeRunways) : airports;
     const box = byId("session-active");
     // The buttons are about to be replaced, so remember which one a keyboard user was on.

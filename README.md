@@ -30,7 +30,8 @@ flying or air traffic control.
   active runways of all their airports in one place. Clicking an arrow picks every runway in that
   direction. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
-  The airports of each approach control come from the FAA, so they may differ from VATSIM's.
+  The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
+  Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.

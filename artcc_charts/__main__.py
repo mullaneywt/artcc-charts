@@ -668,7 +668,7 @@ def read_positions(data: SiteData, path: Path | None) -> None:
         return
     for ident in add_approach_controls(data, controls, names, read_approach_overrides(ROOT / "approach-overrides.csv")):
         print(f"Note: approach-overrides.csv has a line for {ident} that was not used. Either the FAA lists no charts "
-              "there, or no approach control with that code")
+              "there, or it has no approach control with that code and the line gives no name for it")
 
 
 def main() -> int:

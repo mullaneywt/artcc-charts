@@ -343,44 +343,61 @@ def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, st
 
 
 def _read_pairs(path: Path, example: str) -> dict[str, str]:
-    """Read one of our own files with lines of 'airport,code'. Anything after a # is a comment."""
+    """Read one of our own files with lines of 'airport,code'. Anything after a # is a comment.
+
+    The part after the first comma is returned as it was written.
+    """
     if not path.exists():
         return {}
     pairs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.split("#")[0].strip()
         if line:
-            ident, comma, code = (part.strip().upper() for part in line.partition(","))
+            ident, comma, code = (part.strip() for part in line.partition(","))
             if not ident or not comma:
                 raise RuntimeError(f"{path.name}: write an airport, a comma and {example}, not {line!r}")
-            pairs[ident] = code
+            pairs[ident.upper()] = code
     return pairs
 
 
-def read_approach_overrides(path: Path) -> dict[str, str]:
-    """Airports to put under another approach control: lines of 'airport,approach control'."""
-    pairs = _read_pairs(path, "an approach control")
-    for ident, code in pairs.items():
+def read_approach_overrides(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Airports to put under another approach control: lines of 'airport,approach control,name'.
+
+    Returns the approach control of each airport, and the names. The name may be left out for an approach
+    control that the FAA has too. For example, {"PUB": "PUB"} and {"PUB": "Pueblo"}.
+    """
+    controls, names = {}, {}
+    for ident, rest in _read_pairs(path, "an approach control").items():
+        code, _, name = (part.strip() for part in rest.partition(","))
+        code = code.upper()
         if not APPROACH_CODE.fullmatch(code):
             raise RuntimeError(f"{path.name}: {code or 'nothing'} is not the code of an approach control, for {ident}")
-    return pairs
+        controls[ident] = code
+        if name:
+            names[code] = name
+    return controls, names
 
 
 def add_approach_controls(data: SiteData, controls: dict[str, str], names: dict[str, str],
-                          overrides: dict[str, str]) -> list[str]:
-    """Give each airport its approach control. Return the airports whose override could not be used."""
+                          overrides: tuple[dict[str, str], dict[str, str]]) -> list[str]:
+    """Give each airport its approach control. Return the airports whose override could not be used.
+
+    "overrides" is what read_approach_overrides returns. Its names win over the FAA's.
+    """
+    moves, own_names = overrides
+    names = names | own_names
     airports = {airport.ident: airport for group in data.centers.values() for airport in group}
-    # An override for an airport without charts, or to an approach control that the FAA does not have.
-    unused = sorted(ident for ident, code in overrides.items() if ident not in airports or code not in names)
+    # An override for an airport without charts, or to an approach control that has no name.
+    unused = sorted(ident for ident, code in moves.items() if ident not in airports or code not in names)
     for ident, airport in airports.items():
-        airport.approach = overrides[ident] if ident in overrides and ident not in unused else controls.get(ident, "")
+        airport.approach = moves[ident] if ident in moves and ident not in unused else controls.get(ident, "")
     data.approach_names = names
     return unused
 
 
 def read_overrides(path: Path) -> dict[str, str]:
     """Airports to move to another center: lines of 'airport,center'."""
-    moves = _read_pairs(path, "a center")
+    moves = {ident: center.upper() for ident, center in _read_pairs(path, "a center").items()}
     for center in moves.values():
         if center not in CENTERS:
             raise RuntimeError(f"{path.name}: {center} is not a center")
