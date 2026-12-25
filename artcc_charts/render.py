@@ -6,7 +6,8 @@ What write_site() puts in the site folder, with ZDV as the example center:
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
-    data/ZDV.js               window.CHARTS.ZDV: the charts of one center
+    data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
+                              window.APPROACHES.ZDV: its approach controls, for the session window
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -48,13 +49,13 @@ OTHER_PAGES = ("about.html", "preferences.html")
 INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
-def _script(target: Path, statement: str, value) -> None:
-    """Write data as a JavaScript file that a page can load."""
+def _script(target: Path, *parts: tuple[str, object]) -> None:
+    """Write data as a JavaScript file that a page can load. Each part is the start of a statement and its value."""
     # Script files, not JSON, so that the site also works opened from a folder.
     # ASCII output keeps every character valid inside a script.
     # These separators leave out the spaces, which makes the files smaller.
-    text = json.dumps(value, separators=(",", ":"))
-    target.write_text(f"{statement}{text};\n", encoding="utf-8")
+    lines = [f"{statement}{json.dumps(value, separators=(',', ':'))};\n" for statement, value in parts]
+    target.write_text("".join(lines), encoding="utf-8")
 
 
 def _version(*data) -> str:
@@ -77,6 +78,19 @@ def _version(*data) -> str:
 def _procedures(airport: Airport) -> list[list[str]]:
     """List an airport's procedures for the search, as [type, code, name]: first pages that have a code."""
     return [[c.type, c.code, c.name] for c in airport.charts if c.code and ", CONT." not in c.name]
+
+
+def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
+    """List a center's approach controls, as [code, name, airports], with the one with the most airports first.
+
+    Only airports in the row at the top of the page count: Class B, C and D, and those with a tower.
+    """
+    by_code: dict[str, list[str]] = {}
+    for airport in airports:
+        if airport.approach and airport.airspace_class != "E":
+            by_code.setdefault(airport.approach, []).append(airport.ident)
+    ordered = sorted(by_code.items(), key=lambda item: (-len(item[1]), item[0]))
+    return [[code, names.get(code, code), idents] for code, idents in ordered]
 
 
 def _add_policy(page: str) -> str:
@@ -167,11 +181,13 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                  for a in airports}
         for center, airports in data.centers.items()
     }
+    # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
+    approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts)
-    _script(out / "data" / "site.js", "window.SITE=", {**site, "version": version})
+    version = _version(site, airport_list, charts, approaches)
+    _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
-    _script(out / "data" / "airports.js", "window.AIRPORTS=", airport_list)
+    _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
 
     # ---- Pages ----
@@ -186,7 +202,10 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
               "version": version}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, and leaves the centers that are there already.
-        _script(out / "data" / f"{center}.js", f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center])
+        # The same for its approach controls, in window.APPROACHES.
+        _script(out / "data" / f"{center}.js",
+                (f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center]),
+                (f"(window.APPROACHES=window.APPROACHES||{{}}).{center}=", approaches[center]))
         written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],

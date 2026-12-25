@@ -1,0 +1,6 @@
+# Airports to list under a different approach control than the FAA does, in the "Set up session" window.
+# The FAA describes the real world, and VATSIM may do it another way.
+# One per line, airport then approach control, for example:
+# GJT,D01
+# Use the FAA identifier (DEN), not the ICAO code (KDEN), and the FAA's code of the approach control,
+# such as D01 or COS. Then rebuild with: python -m artcc_charts --force

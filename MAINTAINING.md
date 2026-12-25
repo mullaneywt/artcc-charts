@@ -94,9 +94,10 @@ to merge. Then do step 1, so that `dev` has it too.
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
 | Add a page | Put its template in `templates/`, and its name in `OTHER_PAGES` in `render.py` |
 | Which center an airport is under | `overrides.csv` |
+| Which approach control an airport is under in **Set up session**, where VATSIM differs from the FAA | `approach-overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
-| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the text that says "12 hours" in `runwayPanel` there |
+| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
@@ -165,6 +166,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
+| `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
@@ -193,8 +195,8 @@ The FAA changes its files from time to time. For example, arrivals had the chart
 
     python -m artcc_charts.check_formats
 
-It gets one of every kind of file the site uses: the chart index, the airport and airspace files, and
-a chart of each type. It checks that the parts we read are there, that codes and names are
+It gets one of every kind of file the site uses: the chart index, the airport, airspace and approach
+control files, and a chart of each type. It checks that the parts we read are there, that codes and names are
 written as before, that Denver still has the right facts, and that a page may still show the charts. It
 uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
 is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
@@ -216,11 +218,12 @@ What to do about an issue:
 
 | Message | Where to look |
 | --- | --- |
-| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports` or `read_airspace_classes` in `parse.py` |
+| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports`, `read_airspace_classes` or `read_approach_controls` in `parse.py` |
 | `unknown chart types` | `CHART_TYPES` in `config.py` |
 | `names of type ... do not have ...` | `static/app.js`: runways, approach kinds, revisions and later pages come from chart names |
 | `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
 | `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
+| `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
 ## If a build fails
@@ -244,6 +247,8 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
+| `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
+| `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |
 | `unsafe cache folder`, `unsafe cached file` | Something inside `cache/` is a link to another place. Delete the link and run it again. `cache/` itself may be a link |
@@ -275,5 +280,7 @@ then **Run workflow**.
 | Metafile | The FAA's list of every chart |
 | NASR | The FAA's airport and airspace data |
 | Override | An airport we put under a different center than the FAA does |
+| Approach control | A TRACON such as D01, or the approach control in the tower of an airport, such as COS |
+| Session | The positions and active runways set with **Set up session** |
 | Carried | In an offline copy, a chart kept from an earlier cycle because it did not change |
 | Template | A page with gaps, which `render.py` fills in |

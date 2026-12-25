@@ -1,12 +1,15 @@
 """The cycle dates, the FAA file reader, the checks and the build command."""
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import tempfile
 import unittest
+import zipfile
 from base64 import b64encode
 from datetime import datetime, timezone
 from pathlib import Path
@@ -243,6 +246,57 @@ class ParseTest(unittest.TestCase):
         """An override written with the ICAO code has no effect, so it is named."""
         self.assertEqual(load(sample.write(self.folder), {"DEN": "ZLC", "KCOS": "ZLC"}).unused_overrides, ["KCOS"])
 
+    def test_approach_controls(self):
+        """Airports get their approach control and its name. Centers, and sentences in place of a code, do not count."""
+        controls, names = parse.read_approach_controls(sample.write(self.folder)["control"])
+        self.assertEqual(controls, {"DEN": "D01", "COS": "COS", "AKO": "D01", "9V5": "D01"})
+        self.assertEqual(names, {"D01": "Denver", "COS": "Colorado Springs"})
+
+    def test_approach_control_names(self):
+        """Only the word for the kind of facility is taken off the name of a TRACON."""
+        for name, expected in (("ATLANTA LARGE TRACON", "ATLANTA"), ("BOSTON CONSOLIDATED TRACON", "BOSTON"),
+                               ("SEATTLE-TACOMA APPROACH CONTROL", "SEATTLE-TACOMA"),
+                               ("JOSHUA CONTROL FACILITY", "JOSHUA CONTROL FACILITY")):
+            self.assertEqual(parse.TRACON_WORDS.sub("", name), expected)
+
+    def test_approach_controls_in_the_data_file(self):
+        """A center's data file lists its approach controls, with the ECHO airports (9V5) left out."""
+        files = sample.write(self.folder)
+        data = load(files)
+        self.assertEqual(parse.add_approach_controls(data, *parse.read_approach_controls(files["control"]), {}), [])
+        render.write_site(data, self.folder / "site")
+        for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"]], ["COS", "Colorado Springs", ["COS"]]]), ("ZOB", [])):
+            line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[1]
+            self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), expected)
+
+    def test_approach_overrides(self):
+        """Our own lines win over the FAA's, and ones that match nothing are named."""
+        files = sample.write(self.folder)
+        data = load(files)
+        controls, names = parse.read_approach_controls(files["control"])
+        moves = self.folder / "approach-overrides.csv"
+        moves.write_text("# a comment\nako,cos\nCLE, D01 # why\nKDEN,D01\nDEN,X99\n")
+        unused = parse.add_approach_controls(data, controls, names, parse.read_approach_overrides(moves))
+        self.assertEqual(unused, ["DEN", "KDEN"])
+        found = {airport.ident: airport.approach for group in data.centers.values() for airport in group}
+        self.assertEqual(found, {"DEN": "D01", "COS": "COS", "AKO": "COS", "9V5": "D01", "CLE": "D01", "ANC": ""})
+        for wrong in ("DEN D01", "DEN,", ",D01", "DEN,DENVER"):
+            moves.write_text(wrong)
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "approach-overrides.csv"):
+                parse.read_approach_overrides(moves)
+
+    def test_site_is_built_without_approach_controls(self):
+        """A file that the FAA changed only leaves a note, because the charts do not depend on it."""
+        files = sample.write(self.folder)
+        with zipfile.ZipFile(files["control"], "w") as archive:
+            archive.writestr("ATC_BASE.csv", sample.CONTROLS.replace("APCH_P_PROVIDER", "PROVIDER"))
+        for path in (files["control"], None):
+            data, log = load(files), io.StringIO()
+            with contextlib.redirect_stdout(log):
+                cli.read_positions(data, path)
+            self.assertEqual(data.approach_names, {})
+            self.assertEqual("no longer has columns: APCH_P_PROVIDER" in log.getvalue(), bool(path))
+
     def test_pages_load_their_script_files_early(self):
         """Every page with a policy has a preload line for each of its script files, right after the policy."""
         data = load(sample.write(self.folder))
@@ -281,7 +335,7 @@ class CommandTest(unittest.TestCase):
             def fetch_from(cycle, cache):
                 """Give the files where the build looks for them, without downloading any."""
                 return {key: cache / cycle.id / name for key, name in
-                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"))}
+                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"), ("control", "atc.zip"))}
 
             argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
             with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
@@ -694,7 +748,7 @@ class FetchTest(unittest.TestCase):
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
-        for wrong in (None, "metafile", "airports", "airspace"):
+        for wrong in (None, "metafile", "airports", "airspace", "control"):
             with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
                 if wrong:
@@ -706,6 +760,25 @@ class FetchTest(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, files[wrong].name):
                         fetch.fetch_cycle(Cycle.at(NOW), Path(name))
                 self.assertFalse(files[wrong].exists())
+
+    def test_only_the_approach_controls_may_be_missing(self):
+        """The site can be built without the list of approach controls, but not without the other files."""
+        for gone in ("metafile", "airports", "airspace", "control"):
+            with self.subTest(gone=gone), tempfile.TemporaryDirectory() as name:
+                files = sample.write(Path(name) / "2612")
+
+                def answer(url, target, missing=files[gone]):
+                    """Say that the FAA does not have this one file."""
+                    if target == missing:
+                        raise fetch.NotAtFAA("no such file")
+                    return target
+
+                with mock.patch.object(fetch, "download", side_effect=answer), contextlib.redirect_stdout(io.StringIO()):
+                    if gone == "control":
+                        self.assertEqual(set(fetch.fetch_cycle(Cycle.at(NOW), Path(name))), {"metafile", "airports", "airspace"})
+                    else:
+                        with self.assertRaises(fetch.NotAtFAA):
+                            fetch.fetch_cycle(Cycle.at(NOW), Path(name))
 
 
 if __name__ == "__main__":

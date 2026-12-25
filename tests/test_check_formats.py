@@ -39,6 +39,8 @@ INDEX = XML.format(cycle="2612", cycle_name="cycle", states=(
     f'icao_ident="KDEN">{CHARTS}</airport_name></city_name></state_code>'))
 AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"\n'
             '"DEN","A","ZDV","ATCT"\n"CLE","A","ZOB","ATCT-TRACON"\n"9V5","A","ZDV","NON-ATCT"\n')
+CONTROL = ('"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"\n'
+           '"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"\n"D01","","TRACON","DENVER TRACON","DENVER","",""\n')
 AIRSPACE = ('"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"\n'
             '"DEN","Y","",""\n"COS","","Y",""\n"FNL","","","Y"\n')
 
@@ -48,6 +50,8 @@ SMALL_LIMITS = {
     "MIN_CHARTS": dict.fromkeys(check_formats.MIN_CHARTS, 1),
     "MIN_TOWERED": 2,
     "MIN_IN_CLASS": {"B": 1, "C": 1, "D": 1},
+    "MIN_APPROACH_CONTROLS": 1,
+    "MIN_WITH_APPROACH_CONTROL": 1,
 }
 
 
@@ -105,6 +109,8 @@ class CheckFormatsTest(unittest.TestCase):
         self.assertEqual(found + check_formats.check_airports(path, {"DEN", "9V5"}), [])
         found, path = self.csv("airspace", AIRSPACE)
         self.assertEqual(found + check_formats.check_airspace(path), [])
+        found, path = self.csv("control", CONTROL)
+        self.assertEqual(found + check_formats.check_approach_controls(path), [])
 
     def test_changes_in_the_index(self):
         """Each change to the chart index is noticed, and the message names it."""
@@ -156,6 +162,17 @@ class CheckFormatsTest(unittest.TestCase):
         found, path = self.csv("airspace", AIRSPACE.replace('"Y"', '"YES"'))
         self.assertIn("new values in CLASS_B_AIRSPACE of CLS_ARSP.csv: 'YES' (1)", found[0])
         self.assertIn("only 0 Class B airports, expected at least 1", check_formats.check_airspace(path))
+
+    def test_changes_in_the_approach_control_file(self):
+        """A renamed column, a new kind of facility and codes written another way are noticed."""
+        self.assertIn("no longer has columns: APCH_P_PROVIDER",
+                      self.csv("control", CONTROL.replace("APCH_P_PROVIDER", "PROVIDER"))[0][0])
+        self.assertIn("new values in FACILITY_TYPE of ATC_BASE.csv: 'APPROACH' (1)",
+                      self.csv("control", CONTROL.replace('"TRACON"', '"APPROACH"'))[0][0])
+        _, path = self.csv("control", CONTROL.replace('"D01","T"', '"DENVER","T"'))
+        found = "\n".join(check_formats.check_approach_controls(path))
+        for message in ("only 0 approach controls", "only 0 airports have", "does not have DEN under D01"):
+            self.assertIn(message, found)
 
     def test_charts_must_open_inside_a_page(self):
         """A chart that a browser would not show in a page is noticed."""
@@ -227,7 +244,8 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch("sys.argv", ["check", "--cache", name, "--report", str(report)]))
             patches.enter_context(mock.patch.object(check_formats, "datetime", mock.Mock(now=lambda _: now)))
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
-            for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace", "check_pdfs"):
+            for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
+                          "check_approach_controls", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
             patches.enter_context(mock.patch.object(check_formats, "check_index", return_value=list(check_index)))
@@ -248,15 +266,15 @@ class GetFilesTest(unittest.TestCase):
         raise RuntimeError(f"could not download {url}")
 
     def test_coming_cycle_is_checked_first(self):
-        """With everything posted, only the coming cycle's three files are asked for."""
+        """With everything posted, only the coming cycle's four files are asked for."""
         ended, report, asked = self.run_main(lambda url: None)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 3))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 4))
         self.assertTrue(all("2613" in url or "24_Dec_2026" in url for url in asked))
 
     def test_current_file_stands_in_for_one_not_posted(self):
         """A chart index that is not posted yet is normal, until just before its cycle starts."""
         ended, report, asked = self.run_main(self.not_posted)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 4))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 5))
         self.assertIn("/2612/", asked[1])
         ended, report, _ = self.run_main(self.not_posted, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)

@@ -2,8 +2,8 @@
 
     python -m artcc_charts.check_formats
 
-It gets one of each kind of file the site uses (the chart index, the airport and airspace files, and
-a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
+It gets one of each kind of file the site uses (the chart index, the airport, airspace and approach control
+files, and a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
 
@@ -35,7 +35,7 @@ from .config import CENTERS, CHART_BASE, CHART_TYPES
 from .cycle import Cycle
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
 from .parse import (IDENT, PDF_NAME, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
-                    read_csv, read_index, read_index_xml)
+                    read_approach_controls, read_csv, read_index, read_index_xml)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -101,13 +101,25 @@ CSV_FILES = {
         "CLASS_C_AIRSPACE": "Y?",
         "CLASS_D_AIRSPACE": "Y?",
     }),
+    "control": ("ATC_BASE.csv", {
+        "FACILITY_ID": IDENT.pattern,
+        "SITE_TYPE_CODE": "[ABCGHU]?",  # as above, or empty for a TRACON or a center
+        "FACILITY_TYPE": "NON-ATCT|ATCT(-.+)?|TRACON|ARTCC|CERAP",
+        "FACILITY_NAME": ".+",
+        "CITY": ".*",
+        "APCH_P_PROVIDER": ".*",  # a code, but the FAA writes a sentence for a few
+        "APCH_P_PROV_TYPE_CD": "[ACST]?",  # tower with approach control, center, something else, TRACON
+    }),
 }
 MIN_TOWERED = 500  # airports with a control tower. 737
 MIN_IN_CLASS = {"B": 25, "C": 80, "D": 350}  # airports of each airspace class. 37, 122 and 552
+MIN_APPROACH_CONTROLS = 150  # approach controls that work at least one airport. 203
+MIN_WITH_APPROACH_CONTROL = 1500  # airports that have one. 2,005
 MIN_MATCHED = 0.97  # share of airports with charts that are in the airport file. 1.00
 
 # An airport whose facts do not change, to see that every file is still read the right way round.
 KNOWN_AIRPORT, KNOWN_ICAO, KNOWN_CENTER, KNOWN_CLASS = "DEN", "KDEN", "ZDV", "B"
+KNOWN_APPROACH, KNOWN_APPROACH_NAME = "D01", "Denver"
 
 # The FAA posts the airport files about a month early, and the chart index one to three weeks early.
 # A file still missing this long before its cycle starts is reported.
@@ -269,7 +281,7 @@ def _check_records(records: list[ET.Element]) -> list[str]:
     return found
 
 
-# ---- The airport and airspace files ----
+# ---- The airport, airspace and approach control files ----
 
 def check_csv(name: str, path: Path) -> list[str]:
     """List the columns that are gone from an airport file, and the values we have not seen before."""
@@ -313,6 +325,20 @@ def check_airspace(path: Path) -> list[str]:
              for letter, fewest in MIN_IN_CLASS.items() if counts[letter] < fewest]
     if classes.get(KNOWN_AIRPORT) != KNOWN_CLASS:
         found.append(f"the airspace file does not have {KNOWN_AIRPORT} in Class {KNOWN_CLASS}")
+    return found
+
+
+def check_approach_controls(path: Path) -> list[str]:
+    """List what is wrong with the approach controls. Without them the session window offers fewer positions."""
+    controls, names = read_approach_controls(path)
+    found = []
+    if len(names) < MIN_APPROACH_CONTROLS:
+        found.append(f"only {len(names)} approach controls, expected at least {MIN_APPROACH_CONTROLS}")
+    if len(controls) < MIN_WITH_APPROACH_CONTROL:
+        found.append(f"only {len(controls)} airports have an approach control, expected at least {MIN_WITH_APPROACH_CONTROL}")
+    if controls.get(KNOWN_AIRPORT) != KNOWN_APPROACH or names.get(KNOWN_APPROACH) != KNOWN_APPROACH_NAME:
+        found.append(f"the approach control file does not have {KNOWN_AIRPORT} under {KNOWN_APPROACH}, "
+                     f"with the name {KNOWN_APPROACH_NAME}")
     return found
 
 
@@ -380,7 +406,8 @@ def check_all(now: datetime, cache: Path) -> list[str]:
         except RuntimeError:
             pass  # in the list already
     # What an airport file means is only looked at once its columns are right.
-    for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("airspace", check_airspace)):
+    for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("airspace", check_airspace),
+                        ("control", check_approach_controls)):
         if name in files:
             path = files[name][1]
             odd = check_csv(name, path)

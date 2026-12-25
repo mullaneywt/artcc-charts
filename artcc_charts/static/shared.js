@@ -4,7 +4,7 @@
 // The pages load their scripts in this order, and each uses what the ones before it made:
 //   head.html (in the page)  STORAGE_PREFIX, the start of every storage key, and applyLook()
 //   data/site.js             SITE: the cycle, the chart types and the centers
-//   data/ZDV.js              CHARTS.ZDV, only on a center's page
+//   data/ZDV.js              CHARTS.ZDV and APPROACHES.ZDV, only on a center's page
 //   shared.js                This file
 //   app.js or index.js       The page itself
 // The Preferences page does not load this file. preferences.js has its own storage code.
@@ -87,8 +87,9 @@ const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replac
 // ---- Search ----
 // Finds airports by code, name or city, and departures and arrivals by their short code, such as BAYLR6.
 // Those in "here" come first. Without it, as on the first page, centers are found too.
+// "findMore" can add lines above all others: it gets what was typed and returns a list of links.
 // Both pages need elements with the ids "search", "search-clear" and "results".
-function setUpSearch(here) {
+function setUpSearch(here, findMore = () => []) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
   // The query the visible results were found for, and an Enter waiting for the first load.
@@ -230,7 +231,7 @@ function setUpSearch(here) {
     // Whole codes come before the centers: DEN is the airport, not Denver Center.
     const found = [...findAirports(query), ...findProcedures(query)].sort(byOrder);
     const linksWhere = (test) => found.filter(test).slice(0, MAX_RESULTS).map(({ link }) => link());
-    const links = [...linksWhere(({ tier }) => tier !== PARTIAL), ...centerLinks(query), ...linksWhere(({ tier }) => tier === PARTIAL)].slice(0, MAX_RESULTS);
+    const links = [...findMore(query), ...linksWhere(({ tier }) => tier !== PARTIAL), ...centerLinks(query), ...linksWhere(({ tier }) => tier === PARTIAL)].slice(0, MAX_RESULTS);
     links.forEach((link, index) => {
       link.onclick = close;
       link.id = `result-${index}`;
@@ -259,6 +260,7 @@ function setUpSearch(here) {
     const at = links.findIndex((a) => a.classList.contains("selected"));
     if (event.key === "Escape") close();
     else if (event.key === "Enter") {
+      event.preventDefault(); // or a window opened by the result would get this key press too, on its first button
       // The results may still be on their way, most of all on the first search, which loads the airports.
       if (shownFor === typed()) links[at]?.click(); else openWhenFound = Boolean(typed());
     }
