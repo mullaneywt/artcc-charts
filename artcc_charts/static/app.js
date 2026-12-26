@@ -1387,11 +1387,17 @@
   }
   byId("session-tower-form").onsubmit = (event) => { event.preventDefault(); if (addTower()) byId("session-tower").focus(); };
 
+  // Forgets the runway choices of these airports, so that every runway shows.
+  const showEveryRunway = (airports) => airports.forEach((airport) => store.remove(RUNWAYS_OFF_KEY + airport));
+
   // Stores the positions, and the runways of all their airports, for the next 12 hours.
   byId("session-start").onclick = () => {
     if (!addTower()) return; // a code was typed but not added yet
     const expires = Date.now() + SESSION_MS;
-    for (const airport of airportsOf(draft.positions).filter(hasChoice)) {
+    const airports = airportsOf(draft.positions);
+    // Airports that the session no longer covers show every runway again, as after End session.
+    showEveryRunway(airportsOf(savedSession()?.positions ?? []).filter((airport) => !airports.includes(airport)));
+    for (const airport of airports.filter(hasChoice)) {
       const picks = picksOf(airport);
       const off = picks.length ? landingRunways(airport).filter((runway) => !picks.includes(runway)) : [];
       // Approaches without a runway stay off if the wheel switched them off.
@@ -1414,7 +1420,7 @@
   byId("session-change").onclick = () => openSession();
   // Ends the session, and switches on every runway of its airports again.
   byId("session-end").onclick = () => {
-    for (const airport of airportsOf(savedSession()?.positions ?? [])) store.remove(RUNWAYS_OFF_KEY + airport);
+    showEveryRunway(airportsOf(savedSession()?.positions ?? []));
     store.remove(SESSION_KEY);
     drawCharts();
     drawSessionRow();
