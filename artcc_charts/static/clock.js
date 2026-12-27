@@ -9,6 +9,10 @@
 //
 // If the server cannot be asked, as in a copy opened from a folder, the clock shows the computer's own time
 // with the words "device clock" beside it.
+//
+// Other code gets the time from zuluTime(), below: the warning about expired charts, the dates at the bottom of
+// every page, and the age of a weather report. The event "zulutime" on the document says that the server was
+// asked, so that they look again. The About and Preferences pages load this file only for that, and have no clock to show.
 (() => {
   const CHECK_AGAIN_MS = 30 * 60 * 1000; // how often to ask the server again, because computer clocks drift
   const RETRY_MS = 30 * 1000; // how soon to try again when it did not answer
@@ -17,6 +21,7 @@
   const MAX_QUESTIONS = 5; // or after this many tries
   const JUMP_MS = 300; // the computer's clock was changed if it moves this much against the browser's timer
 
+  // Both are null on a page without a clock.
   const face = document.getElementById("clock-time");
   const note = document.getElementById("clock-note");
   // What to add to the computer's clock to get the right time, in milliseconds. null until it is known.
@@ -32,6 +37,11 @@
   const clockAgainstTimer = () => Date.now() - performance.now();
   let lastSeen = clockAgainstTimer();
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+  // The right time in milliseconds, like Date.now(). It is the computer's own time if the server cannot be
+  // asked, and undefined during the first moments, while it is not known which of the two it will be.
+  window.zuluTime = () => correction === null && !failed ? undefined : Date.now() + (correction ?? 0);
+  const tellOthers = () => document.dispatchEvent(new Event("zulutime"));
 
   // Asks our server for the time, and gives the correction.
   // The Date header has whole seconds only, so one answer can be a second off. But each answer sets limits:
@@ -69,7 +79,7 @@
     try {
       // From a folder there is no server, and browsers do not allow the question.
       if (location.protocol === "file:") throw new Error("no server");
-      correction = await askServer((rough) => { if (correction === null) { correction = rough; draw(); } });
+      correction = await askServer((rough) => { if (correction === null) { correction = rough; draw(); tellOthers(); } });
       failed = false;
       nextCheck = performance.now() + CHECK_AGAIN_MS;
     } catch {
@@ -78,6 +88,7 @@
     }
     checking = false;
     draw();
+    tellOthers();
   }
 
   // Shows the time, and comes back when the next second starts.
@@ -87,12 +98,17 @@
     if (Math.abs(seen - lastSeen) > JUMP_MS) { correction = null; failed = false; nextCheck = 0; }
     lastSeen = seen;
     const now = Date.now() + (correction ?? 0);
+    if (face) drawFace(now);
+    drawTimer = setTimeout(draw, 1005 - now % 1000); // 5 ms late, because timers can go off a little early
+    if (performance.now() >= nextCheck) check();
+  }
+
+  // Writes the time on the page.
+  function drawFace(now) {
     // Until the first answer, dashes and not a time that may be wrong. toISOString gives 2026-12-27T00:10:30.000Z.
     const [hours, minutes, seconds] = new Date(now).toISOString().slice(11, 19).split(":");
     face.textContent = correction === null && !failed ? "----/--" : `${hours}${minutes}/${seconds}`;
     note.hidden = !failed;
-    drawTimer = setTimeout(draw, 1005 - now % 1000); // 5 ms late, because timers can go off a little early
-    if (performance.now() >= nextCheck) check();
   }
 
   window.addEventListener("online", () => { nextCheck = 0; draw(); });

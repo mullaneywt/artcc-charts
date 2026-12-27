@@ -24,7 +24,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
-| `artcc_charts/static/clock.js` | The Zulu clock. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
+| `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
@@ -176,7 +176,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |
-| `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours |
+| `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours, by the computer's own clock |
 
 Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
 during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
