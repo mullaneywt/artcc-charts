@@ -564,7 +564,7 @@
     airportId = filter = null;
     document.title = PAGE_TITLE;
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
-    for (const id of ["heading", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
+    for (const id of ["heading", "weather", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
     clearFind();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
@@ -597,6 +597,23 @@
     const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
     byId("heading").replaceChildren(make("span", airspace, displayCode(CENTER, airportId)), ` - ${window.CHARTS[CENTER][airportId].name}`);
     byId("heading").hidden = false;
+    drawWeatherLink();
+  }
+
+  // The drawing on the weather link: the sun behind a cloud.
+  const WEATHER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13.5a2.8 2.8 0 0 1-.2-5.6 3.9 3.9 0 0 1 7.4 1 2.35 2.35 0 0 1-.3 4.6zM3.1 6.6A2.9 2.9 0 0 1 8 4.2M5.6 1v.8M1.9 2.5l.6.6M.6 6.1h.8M9.3 2.5l-.6.6"/></svg>';
+  // The link beside the name, to the airport's METAR and TAF at the Aviation Weather Center, in a new tab. That site finds
+  // airports only by ICAO code (KDEN, PANC), so one without a code gets no link. An airport can have a code and
+  // no weather station. The FAA's data does not say so reliably, and the other site then shows no report.
+  function drawWeatherLink() {
+    const link = byId("weather");
+    const { icao } = window.CHARTS[CENTER][airportId];
+    link.hidden = !icao;
+    if (!icao) return;
+    link.href = `https://aviationweather.gov/data/metar/?ids=${encodeURIComponent(icao)}&taf=1`;
+    link.title = `METAR and TAF for ${icao}, at aviationweather.gov`;
+    link.setAttribute("aria-label", `METAR and TAF for ${icao}, at aviationweather.gov, in a new tab`);
+    link.innerHTML = WEATHER_ICON;
   }
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.

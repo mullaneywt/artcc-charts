@@ -72,6 +72,8 @@
   <section id="list" aria-label="Charts" tabindex="-1">
     <div class="airport">
       <h1 id="heading" hidden></h1>
+      {# Opens the airport's METAR and TAF. app.js adds the address and the drawing, and hides it at airports without an ICAO code. #}
+      <a id="weather" target="_blank" rel="noopener" hidden></a>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
     {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
