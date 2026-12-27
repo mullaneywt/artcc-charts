@@ -105,6 +105,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
 | The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
+| How the wind picks runways in **Set up session**, or the 5 knots below which it does not | `readWind` and `CALM_KNOTS` in `static/app.js`, and the text in `README.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
@@ -222,11 +223,12 @@ What to do about an issue:
 
 | Message | Where to look |
 | --- | --- |
-| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports`, `read_airspace_classes` or `read_approach_controls` in `parse.py` |
+| `... have no <...>`, `no longer has columns` | `read_index`, `read_airports`, `read_airspace_classes`, `read_runway_headings` or `read_approach_controls` in `parse.py` |
 | `unknown chart types` | `CHART_TYPES` in `config.py` |
 | `names of type ... do not have ...` | `static/app.js`: runways, approach kinds, revisions and later pages come from chart names |
 | `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
 | `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
+| `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
 | `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
@@ -252,6 +254,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
+| `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |
 | `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |

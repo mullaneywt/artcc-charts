@@ -28,7 +28,9 @@ flying or air traffic control.
   all runways** brings them back sooner.
 - **Sessions.** Click **Set up session**, pick the positions you work, such as D01 or ZDV, and set the
   active runways of all their airports in one place. Clicking an arrow picks every runway in that
-  direction. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
+  direction. The runways that best match the wind in VATSIM's METAR are picked for you, with the wind
+  shown, and you can change them before you start. With calm, light (under 5 knots) or variable wind, or
+  without a recent METAR, every runway stays on. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.

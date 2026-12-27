@@ -36,6 +36,7 @@ from .cycle import Cycle
 from .fetch import Connection, fetch_cycle, is_link, last_changed
 from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
+                    read_runway_headings,
                     sort_airports_into_centers)
 from .render import OTHER_PAGES, write_site
 
@@ -671,6 +672,21 @@ def read_positions(data: SiteData, path: Path | None) -> None:
               "there, or it has no approach control with that code and the line gives no name for it")
 
 
+def read_headings(data: SiteData, path: Path) -> None:
+    """Add the direction of the runways to the data, to pick the ones into the wind in the session window.
+
+    The site also works without them, so a change by the FAA only leaves a note, as in read_positions.
+    """
+    try:
+        headings = read_runway_headings(path)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the directions of runways: {error}")
+        return
+    for airports in data.centers.values():
+        for airport in airports:
+            airport.headings = headings.get(airport.ident, {})
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -742,6 +758,7 @@ def main() -> int:
         )
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
         read_positions(data, files.get("control"))
+        read_headings(data, files["airports"])
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

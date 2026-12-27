@@ -53,7 +53,8 @@ In the browser, a center page such as `ZDV.html` loads, in order, the script ins
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
-and the wind and altimeter in `app.js`, which come from VATSIM and are left out when it does not answer.
+and the METARs in `app.js` (the wind beside an airport, and the runways that `Set up session` picks), which come
+from VATSIM and are left out when it does not answer.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
