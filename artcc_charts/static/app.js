@@ -1397,11 +1397,15 @@
     if (groups.length > 1 && parseInt(groups[0][0], 10) === 1 && parseInt(groups.at(-1)[0], 10) >= 35) groups[0].unshift(...groups.pop());
     return groups;
   }
-  // The way to land on such a group, in degrees. 36 counts as 0 beside 01.
-  const landingHeading = (runways) => runways.reduce((sum, runway) => {
-    const number = parseInt(runway, 10);
-    return sum + (number > 18 && parseInt(runways.at(-1), 10) < 18 ? number - 36 : number) * 10;
-  }, 0) / runways.length;
+  // The way to land on such a group, in true degrees, for its arrow. The runway numbers are magnetic, which is 8
+  // degrees off at DEN, so they only stand in where the FAA lists no direction for any runway of the group.
+  function landingHeading(airport, runways) {
+    const listed = runways.map((runway) => headings[airport]?.[runway]).filter((degrees) => degrees !== undefined);
+    const all = listed.length ? listed : runways.map((runway) => parseInt(runway, 10) * 10);
+    // The average, counted from the first one, so that 359 and 1 give 0 and not 180.
+    const [first] = all;
+    return first + all.reduce((sum, degrees) => sum + (degrees - first + 540) % 360 - 180, 0) / all.length;
+  }
   const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
   const ARROW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2M3 7l5-5 5 5"/></svg>';
 
@@ -1520,7 +1524,7 @@
     directions.append(...directionsOf(landingRunways(airport)).map((runways) => {
       const box = make("span", "direction");
       const allOn = runways.every((runway) => picks.includes(runway));
-      const heading = landingHeading(runways);
+      const heading = landingHeading(airport, runways);
       const arrow = make("button");
       arrow.innerHTML = ARROW_ICON;
       arrow.firstChild.style.transform = `rotate(${heading}deg)`;
