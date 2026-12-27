@@ -1237,7 +1237,7 @@
     drawEcho();
     drawNotSaved();
   };
-  // The pinned and recent ECHO airports, and the "Pin airport" button beside the heading.
+  // The pinned and recent ECHO airports, and the pin at the right end of the heading.
   function drawEcho() {
     const box = byId("echo-recent");
     if (!box) return; // no ECHO airports in this center
@@ -1264,14 +1264,15 @@
     box.replaceChildren(...tabs);
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 
-    // The button beside the heading: hidden, "Pin airport", "Pinned 12h" or "Pinned".
+    // The pin of the open airport. It has no words, so its label for screen readers says what the tooltip says.
     const button = byId("pin-airport");
     const pin = pins.find((p) => p.airport === airportId);
     button.hidden = !isEcho(airportId);
     button.className = `set-pin ${!pin ? "" : pin.expires ? "on short" : "on long"}`;
     button.innerHTML = PIN_ICON;
-    button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
-    button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
+    button.title = !pin ? "Pin airport for 12 hours"
+      : pin.expires ? `Airport pinned, ${hoursLeft(pin)}h left. Click to keep it` : "Airport pinned until removed. Click to remove";
+    button.setAttribute("aria-label", button.title);
   }
 
   // ---- Center menu ----
