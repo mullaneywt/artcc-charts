@@ -35,6 +35,8 @@ flying or air traffic control.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
+- **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
+  [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.

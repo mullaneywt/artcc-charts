@@ -11,6 +11,7 @@
 //   ---- Runways in use              The wheel that hides the approaches to some runways
 //   ---- Finding a chart             The box that finds a chart by its name
 //   ---- Current page state          Which airport and chart are open, and drawing the chart list
+//   ---- Weather                     The windsock, and its window with the METAR and TAF
 //   ---- Chart viewer                Opening a PDF
 //   ---- Pins                        Short-term and long-term pins
 //   ---- Recent charts               The row of charts opened last
@@ -566,6 +567,7 @@
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
     for (const id of ["heading", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
     clearFind();
+    drawWeather();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
 
@@ -597,7 +599,60 @@
     const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
     byId("heading").replaceChildren(make("span", airspace, displayCode(CENTER, airportId)), ` - ${window.CHARTS[CENTER][airportId].name}`);
     byId("heading").hidden = false;
+    drawWeather();
   }
+
+  // ---- Weather ----
+  // The windsock beside the airport name opens its METAR and TAF from the Aviation Weather Center, in a window
+  // over the chart viewer. That site does not let other websites read its data, but its page may be shown inside
+  // ours, so the window holds that page. If it ever refuses, the window's own link to it still works.
+  const WEATHER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1v14M2.5 2.5 14 4.5v3l-11.5 2M6.5 3.2v5.6M10.3 3.9v4.2"/></svg>';
+  byId("weather").innerHTML = WEATHER_ICON;
+  // Shows the windsock for the open airport, and moves an open window along to it. The other site finds airports
+  // only by ICAO code (KDEN, PANC), so one without a code gets no windsock. An airport can have a code but
+  // no weather station. The FAA's data does not say so reliably, and the window then shows no report.
+  function drawWeather() {
+    const link = byId("weather");
+    const icao = airportId && window.CHARTS[CENTER][airportId].icao;
+    link.hidden = !icao;
+    if (!icao) { closeWeather(); return; }
+    link.href = `https://aviationweather.gov/data/metar/?ids=${encodeURIComponent(icao)}&taf=1`;
+    link.title = `METAR and TAF for ${icao}`;
+    link.setAttribute("aria-label", link.title);
+    if (byId("weather-window").open) fillWeather();
+  }
+  // Puts the open airport's page in the window, unless it is there already.
+  function fillWeather() {
+    const { href, title } = byId("weather");
+    if (byId("weather-page").querySelector("iframe")?.src === href) return;
+    byId("weather-title").textContent = title;
+    byId("weather-tab").href = href;
+    const frame = make("iframe");
+    frame.title = `${title}, from aviationweather.gov`;
+    // The page may run its scripts and open new tabs, but not send our own page elsewhere.
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox");
+    frame.src = href;
+    byId("weather-page").replaceChildren(frame);
+  }
+  // Closes the window and takes the page out of it, because that page keeps asking for new reports.
+  function closeWeather() {
+    const hadFocus = byId("weather-window").contains(document.activeElement);
+    byId("weather-window").close();
+    byId("weather-page").replaceChildren();
+    byId("weather").setAttribute("aria-expanded", "false");
+    if (hadFocus) byId("weather").focus();
+  }
+  byId("weather").onclick = (event) => {
+    // On a phone there is no room for the window, so the link opens a new tab, as it does with Ctrl held.
+    if (phone.matches || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (byId("weather-window").open) { closeWeather(); return; }
+    fillWeather();
+    byId("weather-window").show(); // not showModal, so that charts can be opened while it is up
+    byId("weather").setAttribute("aria-expanded", "true");
+  };
+  byId("weather-close").onclick = closeWeather;
+  byId("weather-window").onkeydown = (event) => { if (event.key === "Escape") closeWeather(); };
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.
   // An airport without any charts of the default type shows all of its charts.

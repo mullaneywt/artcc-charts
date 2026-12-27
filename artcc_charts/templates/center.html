@@ -72,6 +72,8 @@
   <section id="list" aria-label="Charts" tabindex="-1">
     <div class="airport">
       <h1 id="heading" hidden></h1>
+      {# The windsock. app.js adds the address and the drawing, and hides it at airports without an ICAO code. #}
+      <a id="weather" target="_blank" rel="noopener" aria-expanded="false" hidden></a>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
     {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
@@ -86,6 +88,15 @@
   </section>
   {# The right side: the open chart. #}
   <section id="viewer" aria-label="Chart viewer"></section>
+  {# The window behind the windsock, over the viewer. See "Weather" in app.js, which adds the page inside it. #}
+  <dialog id="weather-window" aria-labelledby="weather-title">
+    <div class="head">
+      <h2 id="weather-title"></h2>
+      <a id="weather-tab" target="_blank" rel="noopener">Open in a new tab</a>
+      <button id="weather-close" aria-label="Close the weather">&times;</button>
+    </div>
+    <div id="weather-page"></div>
+  </dialog>
 </main>
 {# The window behind "Set up session". See "Session" in app.js, which fills in the positions and the airports.
    The 12 hours are SESSION_MS there. #}

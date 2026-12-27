@@ -169,6 +169,7 @@ class ParseTest(unittest.TestCase):
             policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
             self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
+            self.assertIn("frame-src https://aeronav.faa.gov https://aviationweather.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.
             for tag in re.findall(r"<script\b[^>]*>", text):
                 self.assertRegex(tag, r'^<script( src="[\w./-]+\?v=[0-9a-f]{12}")?>$', page.name)
