@@ -52,7 +52,8 @@ In the browser, a center page such as `ZDV.html` loads, in order, the script ins
 `data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `app.js` and `clock.js`. These are
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
-The one exception is `clock.js`, which asks our own server for the time and falls back to the computer's clock.
+The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
+and the wind and altimeter in `app.js`, which come from VATSIM and are left out when it does not answer.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -70,7 +71,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in
