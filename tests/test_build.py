@@ -337,6 +337,8 @@ class ParseTest(unittest.TestCase):
             text = page.read_text(encoding="utf-8")
             self.assertNotIn(render.PRELOAD_MARK, text, page.name)
             files = re.findall(r'<script src="([^"]+)"></script>', text)
+            # The dates in the footer and the warning about expired charts need the right time on every page.
+            self.assertTrue(any(src.startswith("clock.js?") for src in files), page.name)
             lines = "".join(f'\n<link rel="preload" href="{src}" as="script">' for src in files)
             # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
             self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)

@@ -663,9 +663,11 @@
       for (const icao of codes) reports.get(icao).asked = 0;
     }
   }
+  // The time from our server, or the computer's own while that is not known. See static/clock.js.
+  const rightNow = () => window.zuluTime?.() ?? Date.now();
   // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
   function reportTime([day, hour, minute]) {
-    const now = new Date();
+    const now = new Date(rightNow());
     const time = (month) => Date.UTC(now.getUTCFullYear(), month, day, hour, minute);
     const thisMonth = time(now.getUTCMonth());
     return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
@@ -680,7 +682,7 @@
       metar, time,
       wind: main.match(/ ((?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)) /)?.[1],
       altimeter: `${main} `.match(/ ([AQ]\d{4}) /)?.[1], // A3012 in inches, or Q1013 in hectopascals
-      age: time && Date.now() - reportTime(time),
+      age: time && rightNow() - reportTime(time),
     };
   }
   // Shows the open airport's wind and altimeter, or nothing if there is no report.
@@ -1262,7 +1264,7 @@
     drawEcho();
     drawNotSaved();
   };
-  // The pinned and recent ECHO airports, and the "Pin airport" button beside the heading.
+  // The pinned and recent ECHO airports, and the pin at the right end of the heading.
   function drawEcho() {
     const box = byId("echo-recent");
     if (!box) return; // no ECHO airports in this center
@@ -1289,14 +1291,15 @@
     box.replaceChildren(...tabs);
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 
-    // The button beside the heading: hidden, "Pin airport", "Pinned 12h" or "Pinned".
+    // The pin of the open airport. It has no words, so its label for screen readers says what the tooltip says.
     const button = byId("pin-airport");
     const pin = pins.find((p) => p.airport === airportId);
     button.hidden = !isEcho(airportId);
     button.className = `set-pin ${!pin ? "" : pin.expires ? "on short" : "on long"}`;
     button.innerHTML = PIN_ICON;
-    button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
-    button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
+    button.title = !pin ? "Pin airport for 12 hours"
+      : pin.expires ? `Airport pinned, ${hoursLeft(pin)}h left. Click to keep it` : "Airport pinned until removed. Click to remove";
+    button.setAttribute("aria-label", button.title);
   }
 
   // ---- Center menu ----
@@ -1743,9 +1746,11 @@
   // the footer stay red all the same.
   function checkExpiry() {
     const bar = byId("expired");
+    // By the computer's own clock, like the moment that was stored. Only the time between the two counts.
     const closedFor = Date.now() - Number(store.get(EXPIRED_CLOSED_KEY));
     const closed = closedFor >= 0 && closedFor < EXPIRED_CLOSED_MS; // below 0 if the computer's clock was wrong
-    const show = markCycle() && !closed; // markCycle is in footer.html
+    // markCycle is in footer.html. While the right time is not known yet, the bar stays as it is.
+    const show = (markCycle() ?? !bar.hidden) && !closed;
     // Leave a bar that is right already alone, or screen readers would read it again every 5 minutes.
     if (show === !bar.hidden) return;
     bar.hidden = !show;
@@ -1777,6 +1782,9 @@
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins, runway choices and sessions that run out.
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); drawSessionRow(); }, 5 * 60 * 1000);
+
+  // The server was asked for the time (static/clock.js).
+  document.addEventListener("zulutime", () => { checkExpiry(); drawWind(); });
 
   // What runs when the page opens. The first page uses the stored center next time.
   store.set(`${STORAGE_PREFIX}center`, CENTER);
