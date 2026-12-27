@@ -665,12 +665,17 @@
   }
   // The time from our server, or the computer's own while that is not known. See static/clock.js.
   const rightNow = () => window.zuluTime?.() ?? Date.now();
-  // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
+  // When a report was made, from its day, hour and minute: 271115Z. A report does not name its month, so it is the
+  // latest month that has this day and does not put the report in the future. VATSIM keeps the last report of a silent station
+  // for weeks, and one from the 28th of last month must not look new on the 27th. Not a number if no month fits.
+  const REPORT_EARLY_MS = 60 * 60 * 1000; // a report may be this much ahead of our time, because clocks differ
   function reportTime([day, hour, minute]) {
     const now = new Date(rightNow());
-    const time = (month) => Date.UTC(now.getUTCFullYear(), month, day, hour, minute);
-    const thisMonth = time(now.getUTCMonth());
-    return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
+    for (let back = 0; back < 3; back++) { // of any two months in a row, one has 31 days
+      const time = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, day, hour, minute));
+      if (time - now <= REPORT_EARLY_MS && time.getUTCDate() === day) return time.getTime();
+    }
+    return NaN;
   }
   // What the last report of an airport says: { metar, time, wind, altimeter, age }. "time" is its day, hour and
   // minute, and "age" is in milliseconds. A part that the report does not have is undefined.
@@ -692,7 +697,7 @@
     const { metar, time, wind, altimeter, age } = readReport(icao);
     box.hidden = !time || (!wind && !altimeter);
     if (box.hidden) return;
-    const old = age > WIND_OLD_MS;
+    const old = !(age <= WIND_OLD_MS); // also when the time makes no sense
     const days = Math.floor(age / (24 * 60 * 60 * 1000));
     const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
     // In the order of a METAR, with spaces between, so that it can also be copied or wrap where there is no room.
