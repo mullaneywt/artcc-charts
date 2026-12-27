@@ -42,6 +42,9 @@ flying or air traffic control.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
 - **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
   It stays on for every chart until you switch it off. Printing is not affected.
+- **Zulu clock.** The upper right corner shows the time in Zulu, such as 0010/30 for 0010Z and 30
+  seconds. It is set from the web server, so it is right even if your computer's clock or time zone is
+  not. If the server cannot be reached, it shows your computer's time, marked **device clock**.
 - **Current.** The site updates itself for each 28-day FAA cycle. The bottom of every page
   shows the cycle's dates, and a warning appears if the charts have expired. Its **×**
   hides it for 12 hours.
