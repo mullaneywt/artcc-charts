@@ -24,6 +24,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/static/clock.js` | The Zulu clock. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
@@ -108,6 +109,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
+| How often the clock checks the time, or how it looks | The numbers at the top of `static/clock.js`, and `#clock` in `static/style.css` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |

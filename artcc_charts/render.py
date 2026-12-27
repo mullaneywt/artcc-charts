@@ -109,6 +109,7 @@ def _add_policy(page: str) -> str:
         "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
         "img-src 'self' file: data:",
+        "connect-src 'self'",  # the clock asks our own server for the time (static/clock.js)
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa}",
         "base-uri 'none'",

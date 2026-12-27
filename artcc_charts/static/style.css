@@ -159,6 +159,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #expired button { flex: none; width: 44px; margin: -6px -12px -6px 0; text-align: center; font-size: calc(20px + var(--grow)); line-height: 1; }
 #expired button:hover { background: #7f1d1d; }
 #expired button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+/* The Zulu clock, at the right end. Every digit is as wide as the others, so that nothing moves as it runs. */
+#clock { margin-left: auto; padding-left: 12px; white-space: nowrap; }
+#clock-time { font-family: var(--codes); font-size: calc(18px + var(--grow)); font-variant-numeric: tabular-nums; color: var(--bright); }
+#clock small { margin-right: 4px; font-size: calc(13px + var(--step)); color: var(--warn); }
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
@@ -545,7 +549,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 
 /* Room for each search result on one line. The list grows past the box for the few longest names. */
 @media (min-width: 1100px) {
-  .search { flex-basis: clamp(340px, 100vw - 640px, 560px); }
+  [data-center] .search { flex: 1 1 200px; max-width: 560px; }
   [data-center] #results { width: max-content; min-width: 100%; }
   [data-center] #results a { white-space: nowrap; }
 }
@@ -560,15 +564,23 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find { padding: 0 5px; font-size: max(12px, 12px + var(--step)); }
 }
 
-/* Room for the session button beside the search. */
+/* Room for the session button and the clock beside the search. The search takes what is left. */
 @media (max-width: 1099px) {
-  [data-center] .search { flex: 1 1 160px; }
+  [data-center] .search { flex: 1 1 90px; }
+  #session-button.on { max-width: 200px; }
 }
 
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
   #clear-buttons { flex-wrap: wrap; }
+  /* The clock stays in the upper right corner, and the search and the session button go below. The search asks
+     for most of the row, so that it never fits beside the clock. The menu gets narrower if it must. */
+  [data-center] .search, #session-button { order: 1; }
+  [data-center] .search { flex-basis: min(62%, 100% - 154px); }
+  #session-button.on { max-width: 130px; }
+  #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
+  #clock { padding-left: 4px; }
   #list { width: 100%; }
   #viewer { display: none; }
   #results { width: 100%; }

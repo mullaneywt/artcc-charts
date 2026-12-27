@@ -316,9 +316,9 @@ class ParseTest(unittest.TestCase):
             # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
             self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
             self.assertEqual(text.count('rel="preload"'), len(files), page.name)
-        # A center page has four script files, and the first page three.
-        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
-        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 3)
+        # A center page has five script files, and the first page four.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 5)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
 
     def test_offline_pages_have_no_preload_mark(self):
         """A page without a policy, as in an offline copy, is left as it is."""

@@ -37,6 +37,7 @@
     </div>
     {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
     <button id="session-button" aria-haspopup="dialog">Set up session</button>
+{% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
 {# Airports in Class B, C and D, then the ECHO button if there are others. #}
@@ -150,5 +151,6 @@
 <script src="data/{{ center }}.js?v={{ version }}"></script>
 <script src="shared.js?v={{ version }}"></script>
 <script src="app.js?v={{ version }}"></script>
+<script src="clock.js?v={{ version }}"></script>
 </body>
 </html>
