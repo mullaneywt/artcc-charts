@@ -630,7 +630,8 @@
   const WIND_AGAIN_MS = 5 * 60 * 1000; // how often to ask again while an airport is open
   const WIND_KEPT_MS = 60 * 1000; // going back to an airport within this time does not ask again
   const WIND_OLD_MS = 90 * 60 * 1000; // reports come every hour, or sooner. One older than this gets a warning color
-  // "answer" is the request it comes with, so that others can wait for the same one.
+  // "answer" is the request it comes with, so that others can wait for the same one, and "failed" is true if that
+  // got no answer.
   const reports = new Map();
   async function askWind(icao) {
     await askReports([icao]);
@@ -655,7 +656,10 @@
       // lines about other airports are not used.
       const lines = (await answer.text()).slice(0, 1000 * codes.length).split("\n").map((line) => line.replace(/\s+/g, " ").trim());
       for (const icao of codes) reports.get(icao).metar = lines.find((line) => line.startsWith(`${icao} `)) ?? "";
-    } catch { /* no answer: keep the last reports, whose time shows their age */ }
+    } catch {
+      // No answer: keep the last reports, whose time shows their age, and let the next one who needs them ask again.
+      for (const icao of codes) Object.assign(reports.get(icao), { asked: 0, failed: true });
+    }
   }
   // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
   function reportTime([day, hour, minute]) {
@@ -1410,9 +1414,11 @@
   // What the wind says about an airport's runways: { picks, note, metar }. No picks if it does not favor any,
   // and then the note says why. Wrong picks would hide charts, so all stay on whenever there is a doubt.
   function readWind(airport) {
-    const { metar, wind, age } = readReport(window.CHARTS[CENTER][airport].icao);
+    const { icao } = window.CHARTS[CENTER][airport];
+    const { metar, wind, age } = readReport(icao);
+    const failed = reports.get(icao)?.failed;
     const none = (note) => ({ picks: [], note, metar });
-    if (!wind) return none(metar ? "No wind in METAR" : "No METAR");
+    if (!wind) return none(metar ? "No wind in METAR" : failed ? "VATSIM did not answer" : "No METAR");
     if (!(age <= WIND_OLD_MS)) return none("Old METAR");
     const speed = parseInt(wind.slice(3), 10) * (wind.endsWith("MPS") ? 1.944 : 1);
     if (speed < CALM_KNOTS) return none(`${wind}, ${speed ? "light" : "calm"}`);
