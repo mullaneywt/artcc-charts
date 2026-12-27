@@ -96,8 +96,8 @@ def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
 def _add_policy(page: str) -> str:
     """Fill in a page's Content-Security-Policy, which tells the browser what the page may load and run.
 
-    Only our own files, the scripts written inside this page (each named by its hash) and charts from
-    the FAA are allowed. If text from the FAA or from storage ever reached the page as HTML, the
+    Only our own files, the scripts written inside this page (each named by its hash), charts from
+    the FAA and the weather page are allowed. If text from the FAA or from storage ever reached the page as HTML, the
     browser would refuse to run it. A script changed in a template gets its new hash by itself.
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
@@ -110,7 +110,7 @@ def _add_policy(page: str) -> str:
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
         "img-src 'self' file: data:",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
-        f"frame-src {faa}",
+        f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
         "form-action 'self'",
     ])
