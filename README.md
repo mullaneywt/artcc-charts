@@ -73,6 +73,16 @@ The charts are the FAA's own, opened from the
 [FAA website](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/).
 New cycles take effect at 0901Z every 28 days, and the site picks them up soon after.
 
+## Where the data comes from
+
+| What you see | Source |
+| --- | --- |
+| Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
+| Each airport's ARTCC, airspace class and approach control | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
+| Wind and altimeter beside the airport name | [VATSIM](https://vatsim.net/)'s METAR service |
+| METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
+| Zulu clock | The web server the site is on |
+
 ## Your pins and settings
 
 Pins, recent charts and preferences are saved only in your own browser. They are not sent

@@ -31,6 +31,33 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 
 The larger files start with a list of their contents.
 
+## Where the data comes from
+
+The build gets these once per cycle, and they become part of the site:
+
+| Data | From | Code |
+| --- | --- | --- |
+| Chart index: airports, their names, cities and codes, and the name and PDF of each chart | `aeronav.faa.gov`, the FAA's d-TPP metafile | `METAFILE_URL` in `config.py`, `read_index` in `parse.py` |
+| Each airport's ARTCC, and which airports have a tower | `nfdc.faa.gov`, the FAA's NASR files (`APT`) | `NASR_URL` in `config.py`, `read_airports` in `parse.py` |
+| Airspace classes | The same (`CLS_ARSP`) | `read_airspace_classes` in `parse.py` |
+| Approach controls | The same (`ATC`) | `read_approach_controls` in `parse.py` |
+| Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
+
+The visitor's browser gets these itself, while the site is in use:
+
+| Data | From | Code |
+| --- | --- | --- |
+| Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
+| Wind and altimeter beside the airport name | `metar.vatsim.net`, VATSIM's METAR service | "Weather" in `static/app.js` |
+| METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
+| Time for the Zulu clock | Our own web server, from the `Date` header of its answers | `static/clock.js` |
+
+Runways, kinds of approach and page numbers have no source of their own: `static/app.js` reads them from
+the names of the charts.
+
+When a source is added or changed, update this list, the shorter ones in `README.md` and
+`templates/about.html`, and the Privacy paragraph on the About page if browsers contact it.
+
 ## Try a change
 
 1. Start from `dev`: `git checkout dev && git pull && git checkout -b my-change`
