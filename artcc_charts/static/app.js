@@ -11,6 +11,7 @@
 //   ---- Runways in use              The wheel that hides the approaches to some runways
 //   ---- Finding a chart             The box that finds a chart by its name
 //   ---- Current page state          Which airport and chart are open, and drawing the chart list
+//   ---- Weather                     The windsock, its window with the METAR and TAF, and the wind and altimeter
 //   ---- Chart viewer                Opening a PDF
 //   ---- Pins                        Short-term and long-term pins
 //   ---- Recent charts               The row of charts opened last
@@ -566,6 +567,7 @@
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
     for (const id of ["heading", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
     clearFind();
+    drawWeather();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
 
@@ -597,7 +599,117 @@
     const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
     byId("heading").replaceChildren(make("span", airspace, displayCode(CENTER, airportId)), ` - ${window.CHARTS[CENTER][airportId].name}`);
     byId("heading").hidden = false;
+    drawWeather();
   }
+
+  // ---- Weather ----
+  // The windsock beside the airport name opens its METAR and TAF from the Aviation Weather Center, in a window
+  // over the chart viewer. That site does not let other websites read its data, but its page may be shown inside
+  // ours, so the window holds that page. If it ever refuses, the window's own link to it still works.
+  const WEATHER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1v14M2.5 2.5 14 4.5v3l-11.5 2M6.5 3.2v5.6M10.3 3.9v4.2"/></svg>';
+  byId("weather").innerHTML = WEATHER_ICON;
+  // Shows the windsock for the open airport, and moves an open window along to it. The other site finds airports
+  // only by ICAO code (KDEN, PANC), so one without a code gets no windsock. An airport can have a code but
+  // no weather station. The FAA's data does not say so reliably, and the window then shows no report.
+  function drawWeather() {
+    const link = byId("weather");
+    const icao = airportId && window.CHARTS[CENTER][airportId].icao;
+    link.hidden = !icao;
+    drawWind();
+    if (!icao) { closeWeather(); return; }
+    askWind(icao);
+    link.href = `https://aviationweather.gov/data/metar/?ids=${encodeURIComponent(icao)}&taf=1`;
+    link.title = `METAR and TAF for ${icao}`;
+    link.setAttribute("aria-label", link.title);
+    if (byId("weather-window").open) fillWeather();
+  }
+
+  // The wind and altimeter beside the windsock, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
+  // service, so they are what VATSIM's pilots and controllers get, and that service lets other websites read it.
+  // "reports" holds the last one of each airport: { asked, metar }, where metar is empty if there is none.
+  const WIND_AGAIN_MS = 5 * 60 * 1000; // how often to ask again while an airport is open
+  const WIND_KEPT_MS = 60 * 1000; // going back to an airport within this time does not ask again
+  const WIND_OLD_MS = 90 * 60 * 1000; // reports come every hour, or sooner. One older than this gets a warning color
+  const reports = new Map();
+  async function askWind(icao) {
+    const before = reports.get(icao);
+    if (before && Date.now() - before.asked < WIND_KEPT_MS) return;
+    const report = { asked: Date.now(), metar: before?.metar ?? "" };
+    reports.set(icao, report);
+    try {
+      // no-cache, because VATSIM lets browsers keep an answer for ten minutes, and that could be an older report.
+      const answer = await fetch(`https://metar.vatsim.net/${encodeURIComponent(icao)}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+      if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
+      // One line, without the word METAR in front. Anything that is not about this airport is not used.
+      const metar = (await answer.text()).slice(0, 1000).replace(/\s+/g, " ").trim();
+      report.metar = metar.startsWith(`${icao} `) ? metar : "";
+    } catch { /* no answer: keep the last report, whose time shows its age */ }
+    drawWind();
+  }
+  // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
+  function reportTime([day, hour, minute]) {
+    const now = new Date();
+    const time = (month) => Date.UTC(now.getUTCFullYear(), month, day, hour, minute);
+    const thisMonth = time(now.getUTCMonth());
+    return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
+  }
+  // Shows the open airport's wind and altimeter, or nothing if there is no report.
+  function drawWind() {
+    const box = byId("wind");
+    const icao = airportId && window.CHARTS[CENTER][airportId].icao;
+    const metar = reports.get(icao)?.metar ?? "";
+    const [main] = metar.split(" RMK "); // the remarks can hold other winds
+    const wind = main.match(/ ((?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)) /)?.[1];
+    const altimeter = `${main} `.match(/ ([AQ]\d{4}) /)?.[1]; // A3012 in inches, or Q1013 in hectopascals
+    const time = main.match(/ (\d\d)(\d\d)(\d\d)Z /)?.slice(1).map(Number);
+    box.hidden = !time || (!wind && !altimeter);
+    if (box.hidden) return;
+    const age = Date.now() - reportTime(time);
+    const old = age > WIND_OLD_MS;
+    const days = Math.floor(age / (24 * 60 * 60 * 1000));
+    const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
+    // In the order of a METAR, with spaces between, so that it can also be copied or wrap where there is no room.
+    box.replaceChildren(make("small", old ? "old" : "", days >= 1 ? `${days}d old` : old ? `${zulu} old` : zulu),
+      " ", make("span", "", wind ?? "wind n/a"), " ", make("span", "", altimeter ?? "alt n/a"));
+    box.title = `From VATSIM${old ? ". This report is old" : ""}: ${metar}`;
+  }
+  // Keeps them current while the page is seen, and catches up when it is seen again.
+  const refreshWind = () => { if (!document.hidden) drawWeather(); };
+  setInterval(refreshWind, WIND_AGAIN_MS);
+  document.addEventListener("visibilitychange", refreshWind);
+
+  // Puts the open airport's page in the window, unless it is there already.
+  function fillWeather() {
+    const { href, title } = byId("weather");
+    if (byId("weather-page").querySelector("iframe")?.src === href) return;
+    byId("weather-title").textContent = title;
+    byId("weather-tab").href = href;
+    const frame = make("iframe");
+    frame.title = `${title}, from aviationweather.gov`;
+    // The page may run its scripts and open new tabs, but not send our own page elsewhere.
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox");
+    frame.src = href;
+    byId("weather-page").replaceChildren(frame);
+  }
+  // Closes the window and takes the page out of it, because that page keeps asking for new reports.
+  function closeWeather() {
+    const hadFocus = byId("weather-window").contains(document.activeElement);
+    byId("weather-window").close();
+    byId("weather-page").replaceChildren();
+    byId("weather").setAttribute("aria-expanded", "false");
+    if (hadFocus) byId("weather").focus();
+  }
+  byId("weather").onclick = (event) => {
+    // On a phone there is no room for the window, so the link opens a new tab, as it does with Ctrl held.
+    if (phone.matches || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (byId("weather-window").open) { closeWeather(); return; }
+    fillWeather();
+    byId("weather-window").show(); // not showModal, so that charts can be opened while it is up
+    byId("weather").setAttribute("aria-expanded", "true");
+  };
+  byId("weather-close").onclick = closeWeather;
+  byId("weather-window").onkeydown = (event) => { if (event.key === "Escape") closeWeather(); };
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.
   // An airport without any charts of the default type shows all of its charts.
@@ -1387,11 +1499,17 @@
   }
   byId("session-tower-form").onsubmit = (event) => { event.preventDefault(); if (addTower()) byId("session-tower").focus(); };
 
+  // Forgets the runway choices of these airports, so that every runway shows.
+  const showEveryRunway = (airports) => airports.forEach((airport) => store.remove(RUNWAYS_OFF_KEY + airport));
+
   // Stores the positions, and the runways of all their airports, for the next 12 hours.
   byId("session-start").onclick = () => {
     if (!addTower()) return; // a code was typed but not added yet
     const expires = Date.now() + SESSION_MS;
-    for (const airport of airportsOf(draft.positions).filter(hasChoice)) {
+    const airports = airportsOf(draft.positions);
+    // Airports that the session no longer covers show every runway again, as after End session.
+    showEveryRunway(airportsOf(savedSession()?.positions ?? []).filter((airport) => !airports.includes(airport)));
+    for (const airport of airports.filter(hasChoice)) {
       const picks = picksOf(airport);
       const off = picks.length ? landingRunways(airport).filter((runway) => !picks.includes(runway)) : [];
       // Approaches without a runway stay off if the wheel switched them off.
@@ -1414,7 +1532,7 @@
   byId("session-change").onclick = () => openSession();
   // Ends the session, and switches on every runway of its airports again.
   byId("session-end").onclick = () => {
-    for (const airport of airportsOf(savedSession()?.positions ?? [])) store.remove(RUNWAYS_OFF_KEY + airport);
+    showEveryRunway(airportsOf(savedSession()?.positions ?? []));
     store.remove(SESSION_KEY);
     drawCharts();
     drawSessionRow();

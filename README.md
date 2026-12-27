@@ -35,11 +35,18 @@ flying or air traffic control.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
+- **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
+  [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
+- **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
+  The site asks again every five minutes. A report over 90 minutes old is marked as old.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
 - **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
   It stays on for every chart until you switch it off. Printing is not affected.
+- **Zulu clock.** The upper right corner shows the time in Zulu, such as 0010/30 for 0010Z and 30
+  seconds. It is set from the web server, so it is right even if your computer's clock or time zone is
+  not. If the server cannot be reached, it shows your computer's time, marked **device clock**.
 - **Current.** The site updates itself for each 28-day FAA cycle. The bottom of every page
   shows the cycle's dates, and a warning appears if the charts have expired. Its **×**
   hides it for 12 hours.

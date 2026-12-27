@@ -24,6 +24,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/static/clock.js` | The Zulu clock. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
@@ -103,11 +104,14 @@ to merge. Then do step 1, so that `dev` has it too.
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
+| The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
+| How often the clock checks the time, or how it looks | The numbers at the top of `static/clock.js`, and `#clock` in `static/style.css` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |

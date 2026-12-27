@@ -29,7 +29,9 @@ if (!showFlyer) openCharts();
 </head>
 <body class="home">
 <header>
-  <div class="bar menu"><img class="logo" src="favicon.svg" alt=""><h1>{{ site_name }}</h1></div>
+  <div class="bar menu"><img class="logo" src="favicon.svg" alt=""><h1>{{ site_name }}</h1>
+{% include "clock.html" %}
+  </div>
 </header>
 <main>
 <div class="search">
@@ -58,5 +60,6 @@ if (!showFlyer) openCharts();
 <script>checkVersion();</script>
 <script src="shared.js?v={{ version }}"></script>
 <script src="index.js?v={{ version }}"></script>
+<script src="clock.js?v={{ version }}"></script>
 </body>
 </html>

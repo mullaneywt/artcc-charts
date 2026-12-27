@@ -48,7 +48,8 @@ const store = {
 
 // Loads a data file by adding a <script> to the page, and waits for it: await loadScript("data/ZDV.js").
 // Each file is loaded once. One that failed can be tried again. fetch() is not used because browsers
-// block it when the site is opened from a folder, as an offline copy is.
+// block it when the site is opened from a folder, as an offline copy is. (Only the clock and the wind use
+// it, for things that are not in our files.)
 // The address gets the build's code, as in data/ZDV.js?v=1a2b3c4d5e6f, like the files that the page
 // itself names. Without it, a browser could add last cycle's copy of the file, which it keeps for
 // ten minutes, to a page of the new cycle. head.html says more about this.
