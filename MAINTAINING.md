@@ -118,6 +118,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | --- | --- |
 | A color | `static/style.css`, under "Color schemes". Check Blue, Dark and Light |
 | A size or spacing | `static/style.css`. Change the first number in `calc(...)`, and check all three text sizes |
+| The words of a warning or message, or when it shows | The code that shows it, and `WARNINGS.md` with its picture in `docs/warnings/`, which explain it to visitors |
 | Text on the About page | `templates/about.html` |
 | Text on the first page | `templates/index.html`, and `static/index.js` for "Your centers" and similar headings |
 | The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
