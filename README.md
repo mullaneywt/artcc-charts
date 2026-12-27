@@ -96,6 +96,8 @@ and the ZDV site each keep their own. To clear them, use **Clear recents**, **Cl
 
 ## Problems and ideas
 
+If the site shows a warning, [WARNINGS.md](WARNINGS.md) says what it means and what to do.
+
 [Report a problem or suggest something on GitHub](https://github.com/mullaneywt/artcc-charts/issues).
 
 ## For builders and maintainers
