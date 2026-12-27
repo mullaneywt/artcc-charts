@@ -48,7 +48,7 @@ The visitor's browser gets these itself, while the site is in use:
 | Data | From | Code |
 | --- | --- | --- |
 | Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
-| Wind and altimeter beside the airport name | `metar.vatsim.net`, VATSIM's METAR service | "Weather" in `static/app.js` |
+| Wind and altimeter beside the airport name | `metar.vatsim.net`, VATSIM's METAR service | `askWind` in `static/app.js` |
 | METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
 | Time for the Zulu clock | Our own web server, from the `Date` header of its answers | `static/clock.js` |
 
