@@ -6,6 +6,7 @@
 //   data/site.js             SITE: the cycle, the chart types and the centers
 //   data/ZDV.js              CHARTS.ZDV and APPROACHES.ZDV, only on a center's page
 //   shared.js                This file
+//   clock.js                 The Zulu clock and zuluTime(), the right time. On the first page it comes last
 //   app.js or index.js       The page itself
 // The Preferences page does not load this file. preferences.js has its own storage code.
 //

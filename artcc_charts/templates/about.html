@@ -44,5 +44,9 @@
 </div>
 </main>
 {% include "footer.html" %}
+{# For the dates in the footer, which turn red outside the cycle. #}
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="clock.js?v={{ version }}"></script>
 </body>
 </html>

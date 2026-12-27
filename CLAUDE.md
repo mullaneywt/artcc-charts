@@ -49,7 +49,7 @@ it, and the publish workflow reads it from the live site.
 `offline.py` runs only with `--offline`. The live site never uses it.
 
 In the browser, a center page such as `ZDV.html` loads, in order, the script inside `head.html`,
-`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `app.js` and `clock.js`. These are
+`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js` and `app.js`. These are
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,

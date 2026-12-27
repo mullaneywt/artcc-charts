@@ -646,9 +646,11 @@
     } catch { /* no answer: keep the last report, whose time shows its age */ }
     drawWind();
   }
+  // The time from our server, or the computer's own while that is not known. See static/clock.js.
+  const rightNow = () => window.zuluTime?.() ?? Date.now();
   // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
   function reportTime([day, hour, minute]) {
-    const now = new Date();
+    const now = new Date(rightNow());
     const time = (month) => Date.UTC(now.getUTCFullYear(), month, day, hour, minute);
     const thisMonth = time(now.getUTCMonth());
     return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
@@ -664,7 +666,7 @@
     const time = main.match(/ (\d\d)(\d\d)(\d\d)Z /)?.slice(1).map(Number);
     box.hidden = !time || (!wind && !altimeter);
     if (box.hidden) return;
-    const age = Date.now() - reportTime(time);
+    const age = rightNow() - reportTime(time);
     const old = age > WIND_OLD_MS;
     const days = Math.floor(age / (24 * 60 * 60 * 1000));
     const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
@@ -1639,9 +1641,11 @@
   // the footer stay red all the same.
   function checkExpiry() {
     const bar = byId("expired");
+    // By the computer's own clock, like the moment that was stored. Only the time between the two counts.
     const closedFor = Date.now() - Number(store.get(EXPIRED_CLOSED_KEY));
     const closed = closedFor >= 0 && closedFor < EXPIRED_CLOSED_MS; // below 0 if the computer's clock was wrong
-    const show = markCycle() && !closed; // markCycle is in footer.html
+    // markCycle is in footer.html. While the right time is not known yet, the bar stays as it is.
+    const show = (markCycle() ?? !bar.hidden) && !closed;
     // Leave a bar that is right already alone, or screen readers would read it again every 5 minutes.
     if (show === !bar.hidden) return;
     bar.hidden = !show;
@@ -1673,6 +1677,9 @@
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins, runway choices and sessions that run out.
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); drawSessionRow(); }, 5 * 60 * 1000);
+
+  // The server was asked for the time (static/clock.js).
+  document.addEventListener("zulutime", () => { checkExpiry(); drawWind(); });
 
   // What runs when the page opens. The first page uses the stored center next time.
   store.set(`${STORAGE_PREFIX}center`, CENTER);
