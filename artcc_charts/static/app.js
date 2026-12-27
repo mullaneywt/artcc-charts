@@ -11,7 +11,7 @@
 //   ---- Runways in use              The wheel that hides the approaches to some runways
 //   ---- Finding a chart             The box that finds a chart by its name
 //   ---- Current page state          Which airport and chart are open, and drawing the chart list
-//   ---- Weather                     The windsock, and its window with the METAR and TAF
+//   ---- Weather                     The windsock, its window with the METAR and TAF, and the wind and altimeter
 //   ---- Chart viewer                Opening a PDF
 //   ---- Pins                        Short-term and long-term pins
 //   ---- Recent charts               The row of charts opened last
@@ -615,12 +615,69 @@
     const link = byId("weather");
     const icao = airportId && window.CHARTS[CENTER][airportId].icao;
     link.hidden = !icao;
+    drawWind();
     if (!icao) { closeWeather(); return; }
+    askWind(icao);
     link.href = `https://aviationweather.gov/data/metar/?ids=${encodeURIComponent(icao)}&taf=1`;
     link.title = `METAR and TAF for ${icao}`;
     link.setAttribute("aria-label", link.title);
     if (byId("weather-window").open) fillWeather();
   }
+
+  // The wind and altimeter beside the windsock, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
+  // service, so they are what VATSIM's pilots and controllers get, and that service lets other websites read it.
+  // "reports" holds the last one of each airport: { asked, metar }, where metar is empty if there is none.
+  const WIND_AGAIN_MS = 5 * 60 * 1000; // how often to ask again while an airport is open
+  const WIND_KEPT_MS = 60 * 1000; // going back to an airport within this time does not ask again
+  const WIND_OLD_MS = 90 * 60 * 1000; // reports come every hour, or sooner. One older than this gets a warning color
+  const reports = new Map();
+  async function askWind(icao) {
+    const before = reports.get(icao);
+    if (before && Date.now() - before.asked < WIND_KEPT_MS) return;
+    const report = { asked: Date.now(), metar: before?.metar ?? "" };
+    reports.set(icao, report);
+    try {
+      // no-cache, because VATSIM lets browsers keep an answer for ten minutes, and that could be an older report.
+      const answer = await fetch(`https://metar.vatsim.net/${encodeURIComponent(icao)}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+      if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
+      // One line, without the word METAR in front. Anything that is not about this airport is not used.
+      const metar = (await answer.text()).slice(0, 1000).replace(/\s+/g, " ").trim();
+      report.metar = metar.startsWith(`${icao} `) ? metar : "";
+    } catch { /* no answer: keep the last report, whose time shows its age */ }
+    drawWind();
+  }
+  // When a report was made, from its day, hour and minute: 271115Z. The month is this one, or else the last one.
+  function reportTime([day, hour, minute]) {
+    const now = new Date();
+    const time = (month) => Date.UTC(now.getUTCFullYear(), month, day, hour, minute);
+    const thisMonth = time(now.getUTCMonth());
+    return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
+  }
+  // Shows the open airport's wind and altimeter, or nothing if there is no report.
+  function drawWind() {
+    const box = byId("wind");
+    const icao = airportId && window.CHARTS[CENTER][airportId].icao;
+    const metar = reports.get(icao)?.metar ?? "";
+    const [main] = metar.split(" RMK "); // the remarks can hold other winds
+    const wind = main.match(/ ((?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)) /)?.[1];
+    const altimeter = `${main} `.match(/ ([AQ]\d{4}) /)?.[1]; // A3012 in inches, or Q1013 in hectopascals
+    const time = main.match(/ (\d\d)(\d\d)(\d\d)Z /)?.slice(1).map(Number);
+    box.hidden = !time || (!wind && !altimeter);
+    if (box.hidden) return;
+    const age = Date.now() - reportTime(time);
+    const old = age > WIND_OLD_MS;
+    const days = Math.floor(age / (24 * 60 * 60 * 1000));
+    const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
+    // In the order of a METAR, with spaces between, so that it can also be copied or wrap where there is no room.
+    box.replaceChildren(make("small", old ? "old" : "", days >= 1 ? `${days}d old` : old ? `${zulu} old` : zulu),
+      " ", make("span", "", wind ?? "wind n/a"), " ", make("span", "", altimeter ?? "alt n/a"));
+    box.title = `From VATSIM${old ? ". This report is old" : ""}: ${metar}`;
+  }
+  // Keeps them current while the page is seen, and catches up when it is seen again.
+  const refreshWind = () => { if (!document.hidden) drawWeather(); };
+  setInterval(refreshWind, WIND_AGAIN_MS);
+  document.addEventListener("visibilitychange", refreshWind);
+
   // Puts the open airport's page in the window, unless it is there already.
   function fillWeather() {
     const { href, title } = byId("weather");

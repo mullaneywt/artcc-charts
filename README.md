@@ -37,6 +37,8 @@ flying or air traffic control.
   Enter opens the first chart, and Escape or the **×** clears it.
 - **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
+- **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
+  The site asks again every five minutes. A report over 90 minutes old is marked as old.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
