@@ -27,6 +27,14 @@
 <div><h2>Single-ARTCC sites</h2><p>{% for center in extra_sites %}<a href="{{ center|lower }}/">{{ center }} {{ centers[center] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p></div>
 {% endif %}
 <div><h2>Charts</h2><p>The charts are the FAA's own, {{ 'saved in this offline copy from' if offline else 'opened from' }} the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. Do not use the charts for real-world flying or air traffic control.</p></div>
+{# Where everything on the site comes from. README.md has the same list for visitors, and MAINTAINING.md
+   one with the addresses. Change all three together. #}
+<div><h2>Data sources</h2><ul>
+<li><b>Airports, ARTCCs, airspace classes and approach controls:</b> the FAA's <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">chart index</a> and <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/">airport data (NASR)</a>, with a few changes made by hand.</li>
+<li><b>Wind and altimeter beside the airport name:</b> <a href="https://vatsim.net/">VATSIM</a>'s METAR service.</li>
+<li><b>METAR and TAF behind the windsock:</b> the National Weather Service's <a href="https://aviationweather.gov/">Aviation Weather Center</a>.</li>
+<li><b>Zulu clock:</b> {{ "your device's own clock in this offline copy" if offline else "the web server this site is on" }}.</li>
+</ul></div>
 <div><h2>Your settings</h2><p>Pins, recent charts and preferences are saved only in your own browser. Change or clear them in <a href="preferences.html">Preferences</a>.</p></div>
 {% if not offline %}
 <div><h2>Privacy</h2><p>This site has no accounts, cookies, ads or visitor counting. Your browser loads the pages from GitHub and each chart you open from the FAA, so both can see your network address, and the FAA which charts you open. The windsock beside an airport opens its weather from <a href="https://aviationweather.gov/">aviationweather.gov</a>, which then sees the same. The wind and altimeter come from VATSIM, which can see your network address and which airports you open.</p></div>
