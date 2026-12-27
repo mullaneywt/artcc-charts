@@ -630,21 +630,38 @@
   const WIND_AGAIN_MS = 5 * 60 * 1000; // how often to ask again while an airport is open
   const WIND_KEPT_MS = 60 * 1000; // going back to an airport within this time does not ask again
   const WIND_OLD_MS = 90 * 60 * 1000; // reports come every hour, or sooner. One older than this gets a warning color
+  // "answer" is the request it comes with, so that others can wait for the same one, and "failed" is true if that
+  // got no answer, or not yet.
   const reports = new Map();
   async function askWind(icao) {
-    const before = reports.get(icao);
-    if (before && Date.now() - before.asked < WIND_KEPT_MS) return;
-    const report = { asked: Date.now(), metar: before?.metar ?? "" };
-    reports.set(icao, report);
+    await askReports([icao]);
+    drawWind();
+  }
+  // Asks for the reports of some airports, all in one request, and waits until they are in "reports". Those
+  // asked for a moment ago are not asked for again.
+  async function askReports(codes) {
+    const wanted = codes.filter((icao) => !(Date.now() - reports.get(icao)?.asked < WIND_KEPT_MS));
+    if (wanted.length) {
+      // Stored before asking, because fetchReports fills them in.
+      for (const icao of wanted) reports.set(icao, { asked: Date.now(), metar: reports.get(icao)?.metar ?? "", failed: true });
+      const answer = fetchReports(wanted);
+      for (const icao of wanted) reports.get(icao).answer = answer;
+    }
+    await Promise.all(codes.map((icao) => reports.get(icao).answer));
+  }
+  async function fetchReports(codes) {
     try {
       // no-cache, because VATSIM lets browsers keep an answer for ten minutes, and that could be an older report.
-      const answer = await fetch(`https://metar.vatsim.net/${encodeURIComponent(icao)}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+      const answer = await fetch(`https://metar.vatsim.net/${codes.map(encodeURIComponent).join(",")}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
       if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
-      // One line, without the word METAR in front. Anything that is not about this airport is not used.
-      const metar = (await answer.text()).slice(0, 1000).replace(/\s+/g, " ").trim();
-      report.metar = metar.startsWith(`${icao} `) ? metar : "";
-    } catch { /* no answer: keep the last report, whose time shows its age */ }
-    drawWind();
+      // One line for each airport, without the word METAR in front. An airport without a report has no line, and
+      // lines about other airports are not used.
+      const lines = (await answer.text()).slice(0, 1000 * codes.length).split("\n").map((line) => line.replace(/\s+/g, " ").trim());
+      for (const icao of codes) Object.assign(reports.get(icao), { metar: lines.find((line) => line.startsWith(`${icao} `)) ?? "", failed: false });
+    } catch {
+      // No answer: keep the last reports, whose time shows their age, and let the next one who needs them ask again.
+      for (const icao of codes) reports.get(icao).asked = 0;
+    }
   }
   // The time from our server, or the computer's own while that is not known. See static/clock.js.
   const rightNow = () => window.zuluTime?.() ?? Date.now();
@@ -655,18 +672,26 @@
     const thisMonth = time(now.getUTCMonth());
     return thisMonth - now > 24 * 60 * 60 * 1000 ? time(now.getUTCMonth() - 1) : thisMonth;
   }
+  // What the last report of an airport says: { metar, time, wind, altimeter, age }. "time" is its day, hour and
+  // minute, and "age" is in milliseconds. A part that the report does not have is undefined.
+  function readReport(icao) {
+    const metar = reports.get(icao)?.metar ?? "";
+    const [main] = metar.split(" RMK "); // the remarks can hold other winds
+    const time = main.match(/ (\d\d)(\d\d)(\d\d)Z /)?.slice(1).map(Number);
+    return {
+      metar, time,
+      wind: main.match(/ ((?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)) /)?.[1],
+      altimeter: `${main} `.match(/ ([AQ]\d{4}) /)?.[1], // A3012 in inches, or Q1013 in hectopascals
+      age: time && rightNow() - reportTime(time),
+    };
+  }
   // Shows the open airport's wind and altimeter, or nothing if there is no report.
   function drawWind() {
     const box = byId("wind");
     const icao = airportId && window.CHARTS[CENTER][airportId].icao;
-    const metar = reports.get(icao)?.metar ?? "";
-    const [main] = metar.split(" RMK "); // the remarks can hold other winds
-    const wind = main.match(/ ((?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)) /)?.[1];
-    const altimeter = `${main} `.match(/ ([AQ]\d{4}) /)?.[1]; // A3012 in inches, or Q1013 in hectopascals
-    const time = main.match(/ (\d\d)(\d\d)(\d\d)Z /)?.slice(1).map(Number);
+    const { metar, time, wind, altimeter, age } = readReport(icao);
     box.hidden = !time || (!wind && !altimeter);
     if (box.hidden) return;
-    const age = rightNow() - reportTime(time);
     const old = age > WIND_OLD_MS;
     const days = Math.floor(age / (24 * 60 * 60 * 1000));
     const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
@@ -1322,8 +1347,10 @@
   const sessionWindow = byId("session");
   // What is picked in the open window. Nothing is stored until Start session.
   //   positions  the codes of the positions that are picked
-  //   runways    by airport, the runways that are picked: { DEN: ["16L", "16R"] }. None means that all are on
-  let draft = { positions: [], runways: {} };
+  //   runways    by airport, the runways that the visitor picked: { DEN: ["16L", "16R"] }. None means that all are on
+  //   winds      by airport, what the wind says, from readWind. Empty until VATSIM has answered
+  //   kept       airports whose runways the wind leaves alone, because the session that is running has them
+  let draft = { positions: [], runways: {}, winds: {}, kept: [] };
 
   const towerOf = (position) => position.endsWith(TOWER) ? position.slice(0, -TOWER.length) : undefined;
   // True for a position that this center has in this cycle. Stored ones may be gone, or damaged.
@@ -1382,9 +1409,69 @@
   const coloredCode = (airport) => make("b",
     [...document.querySelector(`[data-airport="${CSS.escape(airport)}"]`).classList].find((name) => name.startsWith("class-")), displayCode(CENTER, airport));
 
+  // ---- The wind in the window ----
+  // The runways most nearly aligned with VATSIM's wind start out picked, as in FAA Order 7110.65, paragraph
+  // 3-5-1. That is one direction with all of its parallel runways, never two that cross. With less wind than
+  // CALM_KNOTS that rule goes by the airport's own calm wind runway, which we do not know, so all stay on.
+  const CALM_KNOTS = 5;
+  const CLEARLY_CLOSER = 20; // degrees. Parallel runways differ by a few
+  const SESSION_WIND_MS = 4000; // how long the window waits for VATSIM. Start session has to wait as well
+  const headings = window.HEADINGS?.[CENTER] ?? {}; // true degrees, as the wind is: { DEN: { "16L": 181 } }
+
+  // What the wind says about an airport's runways: { picks, note, metar }. No picks if it does not favor any,
+  // and then the note says why. Wrong picks would hide charts, so all stay on whenever there is a doubt.
+  function readWind(airport) {
+    const { icao } = window.CHARTS[CENTER][airport];
+    const { metar, wind, age } = readReport(icao);
+    const failed = reports.get(icao)?.failed;
+    const none = (note) => ({ picks: [], note, metar });
+    if (!wind) return none(metar ? "No wind in METAR" : failed ? "VATSIM did not answer" : "No METAR");
+    if (!(age <= WIND_OLD_MS)) return none("Old METAR");
+    const speed = parseInt(wind.slice(3), 10) * (wind.endsWith("MPS") ? 1.944 : 1);
+    if (speed < CALM_KNOTS) return none(`${wind}, ${speed ? "light" : "calm"}`);
+    if (wind.startsWith("VRB")) return none(`${wind}, variable`);
+    const runways = landingRunways(airport);
+    if (!runways.every((runway) => headings[airport]?.[runway] !== undefined)) return none(`${wind}, runway directions unknown`);
+    // How far each direction is from the wind: 0 is straight into it, and over 90 is a tailwind.
+    const from = parseInt(wind.slice(0, 3), 10);
+    const awayBy = (runway) => Math.abs((headings[airport][runway] - from + 540) % 360 - 180);
+    const directions = directionsOf(runways).map((group) => ({ group, away: Math.min(...group.map(awayBy)) }))
+      .sort((a, b) => a.away - b.away || b.group.length - a.group.length); // the same: the one with more runways
+    // If a runway without an approach fits the wind clearly better, that one is probably in use, and the ones
+    // here would be a crosswind. TDZ has approaches to 04 and 32, but with wind from 220 it uses 22.
+    const [best] = Object.keys(headings[airport]).sort((a, b) => awayBy(a) - awayBy(b));
+    if (directions[0].away - awayBy(best) > CLEARLY_CLOSER) return none(`${wind}, favors ${best}, which has no approach`);
+    return directions[0].away < 90 ? { picks: directions[0].group, note: wind, metar } : none(`${wind}, tailwind on all`);
+  }
+
+  // True where the wind may pick: not where runways are set already, or where the session has all of them on.
+  const windMayPick = (airport) => !draft.runways[airport] && !draft.kept.includes(airport) && !activeRunways(airport);
+
+  // True where the picks shown are the wind's.
+  const isByWind = (airport) => windMayPick(airport) && Boolean(draft.winds[airport]?.picks.length);
+
+  // Asks for the wind at airports that came into the window, once each. A later report changes nothing, so that
+  // runways never move while someone is looking at them.
+  async function askSessionWinds(airports) {
+    const asking = draft;
+    const added = airports.filter((airport) => !(airport in asking.winds));
+    if (!added.length) return;
+    for (const airport of added) asking.winds[airport] = undefined;
+    await Promise.race([
+      askReports(added.map((airport) => window.CHARTS[CENTER][airport].icao).filter(Boolean)),
+      new Promise((resolve) => setTimeout(resolve, SESSION_WIND_MS)),
+    ]);
+    if (draft !== asking) return; // the window was closed or opened again since
+    for (const airport of added) asking.winds[airport] = readWind(airport);
+    // The lines are drawn again, so remember which button a keyboard user was on.
+    const [name, value] = sessionWindow.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] ?? [] : [];
+    drawSession(name ? `[data-${name}="${CSS.escape(value)}"]` : undefined, { preventScroll: true });
+  }
+
   // Opens the window with the session that is running, if any. "position" is picked as well, if given.
   function openSession(position) {
-    draft = { positions: [...savedSession()?.positions ?? []], runways: {} };
+    const positions = savedSession()?.positions ?? [];
+    draft = { positions: [...positions], runways: {}, winds: {}, kept: airportsOf(positions) };
     if (position && !draft.positions.includes(position)) draft.positions.push(position);
     byId("session-title").textContent = savedSession() ? "Change session" : "Set up a session";
     byId("session-start").textContent = savedSession() ? "Save" : "Start session";
@@ -1396,8 +1483,10 @@
     sessionWindow.querySelector('.position[aria-pressed="true"], .position').focus();
     sessionWindow.querySelector(".body").scrollTop = 0;
   }
-  // The runways picked for an airport in the window. At first those that are on now, or none if all are.
-  const picksOf = (airport) => draft.runways[airport] ??= activeRunways(airport) ?? [];
+  // The runways picked for an airport in the window. Until the visitor changes them, those that are on now, or
+  // else the ones into the wind. None if all are on.
+  const picksOf = (airport) => draft.runways[airport] ?? activeRunways(airport)
+    ?? (windMayPick(airport) ? draft.winds[airport]?.picks : undefined) ?? [];
 
   // The button of one position. "focus" is how to find it again after the window was redrawn.
   function positionButton(position, code, name) {
@@ -1454,14 +1543,25 @@
     if (picks.length) {
       state = make("button", "state text-button", "Clear");
       state.setAttribute("aria-label", `Clear the runways of ${displayCode(CENTER, airport)}`);
+      state.dataset.clear = airport;
       state.onclick = () => pick([], `[data-direction^="${airport}/"]`);
     }
-    line.append(name, directions, state);
+    // The wind goes under the name, and says so if it is what picked the runways.
+    const said = draft.winds[airport];
+    const wind = make("div", "wind", said ? `${isByWind(airport) ? "Picked by " : ""}${said.note}` : "Asking for the wind");
+    if (said?.metar) wind.title = `From VATSIM: ${said.metar}`;
+    const who = make("div", "who");
+    who.append(name, wind);
+    line.append(who, directions, state);
     return line;
   }
 
-  // Fills the window from the draft. "focus" says which element keyboard users should be on afterwards.
-  function drawSession(focus) {
+  // True until the wind is known, or given up on, at every airport in the window.
+  const isAskingWind = () => Object.values(draft.winds).includes(undefined);
+
+  // Fills the window from the draft. "focus" says which element keyboard users should be on afterwards, and
+  // "options" how: without scrolling to it when it is not the visitor who caused the change.
+  function drawSession(focus, options) {
     byId("session-center").replaceChildren(positionButton(CENTER, CENTER, SITE.centers[CENTER]));
     byId("session-approaches").replaceChildren(...approaches.map(([code, name]) => positionButton(code, code, name)));
     byId("session-approaches").hidden = byId("session-approaches-label").hidden = !approaches.length;
@@ -1477,8 +1577,13 @@
       parts.push(make("p", "off-note", `One runway, so nothing to pick: ${others.map((airport) => displayCode(CENTER, airport)).join(", ")}`));
     }
     byId("session-airports").replaceChildren(...parts);
-    byId("session-start").disabled = !draft.positions.length;
-    if (focus) sessionWindow.querySelector(focus)?.focus();
+    const byWind = withChoice.filter(isByWind).length;
+    byId("session-wind").textContent = byWind
+      ? `VATSIM's wind picked the runways at ${byWind} airport${byWind > 1 ? "s" : ""}. Check them, because the others are hidden once you start.` : "";
+    askSessionWinds(withChoice);
+    // Nobody can start before seeing which runways the wind picked.
+    byId("session-start").disabled = !draft.positions.length || isAskingWind();
+    if (focus) sessionWindow.querySelector(focus)?.focus(options);
   }
 
   // Adds the tower typed in the box, by its FAA or ICAO code. False if the center has no such airport.
@@ -1507,7 +1612,7 @@
 
   // Stores the positions, and the runways of all their airports, for the next 12 hours.
   byId("session-start").onclick = () => {
-    if (!addTower()) return; // a code was typed but not added yet
+    if (!addTower() || isAskingWind()) return; // a code was typed but not added yet. Its runways are shown first
     const expires = Date.now() + SESSION_MS;
     const airports = airportsOf(draft.positions);
     // Airports that the session no longer covers show every runway again, as after End session.

@@ -28,7 +28,9 @@ flying or air traffic control.
   all runways** brings them back sooner.
 - **Sessions.** Click **Set up session**, pick the positions you work, such as D01 or ZDV, and set the
   active runways of all their airports in one place. Clicking an arrow picks every runway in that
-  direction. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
+  direction. The runways that best match the wind in VATSIM's METAR are picked for you, with the wind
+  shown, and you can change them before you start. With calm, light (under 5 knots) or variable wind, or
+  without a recent METAR, every runway stays on. So they do if the wind favors a runway without an approach. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
@@ -80,8 +82,8 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | What you see | Source |
 | --- | --- |
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
-| Each airport's ARTCC, airspace class and approach control | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
-| Wind and altimeter beside the airport name | [VATSIM](https://vatsim.net/)'s METAR service |
+| Each airport's ARTCC, airspace class, approach control and runway directions | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
+| Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
 | Zulu clock | The web server the site is on |
 

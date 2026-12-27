@@ -35,7 +35,7 @@ from .config import CENTERS, CHART_BASE, CHART_TYPES
 from .cycle import Cycle
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
 from .parse import (IDENT, PDF_NAME, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
-                    read_approach_controls, read_csv, read_index, read_index_xml)
+                    read_approach_controls, read_csv, read_index, read_index_xml, read_runway_headings)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -95,6 +95,13 @@ CSV_FILES = {
         "RESP_ARTCC_ID": "[A-Z]{3,4}|",  # new codes are found by the build, if the airport has charts
         "TWR_TYPE_CODE": "NON-ATCT|ATCT(-.+)?",
     }),
+    # In the same file from the FAA as the one above, so it has no download of its own.
+    "runways": ("APT_RWY_END.csv", {
+        "ARPT_ID": IDENT.pattern,
+        "SITE_TYPE_CODE": "[ABCGHU]",
+        "RWY_END_ID": ".+",  # 07 and 16L, but also H1 for a helipad and 04W for a water runway
+        "TRUE_ALIGNMENT": "[0-9]{0,3}",  # true degrees, or empty
+    }),
     "airspace": ("CLS_ARSP.csv", {
         "ARPT_ID": IDENT.pattern,
         "CLASS_B_AIRSPACE": "Y?",
@@ -115,10 +122,12 @@ MIN_TOWERED = 500  # airports with a control tower. 737
 MIN_IN_CLASS = {"B": 25, "C": 80, "D": 350}  # airports of each airspace class. 37, 122 and 552
 MIN_APPROACH_CONTROLS = 150  # approach controls that work at least one airport. 203
 MIN_WITH_APPROACH_CONTROL = 1500  # airports that have one. 2,005
+MIN_WITH_HEADINGS = 1200  # airports with two or more runways whose directions are known. 1,527
 MIN_MATCHED = 0.97  # share of airports with charts that are in the airport file. 1.00
 
 # An airport whose facts do not change, to see that every file is still read the right way round.
 KNOWN_AIRPORT, KNOWN_ICAO, KNOWN_CENTER, KNOWN_CLASS = "DEN", "KDEN", "ZDV", "B"
+KNOWN_RUNWAY, KNOWN_HEADING = "16R", 181  # true degrees
 KNOWN_APPROACH, KNOWN_APPROACH_NAME = "D01", "Denver"
 
 # The FAA posts the airport files about a month early, and the chart index one to three weeks early.
@@ -317,6 +326,18 @@ def check_airports(path: Path, with_charts: set[str]) -> list[str]:
     return found
 
 
+def check_runway_headings(path: Path) -> list[str]:
+    """List what is wrong with the directions of runways. Without them the session window ignores the wind."""
+    headings = read_runway_headings(path)
+    found = []
+    if len(headings) < MIN_WITH_HEADINGS:
+        found.append(f"only {len(headings)} airports have runway directions, expected at least {MIN_WITH_HEADINGS}")
+    # Within a few degrees, because the FAA measures runways again now and then.
+    if abs(headings.get(KNOWN_AIRPORT, {}).get(KNOWN_RUNWAY, 0) - KNOWN_HEADING) > 3:
+        found.append(f"the airport file does not have runway {KNOWN_RUNWAY} at {KNOWN_AIRPORT} pointing to {KNOWN_HEADING} degrees")
+    return found
+
+
 def check_airspace(path: Path) -> list[str]:
     """List what is wrong with the airspace classes read from the airspace file."""
     classes = read_airspace_classes(path)
@@ -405,8 +426,11 @@ def check_all(now: datetime, cache: Path) -> list[str]:
             with_charts = set(read_index(path).airports)
         except RuntimeError:
             pass  # in the list already
+    if "airports" in files:
+        files["runways"] = files["airports"]
     # What an airport file means is only looked at once its columns are right.
-    for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("airspace", check_airspace),
+    for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("runways", check_runway_headings),
+                        ("airspace", check_airspace),
                         ("control", check_approach_controls)):
         if name in files:
             path = files[name][1]

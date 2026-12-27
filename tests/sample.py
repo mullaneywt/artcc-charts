@@ -58,6 +58,22 @@ CONTROLS = """"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CI
 "ZAN","","ARTCC","ANCHORAGE","ANCHORAGE","",""
 """
 
+# Runways: DEN has two that cross, and COS only one. H1 is a helipad, AKO has a direction the FAA does not list,
+# and the first line is a heliport that must not count.
+RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
+"DEN","H","07","5"
+"DEN","A","07","90"
+"DEN","A","25","271"
+"DEN","A","16R","181"
+"DEN","A","34L","1"
+"DEN","A","H1",""
+"COS","A","17","180"
+"COS","A","35","360"
+"AKO","A","11","118"
+"AKO","A","29","298"
+"AKO","A","02",""
+"""
+
 
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
     """Write made-up versions of the four FAA files and return where each one is."""
@@ -74,6 +90,7 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
     rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}"' for a in AIRPORTS]
     with zipfile.ZipFile(files["airports"], "w") as archive:
         archive.writestr("APT_BASE.csv", "\n".join(rows))
+        archive.writestr("APT_RWY_END.csv", RUNWAYS)
     rows = ['"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"']
     rows += [f'"{a[3]}",' + ",".join('"Y"' if a[6] == letter else '""' for letter in "BCD") for a in AIRPORTS]
     with zipfile.ZipFile(files["airspace"], "w") as archive:

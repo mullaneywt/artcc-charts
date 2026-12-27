@@ -8,6 +8,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/airports.js          window.AIRPORTS: every airport, for the search
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
+                              window.HEADINGS.ZDV: the true directions of its runways, for the same window
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -186,8 +187,10 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     }
     # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
+    # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
+    headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches)
+    version = _version(site, airport_list, charts, approaches, headings)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
@@ -205,10 +208,11 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
               "version": version}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, and leaves the centers that are there already.
-        # The same for its approach controls, in window.APPROACHES.
+        # The same for its approach controls, in window.APPROACHES, and its runways, in window.HEADINGS.
         _script(out / "data" / f"{center}.js",
                 (f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center]),
-                (f"(window.APPROACHES=window.APPROACHES||{{}}).{center}=", approaches[center]))
+                (f"(window.APPROACHES=window.APPROACHES||{{}}).{center}=", approaches[center]),
+                (f"(window.HEADINGS=window.HEADINGS||{{}}).{center}=", headings[center]))
         written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],

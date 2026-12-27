@@ -324,7 +324,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 
 /* ==== Weather ====
    The window with the METAR and TAF, in the corner of the chart viewer next to the list. Its page is another
-   website's. Some browsers show it dark in our dark color schemes, and others always white. */
+   website's. Some browsers show it dark in our dark color schemes, and others white. */
 #weather-window { position: absolute; z-index: 5; inset: 8px auto auto calc(33.333% + 8px); margin: 0; width: min(720px, 66.667% - 16px); height: min(660px, 100% - 16px); box-sizing: border-box; padding: 0; border: 1px solid var(--line); background: var(--panel-background); color: var(--text); box-shadow: 0 8px 24px #0008; }
 #weather-window[open] { display: flex; flex-direction: column; }
 #weather-window .head { display: flex; align-items: center; gap: 12px; padding-left: 12px; background: var(--bar-background); font-size: calc(14px + var(--step)); }
@@ -382,6 +382,9 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .airport-line { display: grid; grid-template-columns: 160px 1fr 40px; align-items: center; gap: 4px 10px; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--hover); }
 .airport-line:first-child { margin-top: 8px; border-top: 1px solid var(--hover); }
 .airport-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px + var(--step)); color: var(--muted); }
+.airport-line .who { min-width: 0; }
+.airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
+#session-wind { margin: 4px 0 0; }
 .airport-line b { display: inline-block; min-width: 42px; font-size: calc(15px + var(--step)); }
 .airport-line .state { justify-self: end; min-height: 24px; line-height: 24px; font-size: calc(13px + var(--step)); }
 .airport-line span.state { color: var(--muted); }

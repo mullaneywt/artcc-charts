@@ -41,6 +41,8 @@ AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"\n'
             '"DEN","A","ZDV","ATCT"\n"CLE","A","ZOB","ATCT-TRACON"\n"9V5","A","ZDV","NON-ATCT"\n')
 CONTROL = ('"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"\n'
            '"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"\n"D01","","TRACON","DENVER TRACON","DENVER","",""\n')
+RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"\n'
+           '"DEN","A","16R","181"\n"DEN","A","34L","1"\n"DEN","A","07","90"\n"DEN","A","H1",""\n')
 AIRSPACE = ('"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"\n'
             '"DEN","Y","",""\n"COS","","Y",""\n"FNL","","","Y"\n')
 
@@ -50,6 +52,7 @@ SMALL_LIMITS = {
     "MIN_CHARTS": dict.fromkeys(check_formats.MIN_CHARTS, 1),
     "MIN_TOWERED": 2,
     "MIN_IN_CLASS": {"B": 1, "C": 1, "D": 1},
+    "MIN_WITH_HEADINGS": 1,
     "MIN_APPROACH_CONTROLS": 1,
     "MIN_WITH_APPROACH_CONTROL": 1,
 }
@@ -109,6 +112,8 @@ class CheckFormatsTest(unittest.TestCase):
         self.assertEqual(found + check_formats.check_airports(path, {"DEN", "9V5"}), [])
         found, path = self.csv("airspace", AIRSPACE)
         self.assertEqual(found + check_formats.check_airspace(path), [])
+        found, path = self.csv("runways", RUNWAYS)
+        self.assertEqual(found + check_formats.check_runway_headings(path), [])
         found, path = self.csv("control", CONTROL)
         self.assertEqual(found + check_formats.check_approach_controls(path), [])
 
@@ -162,6 +167,15 @@ class CheckFormatsTest(unittest.TestCase):
         found, path = self.csv("airspace", AIRSPACE.replace('"Y"', '"YES"'))
         self.assertIn("new values in CLASS_B_AIRSPACE of CLS_ARSP.csv: 'YES' (1)", found[0])
         self.assertIn("only 0 Class B airports, expected at least 1", check_formats.check_airspace(path))
+
+    def test_changes_in_the_runways(self):
+        """Directions written another way are noticed, and so are ones that no longer fit the runway."""
+        self.assertIn("new values in TRUE_ALIGNMENT of APT_RWY_END.csv: '181T' (1)",
+                      self.csv("runways", RUNWAYS.replace('"181"', '"181T"'))[0][0])
+        _, path = self.csv("runways", RUNWAYS.replace('"181"', '"1"'))
+        self.assertIn("does not have runway 16R at DEN pointing to 181 degrees", "".join(check_formats.check_runway_headings(path)))
+        _, path = self.csv("runways", RUNWAYS.replace("16R", "16").replace('"07"', '"7"'))
+        self.assertIn("only 0 airports have runway directions", check_formats.check_runway_headings(path)[0])
 
     def test_changes_in_the_approach_control_file(self):
         """A renamed column, a new kind of facility and codes written another way are noticed."""
@@ -245,6 +259,7 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch.object(check_formats, "datetime", mock.Mock(now=lambda _: now)))
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
+                          "check_runway_headings",
                           "check_approach_controls", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))

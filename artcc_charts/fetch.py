@@ -3,7 +3,7 @@
 fetch_cycle() is the way in for a normal build. It gets four files:
 
     metafile.xml   The chart index: every airport, its charts and their PDF names
-    apt.zip        Airport facts. We use the responsible center and the kind of tower
+    apt.zip        Airport facts. We use the responsible center, the kind of tower and the direction of runways
     cls_arsp.zip   Which airports are in Class B, C or D airspace
     atc.zip        Which approach control works each airport. The site can do without this one
 
