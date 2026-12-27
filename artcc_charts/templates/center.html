@@ -73,8 +73,12 @@
   <section id="list" aria-label="Charts" tabindex="-1">
     <div class="airport">
       <h1 id="heading" hidden></h1>
-      {# The windsock. app.js adds the address and the drawing, and hides it at airports without an ICAO code. #}
-      <a id="weather" target="_blank" rel="noopener" aria-expanded="false" hidden></a>
+      {# The windsock, and the wind and altimeter from VATSIM. app.js fills them in, and hides the first at airports
+         without an ICAO code, and the second at those without a report. #}
+      <span id="weather-line">
+        <a id="weather" target="_blank" rel="noopener" aria-expanded="false" hidden></a>
+        <span id="wind" hidden></span>
+      </span>
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
     {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
