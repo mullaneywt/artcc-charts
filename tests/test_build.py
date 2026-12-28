@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import zipfile
 from base64 import b64encode
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -169,6 +170,8 @@ class ParseTest(unittest.TestCase):
             policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
             self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
+            self.assertIn("connect-src 'self' https://metar.vatsim.net;", policy)
+            self.assertIn("frame-src https://aeronav.faa.gov https://aviationweather.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.
             for tag in re.findall(r"<script\b[^>]*>", text):
                 self.assertRegex(tag, r'^<script( src="[\w./-]+\?v=[0-9a-f]{12}")?>$', page.name)
@@ -286,6 +289,28 @@ class ParseTest(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "approach-overrides.csv"):
                 parse.read_approach_overrides(moves)
 
+    def test_runway_headings(self):
+        """Airports with a choice of runways get their true directions, and a center's data file has them."""
+        files = sample.write(self.folder)
+        expected = {"DEN": {"07": 90, "25": 271, "16R": 181, "34L": 1}}
+        self.assertEqual(parse.read_runway_headings(files["airports"]), expected)
+        data = load(files)
+        cli.read_headings(data, files["airports"])
+        render.write_site(data, self.folder / "site")
+        for center, found in (("ZDV", expected), ("ZOB", {})):
+            line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[2]
+            self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), found)
+
+    def test_site_is_built_without_runway_headings(self):
+        """A change to the file with runways only leaves a note, because the charts do not depend on it."""
+        files = sample.write(self.folder)
+        with zipfile.ZipFile(files["airports"], "w") as archive:
+            archive.writestr("APT_RWY_END.csv", sample.RUNWAYS.replace("TRUE_ALIGNMENT", "HEADING"))
+        data, log = parse.SiteData("2612", NOW, NOW, {}, [], [], Counter(), set(), []), io.StringIO()
+        with contextlib.redirect_stdout(log):
+            cli.read_headings(data, files["airports"])
+        self.assertIn("no longer has columns: TRUE_ALIGNMENT", log.getvalue())
+
     def test_our_own_approach_overrides(self):
         """The file in the repository can be read, and has the sectors of D01 apart, each with a name."""
         controls, names = parse.read_approach_overrides(cli.ROOT / "approach-overrides.csv")
@@ -312,13 +337,15 @@ class ParseTest(unittest.TestCase):
             text = page.read_text(encoding="utf-8")
             self.assertNotIn(render.PRELOAD_MARK, text, page.name)
             files = re.findall(r'<script src="([^"]+)"></script>', text)
+            # The dates in the footer and the warning about expired charts need the right time on every page.
+            self.assertTrue(any(src.startswith("clock.js?") for src in files), page.name)
             lines = "".join(f'\n<link rel="preload" href="{src}" as="script">' for src in files)
             # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
             self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
             self.assertEqual(text.count('rel="preload"'), len(files), page.name)
-        # A center page has four script files, and the first page three.
-        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
-        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 3)
+        # A center page has five script files, and the first page four.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 5)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
 
     def test_offline_pages_have_no_preload_mark(self):
         """A page without a policy, as in an offline copy, is left as it is."""

@@ -1,5 +1,6 @@
 {# The bottom of every page: links, and the dates of the FAA cycle. app.js also uses markCycle, to
-   decide whether to show the warning that the charts have expired. #}
+   decide whether to show the warning that the charts have expired. The time comes from static/clock.js, which
+   every page loads, so that a wrong clock on the visitor's computer does not matter. #}
 <footer>
   <a href="index.html{% if not single %}#all{% endif %}">{{ site_name }}</a>
   <a href="preferences.html">Preferences</a>
@@ -7,11 +8,16 @@
   <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
 </footer>
 <script>
-// Shows the cycle in red outside its dates. Tells whether it has ended.
+// Shows the cycle in red outside its dates. Tells whether it has ended, or gives undefined, and changes
+// nothing, while the right time is not known yet.
 function markCycle() {
-  var now = Date.now(), late = now >= Date.parse("{{ end.isoformat() }}");
+  var now = window.zuluTime ? zuluTime() : Date.now(); // the computer's own time if clock.js did not load
+  if (now === undefined) return undefined;
+  var late = now >= Date.parse("{{ end.isoformat() }}");
   document.getElementById("cycle").classList.toggle("outside", late || now < Date.parse("{{ start.isoformat() }}"));
   return late;
 }
-markCycle();
+// First when every script of the page has run, and then each time clock.js has asked for the time.
+document.addEventListener("DOMContentLoaded", markCycle);
+document.addEventListener("zulutime", markCycle);
 </script>

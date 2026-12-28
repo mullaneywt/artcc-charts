@@ -4,6 +4,7 @@ The steps, as main() in __main__.py calls them:
 
     read_index()                   metafile.xml  -> ChartIndex: airports with their charts
     read_airports()                apt.zip       -> each airport's center, and which have a tower
+    read_runway_headings()         apt.zip       -> the true direction of the runways of each airport
     read_airspace_classes()        cls_arsp.zip  -> each airport's airspace class
     read_overrides()               overrides.csv -> airports we move by hand
     read_approach_controls()       atc.zip       -> the approach control of each airport, and their names
@@ -53,6 +54,8 @@ PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
 APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
 # What follows the place in the name of a TRACON: DENVER TRACON, SEATTLE-TACOMA APPROACH CONTROL.
 TRACON_WORDS = re.compile(r"( LARGE| CONSOLIDATED)? (TRACON|APPROACH CONTROL)$")
+# A runway as chart names write it: 07 or 16L. The FAA also lists water and grass ones, such as 04W.
+RUNWAY = re.compile(r"\d\d[LCR]?", re.ASCII)
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 50_000_000  # the FAA's airport file is about 10 MB
 MAX_CSV_ROWS = 200_000  # the airport file has about 20,000 rows
@@ -110,6 +113,7 @@ class Airport:
     charts: list[Chart] = field(default_factory=list)
     airspace_class: str = "E"  # decides the color, and the row: E goes under the ECHO button
     approach: str = ""  # its approach control, such as "D01", or empty if its center does that itself
+    headings: dict[str, int] = field(default_factory=dict)  # true, not magnetic: {"16L": 181}. See read_runway_headings
 
 
 @dataclass
@@ -300,6 +304,21 @@ def read_airports(zip_path: Path) -> tuple[dict[str, str], set[str]]:
     rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
     towered = {row["ARPT_ID"] for row in rows if row["TWR_TYPE_CODE"].startswith("ATCT")}
     return {row["ARPT_ID"]: row["RESP_ARTCC_ID"] for row in rows}, towered
+
+
+def read_runway_headings(zip_path: Path) -> dict[str, dict[str, int]]:
+    """Return the true direction of each runway, in degrees, such as {"DEN": {"07": 90, "16L": 181}}.
+
+    METARs give the wind in true degrees too, but runway numbers are magnetic, which is 16 degrees off at ANC.
+    Airports with a single runway are left out, because the site has nothing to choose there. The FAA does
+    not list the direction of every runway.
+    """
+    headings: dict[str, dict[str, int]] = {}
+    for row in read_csv(zip_path, "APT_RWY_END.csv", ["ARPT_ID", "SITE_TYPE_CODE", "RWY_END_ID", "TRUE_ALIGNMENT"]):
+        runway, degrees = row["RWY_END_ID"], row["TRUE_ALIGNMENT"]
+        if row["SITE_TYPE_CODE"] == "A" and RUNWAY.fullmatch(runway) and re.fullmatch("[0-9]{1,3}", degrees):
+            headings.setdefault(row["ARPT_ID"], {})[runway] = int(degrees)
+    return {ident: runways for ident, runways in headings.items() if len(runways) > 2}
 
 
 def read_airspace_classes(zip_path: Path) -> dict[str, str]:

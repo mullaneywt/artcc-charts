@@ -159,6 +159,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #expired button { flex: none; width: 44px; margin: -6px -12px -6px 0; text-align: center; font-size: calc(20px + var(--grow)); line-height: 1; }
 #expired button:hover { background: #7f1d1d; }
 #expired button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+/* The Zulu clock, at the right end. Every digit is as wide as the others, so that nothing moves as it runs. */
+#clock { margin-left: auto; padding-left: 12px; white-space: nowrap; }
+#clock-time { font-family: var(--codes); font-size: calc(18px + var(--grow)); font-variant-numeric: tabular-nums; color: var(--bright); }
+#clock small { margin-right: 4px; font-size: calc(13px + var(--step)); color: var(--warn); }
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
@@ -215,13 +219,29 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #clear-short:hover { color: var(--bright); text-decoration: underline; }
 
 /* ==== Chart list ==== */
-main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
+main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
 /* The chart list takes a third of the width, and the viewer the rest. */
 #list { width: 33.333%; overflow-y: auto; padding: 0 8px 10px 12px; }
-.airport { display: flex; align-items: center; }
-#pin-airport { display: flex; align-items: center; gap: 5px; margin: 8px 0 0 12px; padding: calc(2px + var(--step)) calc(8px + var(--step)); border: 1px solid var(--line); font-size: calc(13px + var(--step)); white-space: nowrap; color: var(--muted); }
-#pin-airport.on { color: var(--bright); }
-#heading { margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
+/* The airport name and the weather, with the pin at the right end. Weather that does not fit beside a long name
+   goes below it, and the pin stays on the first line. */
+.airport { display: flex; align-items: flex-start; gap: 10px; }
+.name-and-weather { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
+/* A square with only the pin in it. The margin puts it at the middle of the name's first line. */
+#pin-airport { --side: calc(25.5px + 3.5 * var(--step)); display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--side); height: var(--side); margin-top: calc(9.75px + 0.25 * var(--step) + 1.25 * var(--grow)); padding: 0; border: 1px solid var(--line); color: var(--muted); }
+/* Pinned: a line below the pin, as on other buttons that are on. A long-term pin is also filled in. */
+#pin-airport.on { color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+/* The windsock beside the airport name. Drawn like the wheel further down. */
+#weather { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
+#weather:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
+/* The windsock with the time, wind and altimeter after it, on one line unless the list is very narrow. */
+#weather-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
+#weather-line:not(:has(> :not([hidden]))) { display: none; }
+#wind { font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
+#wind > * { white-space: nowrap; }
+#wind small { font-size: inherit; color: var(--muted); }
+#wind small.old { color: var(--warn); }
+#weather svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+#heading { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */
 #filters, .switches, .runways-row, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
 /* The chart type buttons, with the box to find a chart at the right end. It goes below them if there is no room. */
@@ -302,6 +322,20 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .t-apd { --chart-color: var(--apd); } .t-min { --chart-color: var(--min); } .t-lah { --chart-color: var(--lah); } .t-hot { --chart-color: var(--hot); }
 .t-star { --chart-color: var(--star); } .t-iap { --chart-color: var(--iap); } .t-dp { --chart-color: var(--dp); } .t-dau { --chart-color: var(--dau); }
 
+/* ==== Weather ====
+   The window with the METAR and TAF, in the corner of the chart viewer next to the list. Its page is another
+   website's. Some browsers show it dark in our dark color schemes, and others white. */
+#weather-window { position: absolute; z-index: 5; inset: 8px auto auto calc(33.333% + 8px); margin: 0; width: min(720px, 66.667% - 16px); height: min(660px, 100% - 16px); box-sizing: border-box; padding: 0; border: 1px solid var(--line); background: var(--panel-background); color: var(--text); box-shadow: 0 8px 24px #0008; }
+#weather-window[open] { display: flex; flex-direction: column; }
+#weather-window .head { display: flex; align-items: center; gap: 12px; padding-left: 12px; background: var(--bar-background); font-size: calc(14px + var(--step)); }
+#weather-window h2 { margin: 0 auto 0 0; font-size: calc(15px + var(--step)); color: var(--bright); }
+#weather-tab { color: var(--link); }
+#weather-close { width: 44px; height: 36px; font-size: 22px; line-height: 1; text-align: center; }
+#weather-close:hover { background: var(--hover); }
+#weather-close:focus-visible { outline-offset: -3px; }
+#weather-page { flex: 1; min-height: 0; }
+#weather-page iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+
 /* ==== Session ====
    The button beside the search, the row of active runways, and the window that sets them. */
 #session-button { height: calc(34px + 2 * var(--step)); margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); background: var(--page); white-space: nowrap; }
@@ -348,6 +382,9 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .airport-line { display: grid; grid-template-columns: 160px 1fr 40px; align-items: center; gap: 4px 10px; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--hover); }
 .airport-line:first-child { margin-top: 8px; border-top: 1px solid var(--hover); }
 .airport-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px + var(--step)); color: var(--muted); }
+.airport-line .who { min-width: 0; }
+.airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
+#session-wind { margin: 4px 0 0; }
 .airport-line b { display: inline-block; min-width: 42px; font-size: calc(15px + var(--step)); }
 .airport-line .state { justify-self: end; min-height: 24px; line-height: 24px; font-size: calc(13px + var(--step)); }
 .airport-line span.state { color: var(--muted); }
@@ -433,7 +470,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home main { display: block; overflow-y: auto; width: 100%; padding: calc(16px + 6 * var(--step)) max(16px, calc(50% - 490px - 50 * var(--step))); }
 .home h2 { margin: 0; font-size: calc(17px + 2 * var(--step)); color: var(--bright); }
 .home p { margin: 0; }
-.home p a { color: var(--link); }
+.home p a, .facts li a { color: var(--link); }
 /* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
    are still there for the keyboard and for screen readers. */
 .home input[type="radio"], .home .centers input { position: absolute; opacity: 0; pointer-events: none; }
@@ -526,6 +563,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .flyer-link:hover span { text-decoration: underline; }
 /* The list below it, with each heading on the left. */
 .facts > div { display: grid; grid-template-columns: 170px 1fr; gap: 4px 20px; padding: calc(12px + 3 * var(--step)) 0; border-top: 1px solid var(--hover); font-size: calc(16px + var(--step)); }
+.facts ul { list-style: none; margin: 0; padding: 0; }
+.facts li + li { margin-top: calc(6px + var(--step)); }
 
 /* ==== The flyer ====
    Shown over the first page. The backdrop is what darkens the page behind it. */
@@ -545,7 +584,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 
 /* Room for each search result on one line. The list grows past the box for the few longest names. */
 @media (min-width: 1100px) {
-  .search { flex-basis: clamp(340px, 100vw - 640px, 560px); }
+  [data-center] .search { flex: 1 1 200px; max-width: 560px; }
   [data-center] #results { width: max-content; min-width: 100%; }
   [data-center] #results a { white-space: nowrap; }
 }
@@ -560,17 +599,25 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find { padding: 0 5px; font-size: max(12px, 12px + var(--step)); }
 }
 
-/* Room for the session button beside the search. */
+/* Room for the session button and the clock beside the search. The search takes what is left. */
 @media (max-width: 1099px) {
-  [data-center] .search { flex: 1 1 160px; }
+  [data-center] .search { flex: 1 1 90px; }
+  #session-button.on { max-width: 200px; }
 }
 
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
   #clear-buttons { flex-wrap: wrap; }
+  /* The clock stays in the upper right corner, and the search and the session button go below. The search asks
+     for most of the row, so that it never fits beside the clock. The menu gets narrower if it must. */
+  [data-center] .search, #session-button { order: 1; }
+  [data-center] .search { flex-basis: min(62%, 100% - 154px); }
+  #session-button.on { max-width: 130px; }
+  #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
+  #clock { padding-left: 4px; }
   #list { width: 100%; }
-  #viewer { display: none; }
+  #viewer, #weather-window { display: none !important; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -590,6 +637,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find-row { flex-basis: 120px; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
+  #weather { width: 38px; height: 38px; }
+  #pin-airport { width: 38px; }
   /* Easier to hit with a finger. 16px keeps iPhones from zooming in on the box. */
   .direction button { min-width: 38px; height: 38px; }
   .position, #session-tower-form button { min-height: 38px; }

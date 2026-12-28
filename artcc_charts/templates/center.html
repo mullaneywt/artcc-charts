@@ -37,6 +37,7 @@
     </div>
     {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
     <button id="session-button" aria-haspopup="dialog">Set up session</button>
+{% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
 {# Airports in Class B, C and D, then the ECHO button if there are others. #}
@@ -71,7 +72,16 @@
   {# The left side: the airport name, the chart type buttons and the charts. #}
   <section id="list" aria-label="Charts" tabindex="-1">
     <div class="airport">
-      <h1 id="heading" hidden></h1>
+      <div class="name-and-weather">
+        <h1 id="heading" hidden></h1>
+        {# The windsock, and the wind and altimeter from VATSIM. app.js fills them in, and hides the first at airports
+           without an ICAO code, and the second at those without a report. #}
+        <span id="weather-line">
+          <a id="weather" target="_blank" rel="noopener" aria-expanded="false" hidden></a>
+          <span id="wind" hidden></span>
+        </span>
+      </div>
+      {# The pin of an ECHO airport, in the upper right corner of the list. app.js draws it. #}
       <button id="pin-airport" class="set-pin" hidden></button>
     </div>
     {# The chart type buttons, and the box that finds a chart by its name. Press / to get to the box. #}
@@ -86,6 +96,15 @@
   </section>
   {# The right side: the open chart. #}
   <section id="viewer" aria-label="Chart viewer"></section>
+  {# The window behind the windsock, over the viewer. See "Weather" in app.js, which adds the page inside it. #}
+  <dialog id="weather-window" aria-labelledby="weather-title">
+    <div class="head">
+      <h2 id="weather-title"></h2>
+      <a id="weather-tab" target="_blank" rel="noopener">Open in a new tab</a>
+      <button id="weather-close" aria-label="Close the weather">&times;</button>
+    </div>
+    <div id="weather-page"></div>
+  </dialog>
 </main>
 {# The window behind "Set up session". See "Session" in app.js, which fills in the positions and the airports.
    The 12 hours are SESSION_MS there. #}
@@ -112,6 +131,8 @@
       </div>
     </div>
     <h3>Active runways <small id="session-help">Click an arrow for every runway that way, or pick them one by one</small></h3>
+    {# Says how the wind was used. app.js writes it, and role="status" has screen readers read it out. #}
+    <p class="hint" id="session-wind" role="status"></p>
     <div id="session-airports"></div>
   </div>
   <div class="foot">
@@ -149,6 +170,7 @@
 <script>checkVersion();</script>
 <script src="data/{{ center }}.js?v={{ version }}"></script>
 <script src="shared.js?v={{ version }}"></script>
+<script src="clock.js?v={{ version }}"></script>
 <script src="app.js?v={{ version }}"></script>
 </body>
 </html>
