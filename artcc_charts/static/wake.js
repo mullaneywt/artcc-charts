@@ -47,7 +47,8 @@ defineTool("wake", (body, request) => {
     .map((letter) => ({ code: letter, names: [WAKE_NAMES[letter]], wake: letter }));
   const boxFor = (role, label) => aircraftBox(label, (aircraft) => { pair[role] = aircraft; draw(); },
     { placeholder: "Code, name or A to I", more: categoryLine });
-  const boxes = { leader: boxFor("leader", "Leader"), follower: boxFor("follower", "Follower") };
+  // The follower is on the left and the leader on the right, as if both fly to the right.
+  const boxes = { follower: boxFor("follower", "Follower"), leader: boxFor("leader", "Leader") };
   const swap = make("button", "action", "Swap");
   swap.title = "Swap the leader and the follower";
   swap.onclick = () => {
@@ -59,7 +60,7 @@ defineTool("wake", (body, request) => {
     draw();
   };
   const row = make("div", "wake-pair");
-  row.append(boxes.leader.node, swap, boxes.follower.node);
+  row.append(boxes.follower.node, swap, boxes.leader.node);
   const answer = make("div");
   answer.setAttribute("role", "status");
   const tabs = make("div", "wake-tabs");
@@ -99,7 +100,7 @@ defineTool("wake", (body, request) => {
       return line;
     }));
     const line = make("p", "wake-line");
-    line.append(make("b", "", leader.code), ` (CWT ${leader.wake}) ahead of `, make("b", "", follower.code), ` (CWT ${follower.wake})`);
+    line.append(make("b", "", follower.code), ` (CWT ${follower.wake}) behind `, make("b", "", leader.code), ` (CWT ${leader.wake})`);
     const others = WAKE_TABLES.slice(4).map((one) => `${one.title}: ${amount(wakeMinimum(one, leader.wake, follower.wake), one.unit).toLowerCase()}`);
     answer.replaceChildren(line, summary, make("p", "hint", `${others.join(". ")}. “None” means no wake minimum. The normal separation still applies.`));
   }
@@ -143,5 +144,5 @@ defineTool("wake", (body, request) => {
     const asked = request?.[role] && AIRCRAFT_LIST.find(({ code }) => code === request[role]);
     if (asked) boxes[role].set(asked);
   }
-  (pair.leader ? boxes.follower : boxes.leader).input.focus();
+  (pair.follower ? boxes.leader : boxes.follower).input.focus();
 });
