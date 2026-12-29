@@ -283,7 +283,8 @@ own, `artcc-charts-move`, which must never get a custom domain. Copy the file th
 On the first visit to the new address, the script at the end of `templates/head.html` goes to that page and back, which
 takes a moment. The data returns in the part of the address after `#`, which browsers do not send to a server.
 `receiveMoved` in `static/preferences.js` accepts it only with the code that this tab made, and `bringOver` in
-`static/backup.js` checks it with the rules for backups. Each of the four sites does this for its own data.
+`static/backup.js` checks it with the rules for backups. Settings already made at the new address stay, and pins and
+recent charts of both are put together. Each of the four sites does this for its own data.
 
 Without the page at the old address, the site works as usual, but nothing is brought over. Keep it for as long as people may
 return after a long time. To end it, remove that script, `receiveMoved`, `bringOver`, `MOVER_URL` and the words about the
