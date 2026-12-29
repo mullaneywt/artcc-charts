@@ -103,20 +103,21 @@ FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/service
 #   2. The name on the button.
 #   3. The address of its pictures (tiles). The browser fills in z (zoom), y and x.
 #   4. The smallest and the largest zoom that it has pictures for.
-#   5. The zoom to show a VOR or fix at.
+#   5. The zoom that the map starts at. One less shows twice as many miles. On a normal window, 8 is about
+#      350 miles wide, and 9 about 170. After that, the map stays at the zoom the visitor picked.
 #   6. Whose map it is, and a page about it. This must stay visible on the map.
 # None needs a key or an account. OpenStreetMap's rules are at https://operations.osmfoundation.org/policies/tiles/.
 # render.py lets map.html load pictures from these servers, and check_others.py tries each one daily or weekly.
 MAP_LAYERS = [
-    ("street", "World", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 2, 19, 10,
+    ("street", "World", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 2, 19, 8,
      "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
     ("satellite", "Satellite", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
-     2, 16, 12, "USGS The National Map", "https://www.usgs.gov/programs/national-geospatial-program/national-map"),
-    ("vfr", "VFR sectional", FAA_TILES + "VFR_Sectional/MapServer/tile/{z}/{y}/{x}", 8, 12, 11,
+     2, 16, 9, "USGS The National Map", "https://www.usgs.gov/programs/national-geospatial-program/national-map"),
+    ("vfr", "VFR sectional", FAA_TILES + "VFR_Sectional/MapServer/tile/{z}/{y}/{x}", 8, 12, 9,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"),
-    ("low", "IFR low", FAA_TILES + "IFR_AreaLow/MapServer/tile/{z}/{y}/{x}", 7, 12, 10,
+    ("low", "IFR low", FAA_TILES + "IFR_AreaLow/MapServer/tile/{z}/{y}/{x}", 7, 12, 9,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
-    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 5, 9, 9,
+    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 5, 9, 8,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
 ]
 
