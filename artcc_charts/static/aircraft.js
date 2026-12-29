@@ -122,6 +122,52 @@ const { AIRCRAFT_LIST, aircraftBox } = (() => {
   return { AIRCRAFT_LIST, aircraftBox };
 })();
 
+// ---- Photos, from Wikimedia Commons ----
+// What Commons answered about each file, so that going back to an aircraft does not ask again.
+const photoAnswers = new Map();
+function askPhoto(file) {
+  if (!photoAnswers.has(file)) {
+    const answer = fetchPhoto(file);
+    answer.catch(() => photoAnswers.delete(file)); // the next time asks again
+    photoAnswers.set(file, answer);
+  }
+  return photoAnswers.get(file);
+}
+// Returns the address of a small copy, that of the photo's page, and the credit. The program interface of Commons is
+// described at https://www.mediawiki.org/wiki/API:Imageinfo. origin=* lets a page of another site read the answer.
+async function fetchPhoto(file) {
+  const address = new URL("https://commons.wikimedia.org/w/api.php");
+  address.search = new URLSearchParams({
+    action: "query", format: "json", formatversion: 2, origin: "*", redirects: 1, titles: `File:${file}`, prop: "imageinfo",
+    iiprop: "url|extmetadata", iiurlwidth: 500, iiextmetadatafilter: "Artist|Attribution|LicenseShortName|LicenseUrl",
+    maxage: 86400, smaxage: 86400, // it seldom changes, so a copy of up to a day old is fine
+  });
+  const answer = await fetch(address, { signal: AbortSignal.timeout(10000) });
+  if (!answer.ok) throw new Error(`Wikimedia Commons answered ${answer.status}`);
+  const info = (await answer.json()).query.pages[0].imageinfo[0];
+  // The credit is HTML that anyone may have written, so only its text is used, and only addresses that open a page.
+  const text = (name) => {
+    const written = info.extmetadata[name]?.value ?? "";
+    const plain = new DOMParser().parseFromString(written, "text/html").body.textContent.replace(/\s+/g, " ").trim();
+    return plain.length > 150 ? `${plain.slice(0, 150)}…` : plain;
+  };
+  const webAddress = (url) => (/^https?:\/\//.test(url) ? url : "");
+  const found = {
+    photo: webAddress(info.thumburl), page: webAddress(info.descriptionurl), photographer: text("Attribution") || text("Artist"),
+    license: text("LicenseShortName"), licenseUrl: webAddress(info.extmetadata.LicenseUrl?.value ?? ""),
+  };
+  // Nobody has to be named for a photo in the public domain, and some do not say who took them.
+  if (found.license === "Public domain") found.photographer ||= "photographer not named";
+  if (!found.photo || !found.page || !found.photographer || !found.license) throw new Error("This photo has no credit");
+  return found;
+}
+// A link that opens a new tab, so that the charts stay open.
+function newTab(text, href) {
+  const link = make("a", "", text);
+  Object.assign(link, { href, target: "_blank", rel: "noopener" });
+  return link;
+}
+
 // ---- The lookup itself ----
 defineTool("aircraft", (body, request) => {
   const result = make("div");
@@ -131,6 +177,29 @@ defineTool("aircraft", (body, request) => {
   const asked = AIRCRAFT_LIST.find(({ code }) => code === request);
   if (asked) box.set(asked);
   box.input.focus();
+
+  // ---- The photo ----
+  // Photos come from Wikimedia Commons, whose files anyone may use with credit. aircraft-photos.csv names the one for
+  // each aircraft. The browser asks Commons for a small copy, the photographer and the license, and only for the
+  // aircraft that is open. Without an answer, or without a photographer and license to name, there is no photo.
+  // Returns an empty frame that fills itself in, or nothing for an aircraft without a photo.
+  function photoOf({ code, names }) {
+    const file = window.AIRCRAFT_PHOTOS[code];
+    if (!file) return null;
+    const figure = make("figure", "aircraft-photo");
+    figure.hidden = true;
+    figure.setAttribute("aria-live", "off"); // screen readers are told the facts, not that a photo arrived
+    askPhoto(file).then(({ photo, page, photographer, license, licenseUrl }) => {
+      const image = make("img");
+      image.alt = `Photo of ${names[0]}`;
+      image.onload = () => { figure.hidden = false; };
+      image.src = photo;
+      const caption = make("figcaption", "", "Photo: ");
+      caption.append(newTab(photographer, page), ", ", licenseUrl ? newTab(license, licenseUrl) : license, ", Wikimedia Commons");
+      figure.append(image, caption);
+    }).catch(() => {}); // the lookup works without it
+    return figure;
+  }
 
   // The facts of an aircraft, as a heading and a table.
   function describe(aircraft) {
@@ -156,7 +225,7 @@ defineTool("aircraft", (body, request) => {
     if (aircraft.takeoff) add("Maximum takeoff weight", `${aircraft.takeoff.toLocaleString("en-US")} lb`);
     // Last, because some have dozens.
     if (aircraft.names.length > 1) add("Models", aircraft.names.slice(1).join(", "));
-    const nodes = [title, facts];
+    const nodes = [title, photoOf(aircraft), facts].filter(Boolean);
     if (aircraft.wake) {
       const wake = make("div", "tool-buttons");
       for (const [role, text] of [["leader", "Wake behind it"], ["follower", "Wake ahead of it"]]) {

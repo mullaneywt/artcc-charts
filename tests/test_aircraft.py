@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from artcc_charts import __main__ as cli
-from artcc_charts.aircraft import COLUMNS, read_aircraft
+from artcc_charts.aircraft import COLUMNS, read_aircraft, read_photos
 
 STATIC = cli.ROOT / "artcc_charts" / "static"
 # A good line, which the tests spoil one part at a time.
@@ -48,6 +48,24 @@ class AircraftTest(unittest.TestCase):
         """aircraft.js reads the parts by position, so it must name as many as aircraft.py writes."""
         parts = re.search(r"window\.AIRCRAFT\.map\(\(\[(.*?)\]\)", (STATIC / "aircraft.js").read_text(encoding="utf-8"))
         self.assertEqual(len(parts[1].split(",")), len(COLUMNS))
+
+    def test_photos(self):
+        """A photo is read by its code. A name with commas keeps them."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "aircraft-photos.csv"
+            path.write_text('code,file\nB738,"Boeing 737-800, United.jpg"\n', encoding="utf-8")
+            self.assertEqual(read_photos(path, {"B738"}), {"B738": "Boeing 737-800, United.jpg"})
+            for wrong in ("B738,A.jpg", "B737,A.jpg", "A320,", "A320,A.pdf", "A320,A.jpg|File:B.jpg", "A320,A, B.jpg", "A320"):
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "aircraft-photos.csv, line 3"):
+                    path.write_text(f"code,file\nB738,A.jpg\n{wrong}\n", encoding="utf-8")
+                    read_photos(path, {"B738", "A320"})
+
+    def test_our_own_photos(self):
+        """The photos in the repository are of aircraft we have, and no two aircraft share one."""
+        codes = {row[0] for row in read_aircraft(cli.ROOT / "aircraft.csv")}
+        photos = read_photos(cli.ROOT / "aircraft-photos.csv", codes)
+        self.assertGreater(len(photos), 300)
+        self.assertEqual(len(set(photos.values())), len(photos))
 
     def test_files_of_the_tools_exist(self):
         """Every file that tools.js names is one that the site has."""

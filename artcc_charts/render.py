@@ -6,7 +6,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
-    data/aircraft.js          window.AIRCRAFT: every aircraft type, for the tools
+    data/aircraft.js          window.AIRCRAFT: every aircraft type, and AIRCRAFT_PHOTOS, for the tools
     data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
@@ -108,12 +108,18 @@ def _add_policy(page: str, maps: bool = False) -> str:
     Only our own files, the scripts written inside this page (each named by its hash), charts from
     the FAA and the weather page are allowed. If text from the FAA or from storage ever reached the page as HTML, the
     browser would refuse to run it. A script changed in a template gets its new hash by itself.
+    A page with the tools may also load photos of aircraft from Wikimedia Commons.
     With maps, the page may also load the pictures of the maps in MAP_LAYERS, and ask how old the FAA's are.
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
     faa = _origin(CHART_BASE)
     # dict.fromkeys leaves out repeats and keeps the order.
     pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
+    # The aircraft lookup shows photos from Wikimedia Commons, which keeps its pictures on two other addresses.
+    if 'src="tools.js' in page:
+        photos, photo_facts = " https://upload.wikimedia.org https://thumb.wikimedia.org", " https://commons.wikimedia.org"
+    else:
+        photos = photo_facts = ""
     editions = f" {_origin(FAA_TILES)}" if maps else ""  # showEdition in static/map.js
     policy = "; ".join([
         "default-src 'none'",
@@ -121,10 +127,10 @@ def _add_policy(page: str, maps: bool = False) -> str:
         # On the web it allows nothing, because a web page may not load files from a computer.
         "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
-        f"img-src 'self' file: data:{pictures}",
+        f"img-src 'self' file: data:{pictures}{photos}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
-        # for the wind and altimeter (askWind in static/app.js).
-        f"connect-src 'self' https://metar.vatsim.net{editions}",
+        # for the wind and altimeter (askWind in static/app.js). The aircraft lookup asks Commons who took a photo.
+        f"connect-src 'self' https://metar.vatsim.net{editions}{photo_facts}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -208,14 +214,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings, data.aircraft,
+    version = _version(site, airport_list, charts, approaches, headings, data.aircraft, data.photos,
                        MAP_LAYERS, navaids, fixes)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
     # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
-    _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft))
+    _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft), ("window.AIRCRAFT_PHOTOS=", data.photos))
     written.add("data/aircraft.js")
     _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
     written.add("data/map.js")

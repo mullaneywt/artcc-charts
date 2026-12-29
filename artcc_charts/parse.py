@@ -175,6 +175,7 @@ class SiteData:
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
     approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
     aircraft: list[list] = field(default_factory=list)  # for the tools, as read_aircraft in aircraft.py returns them
+    photos: dict[str, str] = field(default_factory=dict)  # their photos, from read_photos there
     navaids: list[Navaid] = field(default_factory=list)  # of the whole country, whatever centers the site has
     fixes: list[Fix] = field(default_factory=list)
     index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970

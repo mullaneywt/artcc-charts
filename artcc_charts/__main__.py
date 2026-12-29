@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import offline
-from .aircraft import read_aircraft
+from .aircraft import read_aircraft, read_photos
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
@@ -791,6 +791,7 @@ def main() -> int:
         )
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
         data.aircraft = read_aircraft(ROOT / "aircraft.csv")
+        data.photos = read_photos(ROOT / "aircraft-photos.csv", {aircraft[0] for aircraft in data.aircraft})
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
         read_map_points(data, files.get("navaids"), files.get("fixes"))
