@@ -183,6 +183,8 @@ to merge. Then do step 1, so that `dev` has it too.
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
 Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
+When a flyer picture changes, even slightly, everyone who opens the first page sees the flyer again at least once, also after
+"Don't show again". So change both pictures in one release. A new cycle does not bring it back.
 The flyer pictures also show some of these numbers, such as the 12 hours and the eight recent charts.
 
 ## Be careful with
@@ -243,10 +245,10 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
-| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
+| `artcc.flyer` | Which flyer was hidden with "Don't show again": a code for its pictures (`_flyer_code` in `render.py`). When the flyer changes, it shows again. Older versions saved `hidden`, which counts as an older flyer |
 | `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours, by the computer's own clock |
 
-Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
+Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the code of the flyer shown
 during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
 
 ### Backups

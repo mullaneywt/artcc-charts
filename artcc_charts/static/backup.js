@@ -115,7 +115,7 @@ const setUpBackups = (choices, kinds) => {
     "map-layer": { check: oneOf(["street", "satellite", "vfr", "low", "high"]) }, // MAP_LAYERS in config.py
     "dark-charts": { check: oneOf(["on"]) },
     center: { check: center },
-    flyer: { check: oneOf(["hidden"]) },
+    flyer: { check: text(/^(hidden|[0-9a-f]{12})$/) }, // which flyer was hidden. See index.html
     ...Object.fromEntries(Object.entries(choices).map(([name, words]) => [name, { check: oneOf(words) }])),
   };
   // Not in a backup, and left alone by a restore:

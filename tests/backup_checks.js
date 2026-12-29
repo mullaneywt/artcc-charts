@@ -126,7 +126,7 @@ const TESTS = {
       pages: [[], evil, { [evil]: 2 }, { "DEN/star/a": evil }, { "DEN/star/a": 1 }, { "DEN/star/a": 1.5 }, { "DEN/star/a/b": 2 }, { constructor: 2 }],
       "runways-off.DEN": [evil, { off: [evil], expires: soon }, { off: ["16L"], expires: "x" }, { off: ["16L"] }, { off: "16L", expires: soon }],
       "session.ZDV": [[], { positions: [evil], expires: soon }, { positions: ["ZDV"], expires: null }, { positions: { a: 1 }, expires: soon }],
-      flyer: [evil, true],
+      flyer: [evil, true, "seen", "0123456789abc", "0123456789AB"],
       [evil]: ["dark"],
       "codes.<b>": ["faa"],
       "approaches.den": [["ILS"]],

@@ -80,6 +80,18 @@ def _version(*data) -> str:
     return digest.hexdigest()[:12]
 
 
+def _flyer_code() -> str:
+    """Return a short code that changes only when a picture of the flyer does (flyer.webp, flyer-2.webp).
+
+    The first page saves it for a visitor who ticks "Don't show again". When a build has another code, the
+    flyer shows again. A new cycle or any other change of the site keeps the code, so that it stays away.
+    """
+    digest = hashlib.sha256()
+    for picture in sorted((HERE / "static").glob("flyer*.webp")):
+        digest.update(picture.read_bytes())
+    return digest.hexdigest()[:12]
+
+
 def _procedures(airport: Airport) -> list[list[str]]:
     """List an airport's procedures for the search, as [type, code, name]: first pages that have a code."""
     return [[c.type, c.code, c.name] for c in airport.charts if c.code and ", CONT." not in c.name]
@@ -239,7 +251,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
               "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
-              "version": version}
+              "version": version, "flyer_code": _flyer_code()}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, and leaves the centers that are there already.
         # The same for its approach controls, in window.APPROACHES, its runways, in
