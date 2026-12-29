@@ -7,6 +7,7 @@
 //   data/ZDV.js              CHARTS.ZDV and APPROACHES.ZDV, only on a center's page
 //   shared.js                This file
 //   clock.js                 The Zulu clock and zuluTime(), the right time. On the first page it comes last
+//   tools.js                 The tools icon, and the window the tools open in. The tools have files of their own
 //   app.js or index.js       The page itself
 // The Preferences page does not load this file. preferences.js has its own storage code.
 //

@@ -23,7 +23,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 - Without `--force`, a build does nothing if `site/` already has the current cycle, even when the code changed.
 - With one center you get the single-center version (no center menu). Check changes to the menu, the
   first page or search in a full build too.
-- A build downloads about 10 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
+- A build downloads about 15 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
   the FAA to a minimum.
 - The tests hardly touch the browser code. After changing JavaScript, HTML or CSS, open `site/index.html`
   in a browser, use the affected feature, and look for errors in the console.
@@ -48,16 +48,22 @@ it, and the publish workflow reads it from the live site.
 
 `boundaries.py` adds the area of each center, for the row of inbound airports. A build works without it.
 
+`aircraft.csv` and `WAKE_TABLES` in `static/wake.js` hold FAA data that does not follow the cycle. They are
+updated by hand (see MAINTAINING.md). `tools.js` loads the tools' files only when a tool is opened.
+
 `offline.py` runs only with `--offline`. The live site never uses it.
 
 In the browser, a center page such as `ZDV.html` loads, in order, the script inside `head.html`,
-`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js` and `app.js`. These are
+`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js`, `tools.js` and `app.js`. These are
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
+`map.html` is a page of its own, the VOR and fix map, with `data/map.js`, `leaflet.js` (an unchanged copy of Leaflet, never edit it) and `map.js`.
+It is the only page that may load pictures from other websites (`MAP_LAYERS` in `config.py`).
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
 and VATSIM's data in `app.js`: the METARs (the wind beside an airport, and the runways that `Set up session` picks),
 which are left out when it does not answer, and the aircraft online (the row of inbound airports), which must not be
 asked for unless the preference is on and the session includes the center.
+`map.js` asks for the date of the FAA's maps in the same way.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -75,7 +81,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs and data feed, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs and data feed, on `map.html` the maps, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in

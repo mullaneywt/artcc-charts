@@ -2,8 +2,8 @@
 
     python -m artcc_charts.check_formats
 
-It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control
-and boundary files, and a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
+It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control,
+boundary, navaid and fix files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
 
@@ -20,6 +20,7 @@ a file in faa_files() in fetch.py, and what it must hold in the lists below.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 import urllib.error
@@ -32,11 +33,11 @@ from urllib.parse import urlsplit
 
 from .boundaries import is_inside, read_airport_places, read_boundaries
 from .cache_cleanup import prune_old_cycles
-from .config import CENTERS, CHART_BASE, CHART_TYPES
+from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS
 from .cycle import Cycle
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
-from .parse import (IDENT, PDF_NAME, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
-                    read_approach_controls, read_csv, read_index, read_index_xml, read_runway_headings)
+from .parse import (IDENT, PDF_NAME, POINT_IDENT, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
+                    read_approach_controls, read_csv, read_fixes, read_index, read_index_xml, read_navaids, read_runway_headings)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -88,8 +89,8 @@ NAME_PATTERNS = [
 MIN_WITH_CODE = {"star": 0.90, "dp": 0.85}  # 1.00 and 0.94
 MIN_WITH_ICAO = 0.60  # share of airports with an ICAO code such as KDEN. 0.75
 
-LATITUDE = r"-?[0-9]{1,2}(\.[0-9]+)?"
-LONGITUDE = r"-?[0-9]{1,3}(\.[0-9]+)?"
+# Degrees with decimals. South and west are negative.
+DEGREES = r"-?[0-9]{1,3}(\.[0-9]+)?"
 
 # The columns we read from each airport file, and the only values each may hold.
 CSV_FILES = {
@@ -98,8 +99,8 @@ CSV_FILES = {
         "SITE_TYPE_CODE": "[ABCGHU]",  # airport, balloonport, seaplane base, gliderport, heliport, ultralight
         "RESP_ARTCC_ID": "[A-Z]{3,4}|",  # new codes are found by the build, if the airport has charts
         "TWR_TYPE_CODE": "NON-ATCT|ATCT(-.+)?",
-        "LAT_DECIMAL": LATITUDE,
-        "LONG_DECIMAL": LONGITUDE,
+        "LAT_DECIMAL": DEGREES,
+        "LONG_DECIMAL": DEGREES,
     }),
     # In the same file from the FAA as the one above, so it has no download of its own.
     "runways": ("APT_RWY_END.csv", {
@@ -128,8 +129,27 @@ CSV_FILES = {
         "ALTITUDE": "HIGH|LOW|UNLIMITED",
         "TYPE": "ARTCC|CTA|FIR|CTA/FIR|UTA",  # we use only the first. The others are oceanic
         "POINT_SEQ": "[0-9]{1,6}",
-        "LAT_DECIMAL": LATITUDE,
-        "LONG_DECIMAL": LONGITUDE,
+        "LAT_DECIMAL": DEGREES,
+        "LONG_DECIMAL": DEGREES,
+    }),
+    "navaids": ("NAV_BASE.csv", {
+        "NAV_ID": POINT_IDENT.pattern,
+        "NAV_TYPE": "VOR|VORTAC|VOR/DME|TACAN|DME|NDB|NDB/DME|MARINE NDB|VOT|FAN MARKER",
+        "NAV_STATUS": "OPERATIONAL.*|SHUTDOWN",
+        "NAME": ".+",
+        "CITY": ".*",
+        "STATE_CODE": "[A-Z]{0,2}",
+        "LOW_ALT_ARTCC_ID": "[A-Z]{3,4}|",
+        "LAT_DECIMAL": DEGREES,
+        "LONG_DECIMAL": DEGREES,
+        "CHAN": "[0-9]{1,3}[XY]|",
+        "FREQ": "[0-9]{2,4}([.][0-9]+)?|",
+    }),
+    "fixes": ("FIX_BASE.csv", {
+        "FIX_ID": POINT_IDENT.pattern,
+        "LAT_DECIMAL": DEGREES,
+        "LONG_DECIMAL": DEGREES,
+        "ARTCC_ID_LOW": "[A-Z]{3,4}|",
     }),
 }
 MIN_TOWERED = 500  # airports with a control tower. 737
@@ -137,12 +157,17 @@ MIN_IN_CLASS = {"B": 25, "C": 80, "D": 350}  # airports of each airspace class. 
 MIN_APPROACH_CONTROLS = 150  # approach controls that work at least one airport. 203
 MIN_WITH_APPROACH_CONTROL = 1500  # airports that have one. 2,005
 MIN_WITH_HEADINGS = 1200  # airports with two or more runways whose directions are known. 1,527
+MIN_NAVAIDS = 900  # VORs and other navaids. 1,511. The FAA is shutting some down
+MIN_FIXES = 50000  # 70,170
 MIN_MATCHED = 0.97  # share of airports with charts that are in the airport file. 1.00
 
 # An airport whose facts do not change, to see that every file is still read the right way round.
 KNOWN_AIRPORT, KNOWN_ICAO, KNOWN_CENTER, KNOWN_CLASS = "DEN", "KDEN", "ZDV", "B"
 KNOWN_RUNWAY, KNOWN_HEADING = "16R", 181  # true degrees
 KNOWN_APPROACH, KNOWN_APPROACH_NAME = "D01", "Denver"
+# The Denver VOR and a fix west of it, with the place of each. The FAA may move one a little.
+KNOWN_NAVAID, KNOWN_NAVAID_PLACE = "DEN", (39.81, -104.66)
+KNOWN_FIX, KNOWN_FIX_PLACE = "BAYLR", (39.55, -105.62)
 
 # The FAA posts the airport files about a month early, and the chart index one to three weeks early.
 # A file still missing this long before its cycle starts is reported.
@@ -391,6 +416,64 @@ def check_boundaries(path: Path, airports: Path) -> list[str]:
     return found
 
 
+def _is_near(point, place: tuple[float, float]) -> bool:
+    """True if a navaid or fix is within about 10 miles of a place."""
+    return abs(point.latitude - place[0]) < 0.15 and abs(point.longitude - place[1]) < 0.15
+
+
+def check_navaids(path: Path) -> list[str]:
+    """List what is wrong with the navaids. Without them the map finds only fixes."""
+    navaids = read_navaids(path)
+    found = []
+    if len(navaids) < MIN_NAVAIDS:
+        found.append(f"only {len(navaids)} navaids, expected at least {MIN_NAVAIDS}")
+    if not any(n.ident == KNOWN_NAVAID and "VOR" in n.type and _is_near(n, KNOWN_NAVAID_PLACE) for n in navaids):
+        found.append(f"the navaid file does not have the VOR {KNOWN_NAVAID} in its place")
+    return found
+
+
+def check_fixes(path: Path) -> list[str]:
+    """List what is wrong with the fixes. Without them the map finds only navaids."""
+    fixes = read_fixes(path)
+    found = []
+    if len(fixes) < MIN_FIXES:
+        found.append(f"only {len(fixes)} fixes, expected at least {MIN_FIXES}")
+    if not any(fix.ident == KNOWN_FIX and _is_near(fix, KNOWN_FIX_PLACE) for fix in fixes):
+        found.append(f"the fix file does not have {KNOWN_FIX} in its place")
+    return found
+
+
+# ---- The FAA's maps ----
+
+def tile_address(url: str, zoom: int, place: tuple[float, float]) -> str:
+    """Return the address of the picture of a map that shows a place, at a zoom."""
+    latitude, longitude = place
+    size = 2 ** zoom  # the world is this many pictures wide and high
+    x = int((longitude + 180) / 360 * size)
+    y = int((1 - math.asinh(math.tan(math.radians(latitude))) / math.pi) / 2 * size)
+    return url.format(z=zoom, x=x, y=y)
+
+
+def check_maps() -> list[str]:
+    """Open one picture of Denver from each FAA map, and return what is wrong."""
+    found = []
+    for _, name, url, _, _, zoom, *_ in MAP_LAYERS:
+        if not url.startswith(FAA_TILES):
+            continue  # the others are not the FAA's, and their rules ask for no needless requests
+        address = tile_address(url, zoom, KNOWN_NAVAID_PLACE)
+        try:
+            with _open(address) as response:
+                if not response.headers.get("Content-Type", "").lower().startswith("image/"):
+                    found.append(f"the map {name!r} sends something other than pictures: {address}")
+        except urllib.error.HTTPError as error:
+            if error.code >= 500:
+                raise NotReached(f"{address}: {error}") from error
+            found.append(f"the map {name!r} has no picture of Denver: {address}: {error}")
+        except (OSError, HTTPException) as error:
+            raise NotReached(f"{address}: {error}") from error
+    return found
+
+
 # ---- The chart PDFs ----
 
 def check_pdf(url: str) -> str:
@@ -459,7 +542,7 @@ def check_all(now: datetime, cache: Path) -> list[str]:
     # What an airport file means is only looked at once its columns are right.
     for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("runways", check_runway_headings),
                         ("airspace", check_airspace),
-                        ("control", check_approach_controls),
+                        ("control", check_approach_controls), ("navaids", check_navaids), ("fixes", check_fixes),
                         ("boundaries", lambda path: check_boundaries(path, files["airports"][1]))):
         if name in files and (name != "boundaries" or "airports" in files):
             path = files[name][1]
@@ -470,13 +553,14 @@ def check_all(now: datetime, cache: Path) -> list[str]:
             except RuntimeError as error:
                 if str(error) not in odd:
                     found.append(str(error))
-    if with_charts:
-        cycle, path = files["metafile"]
-        try:
+    try:
+        if with_charts:
+            cycle, path = files["metafile"]
             found += check_pdfs(path, cycle)
-        except NotReached:
-            if not found:
-                raise
+        found += check_maps()
+    except NotReached:
+        if not found:
+            raise
     return found
 
 

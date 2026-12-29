@@ -13,7 +13,7 @@ from .parse import PDF_NAME, read_index
 
 _CYCLE = re.compile(r"[0-9]{4}")
 # Every file from faa_files() in fetch.py. The index is apart, because it is always deleted last.
-_ZIP_FILES = ("apt.zip", "cls_arsp.zip", "atc.zip", "arb.zip")
+_ZIP_FILES = ("apt.zip", "cls_arsp.zip", "atc.zip", "arb.zip", "nav.zip", "fix.zip")
 _CYCLE_FILES = {"metafile.xml", *_ZIP_FILES}
 _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 # True where files can be deleted through a folder that is held open. Windows cannot, so the functions

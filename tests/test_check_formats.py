@@ -16,7 +16,7 @@ from artcc_charts import check_formats
 from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 
-from .sample import XML, record
+from .sample import FIXES, NAVAIDS, XML, record
 
 APP_JS = Path(check_formats.__file__).parent / "static" / "app.js"
 CYCLE = Cycle(parse_faa_date("0901Z  11/26/26"))  # the one in sample.XML, 2612
@@ -59,6 +59,8 @@ SMALL_LIMITS = {
     "MIN_WITH_HEADINGS": 1,
     "MIN_APPROACH_CONTROLS": 1,
     "MIN_WITH_APPROACH_CONTROL": 1,
+    "MIN_NAVAIDS": 1,
+    "MIN_FIXES": 1,
 }
 
 
@@ -192,6 +194,41 @@ class CheckFormatsTest(unittest.TestCase):
         _, path = self.csv("runways", RUNWAYS.replace("16R", "16").replace('"07"', '"7"'))
         self.assertIn("only 0 airports have runway directions", check_formats.check_runway_headings(path)[0])
 
+    def test_changes_in_the_navaid_and_fix_files(self):
+        """Renamed columns, new kinds of navaid and swapped positions are reported. The files as they are now pass."""
+        good = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        for name, text, check in (("navaids", NAVAIDS.replace('"PL","VOR","OPERATIONAL IFR","PLACELESS","","","","",""', '"PL","VOR","OPERATIONAL IFR","PLACE","","","","1","1"'),
+                                   check_formats.check_navaids), ("fixes", good, check_formats.check_fixes)):
+            with self.subTest(name=name):
+                found, path = self.csv(name, text)
+                self.assertEqual(found + check(path), [])
+                self.assertIn("no longer has columns: LAT_DECIMAL", self.csv(name, text.replace("LAT_DECIMAL", "LAT"))[0][0])
+                _, path = self.csv(name, text.replace("39.", "29."))
+                self.assertIn("in its place", check(path)[0])
+        self.assertIn("NAV_TYPE", self.csv("navaids", NAVAIDS.replace("VORTAC", "LASER"))[0][0])
+
+    def test_maps(self):
+        """Only the FAA's maps are tried, each with one picture of Denver, and an answer without a picture is reported."""
+        asked = []
+
+        def answer(kind):
+            """Return a stand-in for _open that sends this kind of file."""
+            return lambda url: asked.append(url) or Response(url, Content_Type=kind)
+
+        with mock.patch.object(check_formats, "_open", side_effect=answer("image/jpeg")):
+            self.assertEqual(check_formats.check_maps(), [])
+        self.assertEqual(len(asked), 3)
+        self.assertTrue(asked[0].endswith("/VFR_Sectional/MapServer/tile/11/776/428"), asked[0])
+        with mock.patch.object(check_formats, "_open", side_effect=answer("text/html")):
+            self.assertEqual(len(check_formats.check_maps()), 3)
+        for code, ended in ((404, "has no picture"), (503, None)):
+            error = urllib.error.HTTPError("https://x", code, "no", Message(), None)
+            with self.subTest(code=code), mock.patch.object(check_formats, "_open", side_effect=error):
+                if ended:
+                    self.assertIn(ended, check_formats.check_maps()[0])
+                else:
+                    self.assertRaises(check_formats.NotReached, check_formats.check_maps)
+
     def test_changes_in_the_approach_control_file(self):
         """A renamed column, a new kind of facility and codes written another way are noticed."""
         self.assertIn("no longer has columns: APCH_P_PROVIDER",
@@ -275,7 +312,7 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_boundaries", "check_pdfs"):
+                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes", "check_maps", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
             patches.enter_context(mock.patch.object(check_formats, "check_index", return_value=list(check_index)))
@@ -296,15 +333,15 @@ class GetFilesTest(unittest.TestCase):
         raise RuntimeError(f"could not download {url}")
 
     def test_coming_cycle_is_checked_first(self):
-        """With everything posted, only the coming cycle's five files are asked for."""
+        """With everything posted, only the coming cycle's seven files are asked for."""
         ended, report, asked = self.run_main(lambda url: None)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 5))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 7))
         self.assertTrue(all("2613" in url or "24_Dec_2026" in url for url in asked))
 
     def test_current_file_stands_in_for_one_not_posted(self):
         """A chart index that is not posted yet is normal, until just before its cycle starts."""
         ended, report, asked = self.run_main(self.not_posted)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 6))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 8))
         self.assertIn("/2612/", asked[1])
         ended, report, _ = self.run_main(self.not_posted, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)
