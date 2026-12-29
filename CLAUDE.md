@@ -25,7 +25,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
   first page or search in a full build too.
 - A build downloads about 16 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
   the FAA to a minimum.
-- The tests hardly touch the browser code. After changing JavaScript, HTML or CSS, open `site/index.html`
+- The tests hardly touch the browser code (only `backup.js`, with Node, in `tests/backup_checks.js`). After changing JavaScript, HTML or CSS, open `site/index.html`
   in a browser, use the affected feature, and look for errors in the console.
 
 ## Branches
@@ -78,7 +78,8 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
 
 - **Saved browser data.** Pins, recent charts and preferences must survive every change. Do not rename
   keys or change their formats without still reading the old ones. The codes in `CHART_TYPES`, `CENTERS`
-  and `APPROACH_KINDS` are saved too. List new keys in MAINTAINING.md.
+  and `APPROACH_KINDS` are saved too. List new keys in MAINTAINING.md, and give each a rule in
+  `static/backup.js`, which checks pasted backups. Its text is untrusted: save or show nothing that a rule did not check.
 - **Files of two versions.** Browsers keep files for ten minutes, so pages ask for every script, style
   and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.

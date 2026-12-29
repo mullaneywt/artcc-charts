@@ -165,12 +165,29 @@
       <p id="clear-done" role="status"></p>
     </div>
   </div>
+  {# preferences.js fills the box and reads it. backup.js has the rules for what may be restored. #}
+  <div>
+    <h2 id="backup-title">Back up and restore</h2>
+    <p class="note above" id="backup-note">Puts all of the stored data in one piece of text, to keep or to move to another browser or computer. To restore it, paste the text here. It replaces what is saved here. Text with anything wrong in it is refused.</p>
+    <textarea id="backup-text" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a backup here" aria-labelledby="backup-title" aria-describedby="backup-note"></textarea>
+    <div id="backup-buttons">
+      <button class="action" id="backup-make">Make a backup</button>
+      <button class="action" id="backup-restore">Restore from this text</button>
+    </div>
+    <div id="restore-confirm" hidden>
+      <p id="restore-question"></p>
+      <button class="action danger" id="restore-yes">Replace and restore</button>
+      <button class="action" id="restore-no">Cancel</button>
+    </div>
+    <p id="backup-done" role="status"></p>
+  </div>
 </section>
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This page needs JavaScript.</p></noscript>
 <script src="data/site.js?v={{ version }}"></script>
 <script>checkVersion();</script>
+<script src="backup.js?v={{ version }}"></script>
 <script src="preferences.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
 </body>

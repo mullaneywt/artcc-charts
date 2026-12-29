@@ -57,6 +57,8 @@ flying or air traffic control.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
+- **Backup.** **Make a backup** in Preferences turns your pins, recent charts and preferences into text. Paste
+  it into Preferences in another browser or computer to have them there too. It replaces what is there.
 - **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
   It stays on for every chart until you switch it off. Printing is not affected.
 - **Zulu clock.** The upper right corner shows the time in Zulu, such as 0010/30 for 0010Z and 30
@@ -113,7 +115,7 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 ## Your pins and settings
 
 Pins, recent charts and preferences are saved only in your own browser. They are not sent
-anywhere, and there are no accounts. Another browser or device starts fresh, and the full site
+anywhere, and there are no accounts. Another browser or device starts fresh, unless you restore a backup, and the full site
 and the ZDV site each keep their own. To clear them, use **Clear recents**, **Clear pins** or
 **Clear all stored data** in Preferences.
 

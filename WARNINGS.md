@@ -260,7 +260,39 @@ Deletes every pin.
 
 Deletes everything this site saved in your browser.
 
+### Restore a backup
+
+<img src="docs/warnings/restore-question.png" width="720" alt="The question after Restore from this text">
+
+> Replace everything saved here with the backup of Dec 29, 2026? It has 2 pins, 3 recent charts and airports and 6 other settings. This cannot be undone.
+
+The backup takes the place of your pins, recent charts and preferences. If it also says that some items are not for this site, they are left out, such as pins of other ARTCCs on the ZDV site.
+
+**What to do:** To keep what you have now, choose **Cancel** and make a backup of it first.
+
 ## Other messages
+
+### The backup is refused
+
+<img src="docs/warnings/backup-refused.png" width="720" alt="A red line under the box for the backup in Preferences">
+
+> This backup was changed or is damaged under "colors", so all of it was refused. Nothing was changed.
+
+or
+
+> This is not a complete backup from this site. Copy all of its text, from the first { to the last }. Nothing was changed.
+
+The site checks every part of a backup before it saves anything. One wrong part refuses all of it.
+
+**What to do:** Copy the text again, all of it. If it was changed on the way, for example by a program that replaces quotation marks, make a new backup and send it another way.
+
+### The backup does not fit
+
+> This browser has no room for the backup. Nothing was changed.
+
+The storage that the browser gives this site is full.
+
+**What to do:** Use **Clear all stored data** in Preferences, and restore the backup again.
 
 ### JavaScript is off
 
