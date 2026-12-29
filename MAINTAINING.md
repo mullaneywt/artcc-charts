@@ -153,7 +153,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" there |
 | How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
-| What the airport row shows behind a code, or how much an airport without inbound aircraft is dimmed | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound` and `.tab.quiet` in `static/style.css` |
+| What the airport row shows behind a code, or which airports without inbound aircraft are dimmed or hidden | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound`, `#quiet-toggle` and `.tab.quiet` in `static/style.css` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
@@ -236,6 +236,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
 | `artcc.inbound` | `on` or `off`: the inbound aircraft in the airport row. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
+| `artcc.hide-quiet` | `on` or `off`: hide the Class B, C and D airports without inbound aircraft. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
 | `artcc.inbound-airports.ZDV` | Those numbers, for each center: when VATSIM was asked, when it answered or that it did not, and for each airport how many aircraft are inbound, or when the last one was gone. Never who is flying |
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |

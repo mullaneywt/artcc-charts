@@ -156,6 +156,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab.quiet.class-d { --dim: var(--class-d); }
 .tab.quiet:not(.active, :hover, :focus-visible) { color: color-mix(in srgb, var(--dim) 65%, var(--bar-background)); }
 .tab.quiet:not(.active, :hover, :focus-visible) span { color: var(--muted); }
+/* The button − or +17, which hides the airports without inbound aircraft or brings them back. */
+#quiet-toggle { min-width: 34px; min-height: 24px; margin: 0 6px; padding: 0 6px; border: 1px solid var(--line); font-family: var(--codes); font-size: calc(13px + var(--step)); color: var(--bright); text-align: center; }
+#quiet-toggle:hover { background: var(--hover); }
 /* The end of the row: when the numbers of inbound aircraft are from, or what went wrong. A button, in the color of links. */
 #inbound-note { align-self: stretch; min-height: 24px; margin-left: auto; padding: 0 6px; font-size: calc(13px + var(--step)); }
 #inbound-note.old { color: var(--warn); }
@@ -479,9 +482,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
 #session-wind { margin: 4px 0 0; }
 /* The switch for the inbound aircraft in the airport row, between the positions and the runways. */
-#session-inbound { margin-bottom: 18px; }
-#session-inbound .hint { margin: 2px 0 0; padding: 0; font-size: calc(13px + var(--step)); }
-#session-inbound .choice-row { font-size: calc(14px + var(--step)); }
+#session-inbound { margin-bottom: 10px; }
+#session-hide-quiet { margin-bottom: 18px; }
+#session-inbound .hint, #session-hide-quiet .hint { margin: 2px 0 0; padding: 0; font-size: calc(13px + var(--step)); }
+#session-inbound .choice-row, #session-hide-quiet .choice-row { font-size: calc(14px + var(--step)); }
 #session-inbound-note:empty { display: none; }
 #session #session-inbound-note { color: var(--warn); }
 .airport-line b { display: inline-block; min-width: 42px; font-size: calc(15px + var(--step)); }
@@ -572,8 +576,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home p a, .facts li a { color: var(--link); }
 /* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
    are still there for the keyboard and for screen readers. */
-.home input[type="radio"], .home .centers input, #layers input, #session-inbound input { position: absolute; opacity: 0; pointer-events: none; }
-.home input:focus-visible + span, #layers input:focus-visible + span, #session-inbound input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
+.home input[type="radio"], .home .centers input, #layers input, #session .choice-row input { position: absolute; opacity: 0; pointer-events: none; }
+.home input:focus-visible + span, #layers input:focus-visible + span, #session .choice-row input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
 .note { color: var(--muted); font-size: calc(14px + var(--step)); }
 /* Buttons: normal, dangerous, and ones that look like links. */
 .action { padding: calc(6px + 2 * var(--step)) calc(13px + var(--step)); border: 1px solid var(--line); font-size: calc(15px + 2 * var(--step)); white-space: nowrap; }
@@ -637,6 +641,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .choice-row span { display: block; padding: calc(4px + var(--step)) calc(13px + var(--step)); color: var(--muted); cursor: pointer; white-space: nowrap; }
 .choice-row span:hover { color: var(--bright); }
 .choice-row input:checked + span { background: var(--hover); color: var(--bright); }
+/* A choice that has no effect now, because another setting is off. */
+.choice-row:has(input:disabled) { opacity: 0.5; }
+.choice-row input:disabled + span { color: var(--muted); cursor: default; }
 .choice-row.many { flex-wrap: wrap; max-width: 100%; }
 /* The tiles to pick the centers in the menu, and the kinds of approach. */
 .centers { display: grid; gap: calc(8px + 2 * var(--step)); grid-template-columns: repeat(auto-fill, minmax(calc(178px + 20 * var(--step)), 1fr)); }
@@ -775,7 +782,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   /* Easier to hit with a finger. 16px keeps iPhones from zooming in on the box. */
   .direction button { min-width: 38px; height: 38px; }
   .position, #session-tower-form button { min-height: 38px; }
-  #session-inbound .choice-row span { padding-block: 9px; }
+  #session .choice-row span { padding-block: 9px; }
+  #quiet-toggle { min-width: 38px; min-height: 34px; }
   #session-tower { height: 38px; font-size: 16px; }
   .chart .set-pin { opacity: 1; right: 0; top: 0; bottom: 0; width: 30px; height: auto; background: none !important; }
 }

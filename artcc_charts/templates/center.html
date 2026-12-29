@@ -46,6 +46,8 @@
 {% for a in main_airports %}
     <button class="tab class-{{ a.airspace_class|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
+    {# Hides the airports without inbound aircraft (−), or brings them back (+17). Shown while those aircraft are known. #}
+    <button id="quiet-toggle" aria-label="Hide airports without inbound aircraft" hidden></button>
 {% if echo_airports %}
     <span id="echo-recent" role="group" aria-label="ECHO airports in use"></span>
     <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
@@ -138,6 +140,17 @@
       <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">
         <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
         <label><input type="radio" name="inbound" value="on"><span>On</span></label>
+      </div>
+    </div>
+    {# As above. Both are the same as in templates/preferences.html. #}
+    <div class="split" id="session-hide-quiet">
+      <div>
+        <h3 id="session-hide-quiet-title">Hide airports without inbound aircraft</h3>
+        <p class="hint">Leaves only the airports with inbound aircraft in the airport row, and the one you have open. The + or − button there switches this too. Needs Inbound airports to be on.</p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-labelledby="session-hide-quiet-title">
+        <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>
+        <label><input type="radio" name="hide-quiet" value="on"><span>On</span></label>
       </div>
     </div>
     <h3>Active runways <small id="session-help">Click an arrow for every runway that way, or pick them one by one</small></h3>

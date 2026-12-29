@@ -9,7 +9,8 @@ const vm = require("node:vm");
 const SCRIPT = fs.readFileSync(path.join(__dirname, "../artcc_charts/static/backup.js"), "utf8");
 const HOUR = 60 * 60 * 1000;
 const CHOICES = { colors: ["blue", "dark", "light"], "text-size": ["smaller", "normal", "larger"], "default-type": ["all", "iap"],
-  "default-codes": ["faa", "icao"], "center-order": ["code", "name"], directions: ["on", "off"], inbound: ["off", "on"] };
+  "default-codes": ["faa", "icao"], "center-order": ["code", "name"], directions: ["on", "off"], inbound: ["off", "on"],
+  "hide-quiet": ["off", "on"] };
 
 // A made-up browser storage with room for this many characters. Object.keys gives the names, as in a browser.
 function makeStorage(saved = {}, room = 5e6) {
@@ -55,6 +56,7 @@ const EVERYTHING = {
   "artcc.flyer": "hidden",
   "artcc.colors": "light",
   "artcc.inbound": "on",
+  "artcc.hide-quiet": "on",
 };
 const LEFT_ALONE = { "artcc.expired-closed": "123", "artcc.inbound-airports.ZDV": '{"asked":1}', "artcc-dev.colors": "blue", other: "x" };
 
