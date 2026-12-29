@@ -92,8 +92,8 @@ function rebuilds that part of the page from scratch.
 The same code makes four published sites (full, ZDV only, and a dev copy of each) on one web address.
 `STORAGE_PREFIX` in `head.html` keeps their saved data apart, so build every storage key from it.
 
-The site moved from `mullaneywt.github.io/artcc-charts/` to `artcc-charts.com`. A first visit brings the saved data over by way of
-`old-address/index.html`, which a repository of its own publishes. See "The move to artcc-charts.com" in MAINTAINING.md.
+The site moved from `mullaneywt.github.io/artcc-charts/` to `artcc-charts.com`. Code to bring saved data over, by way of
+`old-address/index.html`, is there but switched off (`MOVER_URL` in `config.py`). See "The move to artcc-charts.com" in MAINTAINING.md.
 
 ## Things that break easily
 

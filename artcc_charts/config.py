@@ -12,9 +12,10 @@ SITE_NAME = "ARTCC Charts"
 # If the repository moves too, also change the GitHub link in templates/about.html.
 SITE_URL = "https://artcc-charts.com/"
 # Until the end of 2026 the site was at mullaneywt.github.io/artcc-charts/, and browsers keep saved data for each
-# address apart. This page is still at the old one, and hands over what was saved there. It is old-address/index.html,
-# published by a repository of its own. See "The move to artcc-charts.com" in MAINTAINING.md.
-MOVER_URL = "https://mullaneywt.github.io/artcc-charts-move/"
+# address apart. A small page at the old one, old-address/index.html, can hand over what was saved there. That is
+# switched off with "" here, because the page is not published. To switch it on, publish it and put its address here:
+# https://mullaneywt.github.io/artcc-charts-move/. See "The move to artcc-charts.com" in MAINTAINING.md.
+MOVER_URL = ""
 
 # Centers that also get a site of their own, in a folder of the full one, such as zdv/.
 # For example, ["ZDV", "ZLC"] would add zlc/. Each code must be in CENTERS below.

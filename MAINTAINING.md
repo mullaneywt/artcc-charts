@@ -276,8 +276,13 @@ old format. Never save or show anything from a pasted text that a rule did not c
 Until the end of 2026 the site was at `mullaneywt.github.io/artcc-charts/`. GitHub sends every old address on to the same page
 at `artcc-charts.com`, because that is the custom domain of this repository (**Settings**, **Pages**).
 
+Pins, recent charts and preferences saved at the old address do not show at the new one. The owner chose to leave it
+at that for now. The code to bring them over is there, but switched off with an empty `MOVER_URL` in `config.py`. To switch it
+on, publish the page described here and put its address in `MOVER_URL`. This also works later: nothing is deleted at the old
+address. This is how it then works.
+
 Browsers keep saved data for each address apart, and only a page at the old address can read what was saved there.
-That page is `old-address/index.html`. It is published at `mullaneywt.github.io/artcc-charts-move/` by a small repository of its
+That page is `old-address/index.html`. It belongs at `mullaneywt.github.io/artcc-charts-move/`, in a small public repository of its
 own, `artcc-charts-move`, which must never get a custom domain. Copy the file there after changing it.
 
 On the first visit to the new address, the script at the end of `templates/head.html` goes to that page and back, which
@@ -286,7 +291,7 @@ takes a moment. The data returns in the part of the address after `#`, which bro
 `static/backup.js` checks it with the rules for backups. Settings already made at the new address stay, and pins and
 recent charts of both are put together. Each of the four sites does this for its own data.
 
-Without the page at the old address, the site works as usual, but nothing is brought over. Keep it for as long as people may
+If the page at the old address does not answer, the site works as usual, but nothing is brought over. Keep it for as long as people may
 return after a long time. To end it, remove that script, `receiveMoved`, `bringOver`, `MOVER_URL` and the words about the
 old address on the About page, and only then the repository.
 

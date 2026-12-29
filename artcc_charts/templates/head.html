@@ -61,7 +61,7 @@ function checkVersion() {
   } catch (e) { return; }
   location.reload();
 }
-{% if not offline %}
+{% if mover_url and not offline %}
 // The site was at mullaneywt.github.io/artcc-charts/ until it got its own address, and what a browser saved there
 // can only be read by a page there. So the first visit to the new address goes there and back once, in a moment:
 //   1. This script asks whether the page at the old address (old-address/index.html) answers. If not, nothing happens.
