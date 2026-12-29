@@ -220,7 +220,7 @@ class CheckFormatsTest(unittest.TestCase):
         with mock.patch.object(check_formats, "_open", side_effect=answer("image/jpeg")):
             self.assertEqual(check_formats.check_maps(), [])
         self.assertEqual(len(asked), 3)
-        self.assertTrue(asked[0].endswith("/VFR_Sectional/MapServer/tile/11/776/428"), asked[0])
+        self.assertTrue(asked[0].endswith("/VFR_Sectional/MapServer/tile/9/194/107"), asked[0])
         with mock.patch.object(check_formats, "_open", side_effect=answer("text/html")):
             self.assertEqual(len(check_formats.check_maps()), 3)
         for code, ended in ((404, "has no picture"), (503, None)):
