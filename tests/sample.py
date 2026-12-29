@@ -75,19 +75,49 @@ RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
 """
 
 
+# Where the airports are, and the routes of PLAINS TWO and AALLE FOUR. DEN is in the middle, and one degree
+# north is 60 NM. AALLE comes from the northeast, and PLAINS goes east. Its last points share a name with a
+# navaid far away, and are listed out of order. NOT ASSIGNED is what the FAA calls procedures without a code.
+PLACES = {"DEN": ("39.86", "-104.67"), "COS": ("38.8", "-104.7")}
+FIXES = """"FIX_ID","LAT_DECIMAL","LONG_DECIMAL"
+"AALLE",40.45,-103.75
+"CRUNK",40.0,-104.5
+"PLAIN",39.86,-104.3
+"""
+NAVAIDS = """"NAV_ID","NAV_TYPE","LAT_DECIMAL","LONG_DECIMAL"
+"GLD","VORTAC",39.38,-101.69
+"GLD","VORTAC",60.0,-150.0
+"GLD","NDB",39.86,-110.0
+"""
+ROUTE_COLUMNS = '"ROUTE_PORTION_TYPE","ROUTE_NAME","BODY_SEQ","TRANSITION_COMPUTER_CODE","POINT_SEQ","POINT","POINT_TYPE","ARPT_RWY_ASSOC"'
+ARRIVALS = f""""STAR_COMPUTER_CODE",{ROUTE_COLUMNS}
+"AALLE.AALLE4","BODY","AALLE-CRUNK",1,"",10,"AALLE","WP   ","DEN/25, DEN/26"
+"AALLE.AALLE4","BODY","AALLE-CRUNK",1,"",20,"CRUNK","WP   ","DEN/25, DEN/26"
+"""
+DEPARTURES = f""""DP_COMPUTER_CODE",{ROUTE_COLUMNS}
+"PLAIN2.PLAIN","TRANSITION","GOODLAND",1,"PLAIN2.GLD",20,"GLD","VORTAC",""
+"PLAIN2.PLAIN","TRANSITION","GOODLAND",1,"PLAIN2.GLD",10,"PLAIN","RP   ",""
+"PLAIN2.PLAIN","BODY","PLAIN",1,"",10,"PLAIN","RP   ","DEN"
+"NOT ASSIGNED","BODY","AALLE",1,"",10,"AALLE","WP   ","DEN"
+"""
+
+
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
-    """Write made-up versions of the four FAA files and return where each one is."""
+    """Write made-up versions of the FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
         f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
-             "control": folder / "atc.zip"}
+             "control": folder / "atc.zip", "fixes": folder / "fix.zip", "navaids": folder / "nav.zip",
+             "arrivals": folder / "star.zip", "departures": folder / "dp.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
     # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
-    rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
-    rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}"' for a in AIRPORTS]
+    rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"',
+            '"DEN","H","ZLA","NON-ATCT","10","10"']
+    rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}",'
+             + ",".join(f'"{degrees}"' for degrees in PLACES.get(a[3], ("", ""))) for a in AIRPORTS]
     with zipfile.ZipFile(files["airports"], "w") as archive:
         archive.writestr("APT_BASE.csv", "\n".join(rows))
         archive.writestr("APT_RWY_END.csv", RUNWAYS)
@@ -97,4 +127,8 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         archive.writestr("CLS_ARSP.csv", "\n".join(rows))
     with zipfile.ZipFile(files["control"], "w") as archive:
         archive.writestr("ATC_BASE.csv", CONTROLS)
+    for name, member, text in (("fixes", "FIX_BASE.csv", FIXES), ("navaids", "NAV_BASE.csv", NAVAIDS),
+                               ("arrivals", "STAR_RTE.csv", ARRIVALS), ("departures", "DP_RTE.csv", DEPARTURES)):
+        with zipfile.ZipFile(files[name], "w") as archive:
+            archive.writestr(member, text)
     return files

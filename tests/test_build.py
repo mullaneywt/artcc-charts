@@ -369,7 +369,8 @@ class CommandTest(unittest.TestCase):
             def fetch_from(cycle, cache):
                 """Give the files where the build looks for them, without downloading any."""
                 return {key: cache / cycle.id / name for key, name in
-                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"), ("control", "atc.zip"))}
+                        (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"), ("control", "atc.zip"),
+                         ("fixes", "fix.zip"), ("navaids", "nav.zip"), ("arrivals", "star.zip"), ("departures", "dp.zip"))}
 
             argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
             with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
@@ -782,7 +783,7 @@ class FetchTest(unittest.TestCase):
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
-        for wrong in (None, "metafile", "airports", "airspace", "control"):
+        for wrong in (None, "metafile", "airports", "airspace", "control", "fixes", "navaids", "arrivals", "departures"):
             with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
                 if wrong:
@@ -795,9 +796,9 @@ class FetchTest(unittest.TestCase):
                         fetch.fetch_cycle(Cycle.at(NOW), Path(name))
                 self.assertFalse(files[wrong].exists())
 
-    def test_only_the_approach_controls_may_be_missing(self):
-        """The site can be built without the list of approach controls, but not without the other files."""
-        for gone in ("metafile", "airports", "airspace", "control"):
+    def test_only_some_files_may_be_missing(self):
+        """The site can be built without the approach controls, or the files with routes and their points, but not without the other files."""
+        for gone in sample.write(Path(self.enterContext(tempfile.TemporaryDirectory()))):
             with self.subTest(gone=gone), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
 
@@ -808,8 +809,8 @@ class FetchTest(unittest.TestCase):
                     return target
 
                 with mock.patch.object(fetch, "download", side_effect=answer), contextlib.redirect_stdout(io.StringIO()):
-                    if gone == "control":
-                        self.assertEqual(set(fetch.fetch_cycle(Cycle.at(NOW), Path(name))), {"metafile", "airports", "airspace"})
+                    if gone not in ("metafile", "airports", "airspace"):
+                        self.assertEqual(set(fetch.fetch_cycle(Cycle.at(NOW), Path(name))), set(files) - {gone})
                     else:
                         with self.assertRaises(fetch.NotAtFAA):
                             fetch.fetch_cycle(Cycle.at(NOW), Path(name))

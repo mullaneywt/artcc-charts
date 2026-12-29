@@ -180,8 +180,10 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     ]
     # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):
     # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
+    # An arrival or departure with a clear direction has it as a fourth part, such as "NE".
     charts = {
-        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf, *([c.direction] if c.direction else [])]
+                                                                          for c in a.charts]}
                  for a in airports}
         for center, airports in data.centers.items()
     }

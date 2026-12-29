@@ -33,6 +33,7 @@ from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cyc
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
 from .cycle import Cycle
+from .directions import add_directions
 from .fetch import Connection, fetch_cycle, is_link, last_changed
 from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
@@ -687,6 +688,20 @@ def read_headings(data: SiteData, path: Path) -> None:
             airport.headings = headings.get(airport.ident, {})
 
 
+def read_directions(data: SiteData, files: dict[str, Path]) -> None:
+    """Add the directions of arrivals and departures to the data. The site also works without them.
+
+    So a file that is missing, or that the FAA changed, only leaves a note, as in read_positions.
+    """
+    if missing := {"fixes", "navaids", "arrivals", "departures"} - set(files):
+        print(f"Note: the site is built without the directions of arrivals and departures, without {', '.join(sorted(missing))}")
+        return
+    try:
+        add_directions(data, files)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the directions of arrivals and departures: {error}")
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -759,6 +774,7 @@ def main() -> int:
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
+        read_directions(data, files)
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

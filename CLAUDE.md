@@ -23,7 +23,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 - Without `--force`, a build does nothing if `site/` already has the current cycle, even when the code changed.
 - With one center you get the single-center version (no center menu). Check changes to the menu, the
   first page or search in a full build too.
-- A build downloads about 10 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
+- A build downloads about 16 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
   the FAA to a minimum.
 - The tests hardly touch the browser code. After changing JavaScript, HTML or CSS, open `site/index.html`
   in a browser, use the affected feature, and look for errors in the console.
@@ -45,6 +45,8 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 `site.new/` and swapped in only when complete, so a failed download or check leaves the old site up.
 `build.json` is written last and marks a folder as a finished site. The next build compares itself with
 it, and the publish workflow reads it from the live site.
+
+`directions.py` adds which side of the airport each arrival and departure serves (NE). A build works without it.
 
 `offline.py` runs only with `--offline`. The live site never uses it.
 
@@ -70,7 +72,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
 - **Files of two versions.** Browsers keep files for ten minutes, so pages ask for every script, style
   and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
-- **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
+- **Data files are read by position**, such as `[type, name, pdf]`, or `[type, name, pdf, "NE"]` for an arrival or departure with a direction. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
 - **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline

@@ -34,6 +34,10 @@ flying or air traffic control.
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
+- **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
+  comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
+  40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
+  departure. You can hide them in Preferences.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
@@ -82,7 +86,7 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | What you see | Source |
 | --- | --- |
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
-| Each airport's ARTCC, airspace class, approach control and runway directions | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
+| Each airport's ARTCC, airspace class, approach control and runway directions, and the directions of arrivals and departures | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
 | Zulu clock | The web server the site is on |
