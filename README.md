@@ -40,7 +40,7 @@ flying or air traffic control.
   row while they have an inbound. It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the
   row says when, and a click there checks again. Aircraft on the ground do not count. After a check finds that the last one landed or
   disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
-  The **−** button in the row hides the Class B, C and D airports without any, also those with active runways, and then becomes a
+  The **−** button in the row hides the airports without any and the **ECHO** button, also airports with active runways, and then becomes a
   button such as **+17** that brings them back. It is the same setting as **Hide airports without inbound aircraft** in Preferences and
   **Set up session**, and it is kept. The airport you have open stays in the row, and search finds them all.
 - **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it

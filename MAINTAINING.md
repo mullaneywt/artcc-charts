@@ -236,7 +236,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
 | `artcc.inbound` | `on` or `off`: the inbound aircraft in the airport row. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
-| `artcc.hide-quiet` | `on` or `off`: hide the Class B, C and D airports without inbound aircraft. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
+| `artcc.hide-quiet` | `on` or `off`: hide the airports without inbound aircraft and the ECHO button. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
 | `artcc.inbound-airports.ZDV` | Those numbers, for each center: when VATSIM was asked, when it answered or that it did not, and for each airport how many aircraft are inbound, or when the last one was gone. Never who is flying |
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |
