@@ -78,6 +78,16 @@
 {% endfor %}
     </div>
   </div>
+  <div class="split">
+    <div>
+      <h2 id="directions-title">Arrival and departure directions</h2>
+      <p class="note">A small NE or SW on a chart's button: the side an arrival comes from, or a departure goes to. Charts without a clear direction have none.</p>
+    </div>
+    <div class="choice-row" role="radiogroup" aria-labelledby="directions-title">
+      <label><input type="radio" name="directions" value="on"><span>Show</span></label>
+      <label><input type="radio" name="directions" value="off"><span>Hide</span></label>
+    </div>
+  </div>
   <div>
     <h2 id="kinds-title">Approaches shown first at busy airports</h2>
     <p class="note above">For airports with more than 20 approaches. The switches on an airport's page override this for that airport. An airport with none of the kinds you pick shows all.</p>

@@ -35,6 +35,7 @@
 //   An airport is { name, icao, charts }, and window.CHARTS.ZDV.DEN is Denver's.
 //   A chart is { type, name, pdf }, such as { type: "iap", name: "ILS RWY 16L", pdf: "00000IL16L.PDF" }.
 //   The data files hold each chart as a shorter list, [type, name, pdf]. nameChartParts converts them.
+//   Most arrivals and departures have a fourth part, direction, such as "NE".
 //   SITE.types and SITE.short hold the headings and button labels from CHART_TYPES in config.py.
 //
 // TAKE CARE with anything stored in visitors' browsers. MAINTAINING.md lists it under "What visitors'
@@ -49,6 +50,7 @@
   const ORDER_KEY = `${STORAGE_PREFIX}center-order`;
   const DEFAULT_TYPE_KEY = `${STORAGE_PREFIX}default-type`; // the chart type to show first, or "all"
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
+  const DIRECTIONS_KEY = `${STORAGE_PREFIX}directions`; // "off" hides the directions of arrivals and departures
   const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // the kinds on at airports without their own choice
   const EXPIRED_CLOSED_KEY = `${STORAGE_PREFIX}expired-closed`; // when the warning about expired charts was closed
   const EXPIRED_CLOSED_MS = 12 * 60 * 60 * 1000; // how long it then stays away. Its texts also say 12 hours
@@ -70,6 +72,7 @@
   const phone = matchMedia("(max-width: 760px)");
 
   // Turns each chart of a center from [type, name, pdf], as in the data file, into { type, name, pdf }.
+  // direction is undefined for a chart without that fourth part.
   // Several pins may ask for one center, so a center that was done already is left alone.
   const namedCenters = new Set();
   // Filled by chartKey, further down. Here because the next function empties it.
@@ -79,7 +82,7 @@
     namedCenters.add(center);
     chartKeys.clear(); // stored names may match a chart of this center now
     for (const airport of Object.values(window.CHARTS[center])) {
-      airport.charts = airport.charts.map(([type, name, pdf]) => ({ type, name, pdf }));
+      airport.charts = airport.charts.map(([type, name, pdf, direction]) => ({ type, name, pdf, direction }));
     }
   }
   nameChartParts(CENTER); // this center's own charts are loaded with the page
@@ -779,6 +782,11 @@
   // CAT approaches split before the bracket instead, to fit on two lines.
   const splitName = (name) => /^.{1,16} \([^)]*CAT[^)]*\)$/.test(name) ? name.replace(/ (?=\([^)]*CAT)/, "\n") : name.replace(/ (?=RWYS? )/, "\n");
 
+  // The words for a direction, shown when the mouse rests on a chart, and read by screen readers.
+  const SIDES = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+  const directionWords = ({ type, direction }) =>
+    type === "star" ? `Arrives from the ${SIDES[direction]}` : `Departs to the ${SIDES[direction]}`;
+
   // One button in the list: the chart name, its page numbers if it has several, and the pin.
   function chartBox(pins, pages) {
     const { type, name } = pages[0];
@@ -796,6 +804,13 @@
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
     if (pages.some(missingOffline)) words.append(" ", make("small", "offline-missing", pages.every(missingOffline)
       ? "Not saved in this offline copy" : "Some pages were not saved in this offline copy"));
+    // The side that an arrival comes from or a departure goes to, before the name. The build works it out (directions.py).
+    if (Object.hasOwn(SIDES, pages[0].direction ?? "") && store.get(DIRECTIONS_KEY) !== "off") {
+      const side = make("small", "compass", pages[0].direction);
+      side.setAttribute("aria-hidden", "true"); // the title says it in words
+      link.title = directionWords(pages[0]);
+      words.prepend(side);
+    }
     // A pinned page takes precedence; otherwise use the open page or the page this row opens.
     box.append(words, pinButton(pins, pinned ?? open ?? last));
     return box;

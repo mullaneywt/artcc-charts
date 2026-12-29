@@ -311,6 +311,11 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .chart .pages a:hover { outline: 1px solid var(--chart-color); }
 /* The number of the page that is open. !important because the rules for .pages above are more specific. */
 .pages a[aria-current] { background: var(--mark) !important; border-color: var(--mark) !important; color: var(--bar-background) !important; }
+/* The direction of an arrival or departure, such as NE, at the left of the first line of the name. As a float
+   it can never cover the name or the page numbers: a long name wraps around it. */
+.chart > div:has(.compass) { flex: 1; }
+.chart .compass { float: left; margin: 0 3px 0 -3px; font-size: calc(11px + var(--step)); line-height: calc(15px + var(--step)); color: color-mix(in srgb, var(--chart-text) 75%, var(--chart)); }
+.chart.active .compass { color: var(--bright); }
 /* The pin in the corner, which shows only under the mouse or when the chart is pinned. */
 .chart .set-pin { position: absolute; z-index: 2; right: 2px; top: 2px; width: 17px; height: 17px; display: grid; place-items: center; color: var(--muted); opacity: 0; background: var(--chart); }
 .chart:hover .set-pin, .chart.active .set-pin { background: var(--lit); }

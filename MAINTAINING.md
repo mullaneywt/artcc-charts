@@ -19,6 +19,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | --- | --- | --- |
 | `artcc_charts/config.py` | Settings: centers, chart types, limits | Python |
 | `artcc_charts/boundaries.py` | The area of each center, for the row of airports with inbound aircraft | Python |
+| `artcc_charts/directions.py` | Which side of an airport each arrival comes from and each departure goes to. Its first lines explain how | Python |
 | `artcc_charts/*.py` | The build. `__main__.py` runs the steps in order | Python |
 | `artcc_charts/templates/` | The fixed parts of each page | HTML with Jinja |
 | `artcc_charts/static/style.css` | All colors, sizes and layout | CSS |
@@ -48,6 +49,7 @@ The build gets these once per cycle, and they become part of the site:
 | Airspace classes | The same (`CLS_ARSP`) | `read_airspace_classes` in `parse.py` |
 | Approach controls | The same (`ATC`) | `read_approach_controls` in `parse.py` |
 | The boundaries of the centers | The same (`ARB`), and `APT` for where the airports are | `boundaries.py` |
+| The routes of arrivals and departures, and where their points are, for the directions on their buttons | The same (`STAR`, `DP`, `FIX` and `NAV`), and `APT` for where the airports are | `directions.py` |
 | VORs and other navaids, and fixes, for the map | The same (`NAV` and `FIX`) | `read_navaids` and `read_fixes` in `parse.py` |
 | Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
 
@@ -84,7 +86,7 @@ When a source is added or changed, update this list, the shorter ones in `README
 3. Run `python -m unittest`. The tests use made-up data and need no network. GitHub also runs
    them on every pull request.
 4. Build one center: `python -m artcc_charts --centers ZDV --force`. The first build of a
-   cycle downloads about 15 MB from the FAA.
+   cycle downloads about 16 MB from the FAA.
 5. Open `site/index.html` in a browser. Build and reload after each edit. With one center you see
    the ZDV version of the site. Leave out `--centers ZDV` to see the full one.
 6. Commit, and open a pull request against `dev`.
@@ -156,6 +158,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
 | The row of inbound airports: how often VATSIM is asked, how long an airport stays after its last aircraft, or the speed below which one counts as landed | The numbers under "Inbound airports" in `static/app.js`, and the texts that say "3 minutes" and "5 minutes" there, in `templates/preferences.html`, `templates/about.html` and `README.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
+| When an arrival or departure shows a direction, such as NE | The numbers at the top of `directions.py`. For how it looks, `.compass` in `static/style.css` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
@@ -219,6 +222,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
 | `artcc.pages` | Page last opened of each chart with several pages, if not the first |
 | `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
+| `artcc.directions` | `off` hides the directions of arrivals and departures, and `on` shows them, as when nothing is saved |
 | `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
@@ -263,11 +267,11 @@ The FAA changes its files from time to time. For example, arrivals had the chart
     python -m artcc_charts.check_formats
 
 It gets one of every kind of file the site uses: the chart index, the airport, airspace, approach
-control, boundary, navaid and fix files, a chart of each type, and a picture of each FAA map. It checks that the parts we read are there, that codes and names are
+control, boundary, navaid, fix and route files, a chart of each type, and a picture of each FAA map. It checks that the parts we read are there, that codes and names are
 written as before, that Denver still has the right facts, and that a page may still show the charts. It
 uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
 is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
-downloads about 15 MB the first time, and after that only what the FAA changed.
+downloads about 16 MB the first time, and after that only what the FAA changed.
 
 GitHub runs it every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
 issue "The FAA's data format may have changed", with a list. The issue is updated when the list
@@ -293,6 +297,7 @@ What to do about an issue:
 | `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
 | `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
 | `boundary`, `boundary file` | `boundaries.py`. Until it is fixed, the row of inbound airports says that it is not available |
+| `have a route`, `points in the routes`, `has the direction`, `does not say where` | `directions.py`. Until it is fixed, directions may be missing from the arrival and departure buttons. A known procedure that the FAA moved for good needs its new direction in `KNOWN_DIRECTIONS` in `check_formats.py` |
 | `navaid`, `fix` | `read_navaids` and `read_fixes` in `parse.py`. Until it is fixed, the map finds only the others |
 | `the map ...` | `MAP_LAYERS` in `config.py`. The FAA may have moved its maps |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
@@ -345,6 +350,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |
 | `Note: the site is built without the boundaries of centers: ...`, or a `Note:` that `arb.zip` or its address could not be downloaded | Not a failure. The row of inbound airports says that it is not available until the FAA's file is back, or the code reads its new form |
+| `Note: the site is built without the directions of arrivals and departures...` | Not a failure. The buttons show no NE, SW and so on until the FAA's file is back, or the code reads its new form |
 | `Note: the map is built without ...` | Not a failure. The VOR and fix map does not find the navaids or fixes until the code reads the FAA's new form |
 | `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |

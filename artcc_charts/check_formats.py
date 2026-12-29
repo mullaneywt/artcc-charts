@@ -3,7 +3,7 @@
     python -m artcc_charts.check_formats
 
 It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control,
-boundary, navaid and fix files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
+boundary, navaid, fix and route files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
 
@@ -31,13 +31,14 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .boundaries import is_inside, read_airport_places, read_boundaries
+from .boundaries import is_inside, read_boundaries
 from .cache_cleanup import prune_old_cycles
 from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS
 from .cycle import Cycle
+from .directions import NAVAID_TYPES, direction_of, point_places, read_procedures
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
-from .parse import (IDENT, PDF_NAME, POINT_IDENT, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
-                    read_approach_controls, read_csv, read_fixes, read_index, read_index_xml, read_navaids, read_runway_headings)
+from .parse import (IDENT, PDF_NAME, POINT_IDENT, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airport_places, read_airports,
+                    read_airspace_classes, read_approach_controls, read_csv, read_fixes, read_index, read_index_xml, read_navaids, read_runway_headings)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -91,8 +92,21 @@ MIN_WITH_ICAO = 0.60  # share of airports with an ICAO code such as KDEN. 0.75
 
 # Degrees with decimals. South and west are negative.
 DEGREES = r"-?[0-9]{1,3}(\.[0-9]+)?"
+# A point in the route of an arrival or departure: a navaid, or a fix, of which the FAA has several kinds.
+POINT_TYPE = "|".join(sorted(map(re.escape, NAVAID_TYPES))) + "|WP|RP|CN|MR|MW"
 
 # The columns we read from each airport file, and the only values each may hold.
+# Both files with routes have these. The FAA lists the points in the order they are flown.
+ROUTE_COLUMNS = {
+    "ROUTE_PORTION_TYPE": "BODY|TRANSITION",
+    "ROUTE_NAME": ".*",
+    "BODY_SEQ": "[0-9]*",
+    "TRANSITION_COMPUTER_CODE": ".*",
+    "POINT_SEQ": "[0-9]{1,6}",
+    "POINT": "[A-Z0-9]{1,5}",
+    "POINT_TYPE": POINT_TYPE,
+    "ARPT_RWY_ASSOC": ".*",  # DEN/16L, DEN/16R, APA
+}
 CSV_FILES = {
     "airports": ("APT_BASE.csv", {
         "ARPT_ID": IDENT.pattern,
@@ -151,6 +165,14 @@ CSV_FILES = {
         "LONG_DECIMAL": DEGREES,
         "ARTCC_ID_LOW": "[A-Z]{3,4}|",
     }),
+    "arrivals": ("STAR_RTE.csv", {
+        "STAR_COMPUTER_CODE": r"[A-Z0-9]+\.[A-Z0-9]+|NOT ASSIGNED",
+        **ROUTE_COLUMNS,
+    }),
+    "departures": ("DP_RTE.csv", {
+        "DP_COMPUTER_CODE": r"[A-Z0-9]+\.[A-Z0-9]+|NOT ASSIGNED",
+        **ROUTE_COLUMNS,
+    }),
 }
 MIN_TOWERED = 500  # airports with a control tower. 737
 MIN_IN_CLASS = {"B": 25, "C": 80, "D": 350}  # airports of each airspace class. 37, 122 and 552
@@ -159,6 +181,8 @@ MIN_WITH_APPROACH_CONTROL = 1500  # airports that have one. 2,005
 MIN_WITH_HEADINGS = 1200  # airports with two or more runways whose directions are known. 1,527
 MIN_NAVAIDS = 900  # VORs and other navaids. 1,511. The FAA is shutting some down
 MIN_FIXES = 50000  # 70,170
+MIN_PROCEDURES = {"star": 500, "dp": 750}  # arrivals and departures with a route. 692 and 1,050
+MIN_POINTS_FOUND = 0.97  # share of the points in their routes whose place is known. 1.00
 MIN_MATCHED = 0.97  # share of airports with charts that are in the airport file. 1.00
 
 # An airport whose facts do not change, to see that every file is still read the right way round.
@@ -168,6 +192,9 @@ KNOWN_APPROACH, KNOWN_APPROACH_NAME = "D01", "Denver"
 # The Denver VOR and a fix west of it, with the place of each. The FAA may move one a little.
 KNOWN_NAVAID, KNOWN_NAVAID_PLACE = "DEN", (39.81, -104.66)
 KNOWN_FIX, KNOWN_FIX_PLACE = "BAYLR", (39.55, -105.62)
+
+# One arrival and one departure at the known airport, by their codes without the revision number.
+KNOWN_DIRECTIONS = [("star", "SSKII", "SW"), ("dp", "EEONS", "E")]
 
 # The FAA posts the airport files about a month early, and the chart index one to three weeks early.
 # A file still missing this long before its cycle starts is reported.
@@ -416,6 +443,33 @@ def check_boundaries(path: Path, airports: Path) -> list[str]:
     return found
 
 
+def check_directions(files: dict[str, Path]) -> list[str]:
+    """List what is wrong with the routes of arrivals and departures. Without them their charts show no direction."""
+    places = point_places(read_fixes(files["fixes"]), read_navaids(files["navaids"]))
+    airport = read_airport_places(files["airports"]).get(KNOWN_AIRPORT)
+    found = [] if airport else [f"the airport file does not say where {KNOWN_AIRPORT} is"]
+    for chart_type, name in (("star", "arrivals"), ("dp", "departures")):
+        procedures = read_procedures(files[name], chart_type)
+        if len(procedures) < MIN_PROCEDURES[chart_type]:
+            found.append(f"only {len(procedures)} {name} have a route, expected at least {MIN_PROCEDURES[chart_type]}")
+        points = {point for procedure in procedures.values()
+                  for route in (*(body for body, _ in procedure.bodies), *procedure.transitions) for point in route}
+        unknown = sorted(name for name, kind in points if (name, kind) not in places)
+        if len(unknown) > len(points) * (1 - MIN_POINTS_FOUND):
+            found.append(f"{len(unknown)} of {len(points)} points in the routes of {name} are not in the files of fixes "
+                         f"and navaids, such as {', '.join(unknown[:MAX_EXAMPLES])}")
+        for known_type, start, direction in KNOWN_DIRECTIONS:
+            if known_type != chart_type or not airport:
+                continue
+            # Withdrawn one day, so only a direction that is wrong counts, not a procedure that is gone.
+            for code, procedure in procedures.items():
+                if code[:-1] == start and (routes := procedure.routes_for(KNOWN_AIRPORT)):
+                    now = direction_of(airport, routes, places)
+                    if now != direction:
+                        found.append(f"{code} at {KNOWN_AIRPORT} has the direction {now or 'none'}, expected {direction}")
+    return found
+
+
 def _is_near(point, place: tuple[float, float]) -> bool:
     """True if a navaid or fix is within about 10 miles of a place."""
     return abs(point.latitude - place[0]) < 0.15 and abs(point.longitude - place[1]) < 0.15
@@ -553,6 +607,14 @@ def check_all(now: datetime, cache: Path) -> list[str]:
             except RuntimeError as error:
                 if str(error) not in odd:
                     found.append(str(error))
+    found += [text for name in ("arrivals", "departures") if name in files for text in check_csv(name, files[name][1])]
+    # The routes only mean something together with the places of their points.
+    if {"airports", "navaids", "fixes", "arrivals", "departures"} <= set(files):
+        try:
+            found += check_directions({name: path for name, (_, path) in files.items()})
+        except RuntimeError as error:
+            if str(error) not in found:
+                found.append(str(error))
     try:
         if with_charts:
             cycle, path = files["metafile"]

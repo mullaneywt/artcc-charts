@@ -18,6 +18,7 @@
   const SETTINGS = {
     codes: { key: `${STORAGE_PREFIX}default-codes`, fallback: "faa" },
     type: { key: `${STORAGE_PREFIX}default-type`, fallback: "all" },
+    directions: { key: `${STORAGE_PREFIX}directions`, fallback: "on" },
     order: { key: `${STORAGE_PREFIX}center-order`, fallback: "code" },
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },

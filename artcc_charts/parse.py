@@ -105,6 +105,7 @@ class Chart:
     name: str  # as the FAA writes it, such as "ILS OR LOC RWY 16L"
     pdf: str  # such as "09077IL16L.PDF"
     code: str = ""  # such as "BAYLR6" for BAYLR SIX. Only departures and arrivals have one, and not all of them
+    direction: str = ""  # such as "NE": where an arrival comes from, or a departure goes. See directions.py
 
 
 @dataclass
@@ -397,7 +398,7 @@ def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, st
 
 
 def _position(row: dict[str, str]) -> tuple[float, float] | None:
-    """Return the latitude and longitude of a navaid or fix, or None if the FAA gives none that makes sense."""
+    """Return the latitude and longitude of an airport, navaid or fix, or None if the FAA gives none that makes sense."""
     try:
         # Four decimals are about 11 meters, and keep the data file small.
         latitude, longitude = round(float(row["LAT_DECIMAL"]), 4), round(float(row["LONG_DECIMAL"]), 4)
@@ -405,6 +406,14 @@ def _position(row: dict[str, str]) -> tuple[float, float] | None:
         return None
     # A comparison with nan is always false, so this refuses that too.
     return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+def read_airport_places(zip_path: Path) -> dict[str, tuple[float, float]]:
+    """Return where each airport is, for boundaries.py and directions.py."""
+    rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
+    # As in read_airports, airports come last and so win over heliports with the same identifier.
+    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
+    return {row["ARPT_ID"]: place for row in rows if (place := _position(row))}
 
 
 def read_navaids(zip_path: Path) -> list[Navaid]:

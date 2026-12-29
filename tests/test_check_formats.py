@@ -16,7 +16,7 @@ from artcc_charts import check_formats
 from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 
-from .sample import FIXES, NAVAIDS, XML, record
+from .sample import ARRIVALS, DEPARTURES, FIXES, NAVAIDS, XML, record
 
 APP_JS = Path(check_formats.__file__).parent / "static" / "app.js"
 CYCLE = Cycle(parse_faa_date("0901Z  11/26/26"))  # the one in sample.XML, 2612
@@ -58,6 +58,8 @@ SMALL_LIMITS = {
     "MIN_IN_CLASS": {"B": 1, "C": 1, "D": 1},
     "MIN_WITH_HEADINGS": 1,
     "MIN_APPROACH_CONTROLS": 1,
+    "MIN_PROCEDURES": {"star": 1, "dp": 1},
+    "KNOWN_DIRECTIONS": [("star", "AALLE", "NE"), ("dp", "PLAIN", "E")],
     "MIN_WITH_APPROACH_CONTROL": 1,
     "MIN_NAVAIDS": 1,
     "MIN_FIXES": 1,
@@ -240,6 +242,32 @@ class CheckFormatsTest(unittest.TestCase):
         for message in ("only 0 approach controls", "only 0 airports have", "does not have DEN under D01"):
             self.assertIn(message, found)
 
+    def directions(self, **changes) -> str:
+        """Check the files with routes after replacing some text in them, and return what was found."""
+        files, found = {}, []
+        # Without the lines of the made-up files that are wrong on purpose.
+        fixes = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        navaids = "".join(line for line in NAVAIDS.splitlines(keepends=True) if "PLACELESS" not in line)
+        for name, text in (("airports", AIRPORTS), ("fixes", fixes), ("navaids", navaids),
+                           ("arrivals", ARRIVALS), ("departures", DEPARTURES)):
+            odd, files[name] = self.csv(name, text.replace(*changes.get(name, ("", ""))))
+            found += odd
+        return "\n".join(found + check_formats.check_directions(files))
+
+    def test_changes_in_the_routes(self):
+        """Points, codes and places written another way are noticed, and so is a direction that is no longer right."""
+        self.assertEqual(self.directions(), "")
+        for name, old, new, message in (
+                ("arrivals", '"WP   "', '"FIX"', "new values in POINT_TYPE of STAR_RTE.csv: 'FIX' (2)"),
+                ("arrivals", "AALLE.AALLE4", "AALLE4", "only 0 arrivals have a route"),
+                ("departures", '"PLAIN"', '"PLAINS"', "1 of 2 points in the routes of departures are not in"),
+                ("fixes", "-103.75", "-105.75", "AALLE4 at DEN has the direction NW, expected NE"),
+                ("fixes", "40.45", "40-27-00N", "new values in LAT_DECIMAL of FIX_BASE.csv"),
+                ("airports", '"39.86"', '""', "does not say where DEN is"),
+        ):
+            with self.subTest(name=name, new=new):
+                self.assertIn(message, self.directions(**{name: (old, new)}))
+
     def test_charts_must_open_inside_a_page(self):
         """A chart that a browser would not show in a page is noticed."""
         url = "https://aeronav.faa.gov/d-tpp/2612/AD.PDF"
@@ -312,7 +340,8 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes", "check_maps", "check_pdfs"):
+                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes", "check_maps",
+                          "check_directions", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
             patches.enter_context(mock.patch.object(check_formats, "check_index", return_value=list(check_index)))
@@ -333,15 +362,15 @@ class GetFilesTest(unittest.TestCase):
         raise RuntimeError(f"could not download {url}")
 
     def test_coming_cycle_is_checked_first(self):
-        """With everything posted, only the coming cycle's seven files are asked for."""
+        """With everything posted, only the coming cycle's nine files are asked for."""
         ended, report, asked = self.run_main(lambda url: None)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 7))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 9))
         self.assertTrue(all("2613" in url or "24_Dec_2026" in url for url in asked))
 
     def test_current_file_stands_in_for_one_not_posted(self):
         """A chart index that is not posted yet is normal, until just before its cycle starts."""
         ended, report, asked = self.run_main(self.not_posted)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 8))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 10))
         self.assertIn("/2612/", asked[1])
         ended, report, _ = self.run_main(self.not_posted, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)

@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from .config import CENTERS
-from .parse import SiteData, read_csv
+from .parse import SiteData, read_airport_places, read_csv
 
 DEGREES = re.compile(r"-?[0-9]{1,3}(\.[0-9]+)?", re.ASCII)
 MIN_POINTS = 4  # an outline with fewer is not a real one. ZDV has 32
@@ -87,14 +87,6 @@ def is_inside(place: tuple[float, float], areas: list[list[tuple[float, float]]]
             if crossings % 2:
                 return True
     return False
-
-
-def read_airport_places(zip_path: Path) -> dict[str, tuple[float, float]]:
-    """Return the latitude and longitude of each airport."""
-    rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
-    # As in read_airports, airports come last and so win over heliports with the same identifier.
-    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
-    return {row["ARPT_ID"]: _place(row, "APT_BASE.csv") for row in rows}
 
 
 def add_boundaries(data: SiteData, boundaries: Path, airports: Path) -> None:

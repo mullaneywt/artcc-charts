@@ -58,7 +58,7 @@ finds only that center's airports. It is named after the center, such as "ZDV Ch
 
 Run the same command once a day, soon after 0901Z, when new cycles take effect. It does nothing, and
 contacts nobody, until there is a new cycle. With `--check-list`, it also asks the FAA whether the
-list of charts changed, which is one small request. A cycle's data is about 15 MB and is kept in
+list of charts changed, which is one small request. A cycle's data is about 16 MB and is kept in
 `cache/`, so a rebuild only asks the FAA whether the files changed. If a download or a check fails,
 it exits with an error and leaves the existing site in place. The site then warns visitors once its
 charts expire.
