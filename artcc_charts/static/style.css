@@ -445,6 +445,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 /* The row and column of the two aircraft picked, and the cell where they meet. */
 .wake-table .near { background: var(--page); }
 .wake-table .picked { background: var(--switch-on); color: var(--on-text); font-weight: 700; }
+[data-colors="light"] .wake-table .picked small { color: var(--on-text); }
 
 /* ==== Session ====
    The button beside the search, and the window behind it. The active runways are in the airport row. */
