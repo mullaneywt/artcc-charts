@@ -327,9 +327,11 @@ class ParseTest(unittest.TestCase):
         files = sample.write(self.folder)
         navaids = parse.read_navaids(files["navaids"])
         self.assertEqual([(n.ident, n.type, n.signal, n.shut_down) for n in navaids], [
-            ("AA", "VORTAC", "112.0 CH 57X", False), ("AA", "NDB", "365 kHz", True), ("DEN", "VOR/DME", "117.9 CH 126X", False)])
-        self.assertEqual(parse.read_fixes(files["fixes"]), [
-            parse.Fix("AAALL", 42.1202, -71.1418, "ZBW"), parse.Fix("BAYLR", 39.5533, -105.6183, "ZDV")])
+            ("AA", "VORTAC", "112.0 CH 57X", False), ("AA", "NDB", "365 kHz", True), ("DEN", "VOR/DME", "117.9 CH 126X", False),
+            ("GLD", "VORTAC", "115.1 CH 98X", False), ("GLD", "VORTAC", "115.1 CH 98X", False)])
+        fixes = parse.read_fixes(files["fixes"])
+        self.assertEqual([fix.ident for fix in fixes], ["AAALL", "AALLE", "BAYLR", "CRUNK", "PLAIN"])
+        self.assertEqual(fixes[2], parse.Fix("BAYLR", 39.5533, -105.6183, "ZDV"))
 
     def test_map_data_file(self):
         """data/map.js has the maps, navaids and fixes, in the order that map.js reads them."""
@@ -339,7 +341,7 @@ class ParseTest(unittest.TestCase):
         render.write_site(data, self.folder / "site")
         text = (self.folder / "site" / "data" / "map.js").read_text()
         self.assertIn('["DEN","VOR/DME","DENVER","117.9 CH 126X",39.8125,-104.6607,"DENVER, CO","ZDV",0]', text)
-        self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["BAYLR",39.5533,-105.6183,"ZDV"]];', text)
+        self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["AALLE",40.45,-103.75,"ZDV"],["BAYLR",39.5533,-105.6183,"ZDV"],', text)
         self.assertIn('window.MAP_LAYERS=[["street","World",', text)
 
     def test_site_is_built_without_the_map_files(self):
@@ -406,7 +408,7 @@ class CommandTest(unittest.TestCase):
                 """Give the files where the build looks for them, without downloading any."""
                 return {key: cache / cycle.id / name for key, name in
                         (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"), ("control", "atc.zip"),
-                         ("navaids", "nav.zip"), ("fixes", "fix.zip"))}
+                         ("fixes", "fix.zip"), ("navaids", "nav.zip"), ("arrivals", "star.zip"), ("departures", "dp.zip"))}
 
             argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
             with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
@@ -819,7 +821,7 @@ class FetchTest(unittest.TestCase):
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
-        for wrong in (None, "metafile", "airports", "airspace", "control", "navaids", "fixes"):
+        for wrong in (None, "metafile", "airports", "airspace", "control", "fixes", "navaids", "arrivals", "departures"):
             with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
                 if wrong:
@@ -833,8 +835,8 @@ class FetchTest(unittest.TestCase):
                 self.assertFalse(files[wrong].exists())
 
     def test_only_the_extras_may_be_missing(self):
-        """The site can be built without the approach controls, navaids or fixes, but not without the other files."""
-        for gone in ("metafile", "airports", "airspace", "control", "navaids", "fixes"):
+        """The site can be built without the approach controls, navaids, fixes or routes, but not without the other files."""
+        for gone in ("metafile", "airports", "airspace", "control", "navaids", "fixes", "arrivals", "departures"):
             with self.subTest(gone=gone), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
 

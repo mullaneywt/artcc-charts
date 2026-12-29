@@ -105,6 +105,7 @@ class Chart:
     name: str  # as the FAA writes it, such as "ILS OR LOC RWY 16L"
     pdf: str  # such as "09077IL16L.PDF"
     code: str = ""  # such as "BAYLR6" for BAYLR SIX. Only departures and arrivals have one, and not all of them
+    direction: str = ""  # such as "NE": where an arrival comes from, or a departure goes. See directions.py
 
 
 @dataclass

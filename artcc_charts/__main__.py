@@ -34,6 +34,7 @@ from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cyc
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
 from .cycle import Cycle
+from .directions import add_directions
 from .fetch import Connection, fetch_cycle, is_link, last_changed
 from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
@@ -689,9 +690,9 @@ def read_headings(data: SiteData, path: Path) -> None:
 
 
 def read_map_points(data: SiteData, navaids: Path | None, fixes: Path | None) -> None:
-    """Add the VORs and fixes to the data, for the map. The site also works without them, as in read_positions.
+    """Add the VORs and fixes to the data, for the map and read_directions. The site also works without them.
 
-    Without either, the map page says so.
+    As in read_positions, problems only leave a note. Without either, the map page says so.
     """
     for path, read, name in ((navaids, read_navaids, "navaids"), (fixes, read_fixes, "fixes")):
         if not path:
@@ -700,6 +701,23 @@ def read_map_points(data: SiteData, navaids: Path | None, fixes: Path | None) ->
             setattr(data, name, read(path))
         except RuntimeError as error:
             print(f"Note: the map is built without {name}: {error}")
+
+
+def read_directions(data: SiteData, files: dict[str, Path]) -> None:
+    """Add the directions of arrivals and departures to the data. The site also works without them.
+
+    It needs the navaids and fixes from read_map_points. A file that is missing, or that the FAA changed,
+    only leaves a note, as in read_positions.
+    """
+    missing = [name for name in ("arrivals", "departures") if name not in files]
+    missing += [name for name in ("navaids", "fixes") if not getattr(data, name)]
+    if missing:
+        print(f"Note: the site is built without the directions of arrivals and departures, without {', '.join(missing)}")
+        return
+    try:
+        add_directions(data, files)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the directions of arrivals and departures: {error}")
 
 
 def main() -> int:
@@ -776,6 +794,7 @@ def main() -> int:
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
         read_map_points(data, files.get("navaids"), files.get("fixes"))
+        read_directions(data, files)
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:
