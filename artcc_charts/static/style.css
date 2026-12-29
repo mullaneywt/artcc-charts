@@ -8,11 +8,13 @@
      Search
      Pins                   The rows of pinned and recent charts
      Chart list             The left side: heading, filters and chart buttons
+     Tools                  The icon, its menu, and the window of the tools
      Session                The button, the row and the window of a session
      Viewer                 The right side
      Footer
      First page, About and Preferences, then a part for each of them
      The flyer
+     VOR and fix map        map.html. leaflet.css, not our own, has the rest
      Screen sizes           What changes on wide screens, phones and touch screens
 
    HOW TO READ IT
@@ -341,6 +343,80 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #weather-page { flex: 1; min-height: 0; }
 #weather-page iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 
+/* ==== Tools ====
+   The icon beside the session button, its menu, and the window for the tools over the chart viewer. */
+#tools { position: relative; margin-left: 8px; }
+#tools-button { display: grid; place-items: center; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); border: 1px solid var(--line); background: var(--page); }
+#tools-button:hover, #tools-button[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
+#tools-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+#tools-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 250px; border: 1px solid var(--line); background: var(--panel-background); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow)); }
+#tools-menu > * { display: block; width: 100%; padding: 6px 12px; color: var(--text); text-decoration: none; }
+#tools-menu > :is(:hover, :focus) { background: var(--page); }
+#tools-menu > :focus-visible { outline-offset: -2px; }
+#tools-menu b { display: block; color: var(--bright); }
+#tools-menu small { color: var(--muted); }
+.home #tools { margin-left: auto; }
+.home #tools + #clock { margin-left: 0; }
+
+#tool-window { position: absolute; z-index: 6; inset: 8px auto auto calc(33.333% + 8px); width: min(720px, 66.667% - 16px); max-width: none; max-height: calc(100% - 16px); margin: 0; padding: 0; border: 1px solid var(--line); background: var(--panel-background); color: var(--text); box-shadow: 0 8px 24px #0008; font-size: calc(14px + var(--step)); }
+#tool-window[open] { display: flex; flex-direction: column; }
+/* The first page has no chart viewer, so the window is in the middle there. */
+.home #tool-window { position: fixed; inset: 60px auto auto 50%; width: min(720px, 100% - 16px); max-height: calc(100% - 100px); transform: translateX(-50%); }
+#tool-window .head { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; background: var(--bar-background); }
+#tool-window h2 { margin: 0; font-size: calc(15px + var(--step)); color: var(--bright); }
+#tool-close { width: 44px; height: 36px; font-size: 22px; line-height: 1; text-align: center; }
+#tool-close:hover { background: var(--hover); }
+#tool-close:focus-visible { outline-offset: -3px; }
+#tool-body { min-height: 0; overflow-y: auto; padding: 10px 12px 12px; }
+#tool-body h3 { margin: 14px 0 6px; font-size: calc(16px + var(--step)); color: var(--bright); }
+#tool-body .hint { margin: 0; padding: 6px 0 0; font-size: calc(13px + var(--step)); }
+/* The box to pick an aircraft, with the matches in a list below it. */
+.aircraft-box label { display: block; color: var(--muted); }
+.aircraft-box input { width: 100%; height: calc(34px + 2 * var(--step)); padding: 0 8px; border: 1px solid var(--line); border-radius: 0; background: var(--page); color: var(--bright); font-size: calc(16px + var(--step)); }
+.matches { border: 1px solid var(--line); border-top: 0; background: var(--bar-background); }
+.matches > div { display: flex; gap: 8px; padding: 5px 8px; cursor: pointer; }
+.matches > div:hover, .matches > [aria-selected="true"] { background: var(--page); }
+.matches > [aria-selected="true"] { box-shadow: inset 3px 0 var(--link); }
+.matches span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.matches b { min-width: 44px; color: var(--bright); }
+.matches p { margin: 0; padding: 5px 8px; }
+.matches small { color: var(--muted); white-space: nowrap; }
+.matches b, #tool-body h3 b, .wake-line b, .wake-table { font-family: var(--codes); }
+/* The facts of an aircraft: names on the left, values on the right. */
+#tool-body dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 18px; margin: 0; }
+#tool-body dt, #tool-body dd { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--hover); }
+#tool-body dt { color: var(--muted); }
+#tool-body dd { color: var(--bright); }
+#tool-body dd small, #tool-body dd.unknown { color: var(--muted); }
+.tool-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#tool-body .action { border: 1px solid var(--line); background: var(--bar-background); font-size: inherit; }
+#tool-body .action:hover { background: var(--page); color: var(--bright); }
+/* Wake separation: the two aircraft, the answer, and the tables. */
+.wake-pair { display: grid; grid-template-columns: 1fr max-content 1fr; align-items: start; gap: 0 8px; }
+.wake-pair > button { height: calc(34px + 2 * var(--step)); margin-top: 1.5em; padding-block: 0; }
+.wake-line { margin: 10px 0 6px; }
+#tool-body table { width: 100%; border-collapse: collapse; }
+#tool-body :is(td, th) { border: 1px solid var(--line); text-align: center; font-weight: 400; }
+#tool-body tr:first-child > td:first-child { border: 0; }
+.wake-answer td, .wake-answer th { padding: 4px 8px; }
+#tool-body .wake-answer th[scope="row"] { text-align: left; }
+.wake-answer b { display: block; font-size: calc(20px + var(--step)); color: var(--bright); }
+.wake-answer .none b { color: var(--muted); }
+.wake-answer small { color: var(--muted); }
+.wake-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; font-size: calc(13px + var(--step)); }
+.wake-tabs button { min-height: 26px; padding: 0 7px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); }
+.wake-tabs button:hover { color: var(--bright); }
+.wake-tabs button[aria-pressed="true"] { background: var(--hover); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.wake-table caption { padding-bottom: 6px; text-align: left; font-family: var(--words); color: var(--muted); }
+.wake-table caption b { display: block; color: var(--bright); }
+.wake-table :is(td, th) { padding: 3px 2px; }
+.wake-table th { width: 7.5%; }
+#tool-body .wake-table th[scope="row"] { width: auto; padding-left: 6px; text-align: left; white-space: nowrap; }
+.wake-table th small { font-family: var(--words); color: var(--muted); }
+/* The row and column of the two aircraft picked, and the cell where they meet. */
+.wake-table .near { background: var(--page); }
+.wake-table .picked { background: var(--switch-on); color: var(--bright); font-weight: 700; }
+
 /* ==== Session ====
    The button beside the search, the row of active runways, and the window that sets them. */
 #session-button { height: calc(34px + 2 * var(--step)); margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); background: var(--page); white-space: nowrap; }
@@ -478,8 +554,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home p a, .facts li a { color: var(--link); }
 /* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
    are still there for the keyboard and for screen readers. */
-.home input[type="radio"], .home .centers input { position: absolute; opacity: 0; pointer-events: none; }
-.home input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
+.home input[type="radio"], .home .centers input, #layers input { position: absolute; opacity: 0; pointer-events: none; }
+.home input:focus-visible + span, #layers input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
 .note { color: var(--muted); font-size: calc(14px + var(--step)); }
 /* Buttons: normal, dangerous, and ones that look like links. */
 .action { padding: calc(6px + 2 * var(--step)) calc(13px + var(--step)); border: 1px solid var(--line); font-size: calc(15px + 2 * var(--step)); white-space: nowrap; }
@@ -584,6 +660,31 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 #flyer form { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
 #flyer label { white-space: nowrap; }
 
+/* ==== VOR and fix map ====
+   map.html. The map fills the page below the search. Leaflet's own parts are white, so they get our colors here. */
+.map-page .menu { gap: 6px 12px; padding-bottom: calc(6px + 3 * var(--step)); }
+.map-page h1 { margin: 0; font-size: calc(17px + 2 * var(--step)); color: var(--bright); white-space: nowrap; }
+.map-page .search { flex: 1 1 240px; max-width: 420px; }
+.map-page #results b { color: var(--bright); font-family: var(--codes); }
+#layers { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; position: relative; }
+/* What was found: the code, and then everything known about it. */
+#found { gap: 2px 12px; min-height: calc(34px + 2 * var(--step)); padding-inline: 12px; background: var(--panel-background); border-top: 1px solid var(--hover); font-size: calc(15px + var(--step)); }
+#found b { font-family: var(--codes); font-size: calc(18px + var(--step)); color: var(--bright); }
+#found .hint, #found .also { margin: 0; padding: 0; color: var(--muted); }
+#found .shut { color: var(--warn); font-weight: 700; }
+#map { flex: 1; min-width: 0; background: var(--page); font: calc(13px + var(--step))/1.4 var(--words); z-index: 0; }
+#map-problem { position: absolute; left: 50%; top: 16px; z-index: 1; margin: 0; max-width: calc(100% - 120px); transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--line); background: var(--panel-background); color: var(--bright); }
+#map .leaflet-bar { border: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+#map .leaflet-bar a { border-radius: 0; border-color: var(--line); background: var(--bar-background); color: var(--text); }
+#map .leaflet-bar a:hover { background: var(--hover); color: var(--bright); }
+#map .leaflet-bar a.leaflet-disabled { color: var(--line); }
+#map .leaflet-control-attribution { background: var(--bar-background); color: var(--text); font-size: 12px; }
+#map .leaflet-control-attribution a { color: var(--link); }
+#map .leaflet-control-attribution .old { color: var(--warn); font-weight: 700; }
+#map .leaflet-control-scale-line { border-color: var(--text); background: var(--bar-background); color: var(--text); text-shadow: none; }
+#map .point-label { padding: 2px 8px; border: 2px solid #d4006a; border-radius: 0; background: #fff; color: #000; font: 700 15px var(--codes); box-shadow: none; }
+#map .point-label::before { display: none; }
+
 /* ==== Screen sizes ====
    These rules apply only on some screens, on top of everything above. */
 
@@ -616,8 +717,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #clear-buttons { flex-wrap: wrap; }
   /* The clock stays in the upper right corner, and the search and the session button go below. The search asks
      for most of the row, so that it never fits beside the clock. The menu gets narrower if it must. */
-  [data-center] .search, #session-button { order: 1; }
-  [data-center] .search { flex-basis: min(62%, 100% - 154px); }
+  [data-center] .search, #session-button, [data-center] #tools { order: 1; }
+  [data-center] .search { flex-basis: min(62%, 100% - 196px); }
   #session-button.on { max-width: 130px; }
   #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
   #clock { padding-left: 4px; }
@@ -633,6 +734,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   /* The runways of an airport go below its name. */
   .airport-line { grid-template-columns: 1fr auto; }
   .directions { grid-area: 2 / 1 / auto / -1; }
+  /* A tool takes the whole screen, and the names of the wake categories give way to their letters. */
+  #tool-window, .home #tool-window { position: fixed; z-index: 20; inset: 0; width: 100%; height: 100%; max-height: none; transform: none; border: 0; }
+  .wake-table th small { display: none; }
   .split { flex-wrap: wrap; }
   .schemes { gap: 8px; }
   .dev footer::after { position: static; flex-basis: 100%; transform: none; text-align: center; }
@@ -643,6 +747,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
   #weather { width: 38px; height: 38px; }
+  .aircraft-box input { font-size: 16px; }
+  .matches > div { padding-block: 9px; }
+  .wake-tabs button { min-height: 34px; }
   #pin-airport { width: 38px; }
   /* Easier to hit with a finger. 16px keeps iPhones from zooming in on the box. */
   .direction button { min-width: 38px; height: 38px; }

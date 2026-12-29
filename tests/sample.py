@@ -75,20 +75,33 @@ RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
 """
 
 
+# Navaids: the VOT shares the identifier of the Denver VOR and must be left out, as must PLACELESS, which has no
+# position. AA is both an NDB and a VOR, and the FAA writes the frequency of the last without its zero.
+NAVAIDS = """"NAV_ID","NAV_TYPE","NAV_STATUS","NAME","CITY","STATE_CODE","LOW_ALT_ARTCC_ID","LAT_DECIMAL","LONG_DECIMAL","CHAN","FREQ"
+"DEN","VOT","OPERATIONAL IFR","DENVER","DENVER","CO","",39.870467,-104.65483177,"",110
+"DEN","VOR/DME","OPERATIONAL RESTRICTED","DENVER","DENVER","CO","ZDV",39.81251405,-104.66074008,"126X",117.9
+"AA","NDB","SHUTDOWN","KENIE","FARGO","ND","ZMP",47.00905216,-96.8151835,"",365
+"AA","VORTAC","OPERATIONAL IFR","ALPHA","AKRON","CO","ZDV",40.1,-103.1,"57X",112
+"GLD","VORTAC","OPERATIONAL IFR","GOODLAND","GOODLAND","KS","ZDV",39.38,-101.69,"98X",115.1
+"GLD","VORTAC","OPERATIONAL IFR","GOODLAND","FAR AWAY","AK","ZAN",60.0,-150.0,"98X",115.1
+"PL","VOR","OPERATIONAL IFR","PLACELESS","","","","","","",113
+"""
+
+# Fixes: the last two have an identifier or a position that makes no sense.
+FIXES = """"FIX_ID","LAT_DECIMAL","LONG_DECIMAL","ARTCC_ID_LOW"
+"BAYLR",39.55333055,-105.61834444,"ZDV"
+"AAALL",42.12018888,-71.14176111,"ZBW"
+"AALLE",40.45,-103.75,"ZDV"
+"CRUNK",40.0,-104.5,"ZDV"
+"PLAIN",39.86,-104.3,"ZDV"
+"</SCR",40,-100,"ZDV"
+"FARRR",140,-100,"ZDV"
+"""
+
 # Where the airports are, and the routes of PLAINS TWO and AALLE FOUR. DEN is in the middle, and one degree
-# north is 60 NM. AALLE comes from the northeast, and PLAINS goes east. Its last points share a name with a
-# navaid far away, and are listed out of order. NOT ASSIGNED is what the FAA calls procedures without a code.
+# north is 60 NM. AALLE comes from the northeast, and PLAINS goes east. It ends at a
+# VORTAC that shares its name with one far away, and its points are listed out of order. NOT ASSIGNED is what the FAA calls procedures without a code.
 PLACES = {"DEN": ("39.86", "-104.67"), "COS": ("38.8", "-104.7")}
-FIXES = """"FIX_ID","LAT_DECIMAL","LONG_DECIMAL"
-"AALLE",40.45,-103.75
-"CRUNK",40.0,-104.5
-"PLAIN",39.86,-104.3
-"""
-NAVAIDS = """"NAV_ID","NAV_TYPE","LAT_DECIMAL","LONG_DECIMAL"
-"GLD","VORTAC",39.38,-101.69
-"GLD","VORTAC",60.0,-150.0
-"GLD","NDB",39.86,-110.0
-"""
 ROUTE_COLUMNS = '"ROUTE_PORTION_TYPE","ROUTE_NAME","BODY_SEQ","TRANSITION_COMPUTER_CODE","POINT_SEQ","POINT","POINT_TYPE","ARPT_RWY_ASSOC"'
 ARRIVALS = f""""STAR_COMPUTER_CODE",{ROUTE_COLUMNS}
 "AALLE.AALLE4","BODY","AALLE-CRUNK",1,"",10,"AALLE","WP   ","DEN/25, DEN/26"

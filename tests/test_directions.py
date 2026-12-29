@@ -86,6 +86,7 @@ class FilesTest(unittest.TestCase):
         """Add the directions, and return those at DEN by chart, and what was printed."""
         log = io.StringIO()
         with contextlib.redirect_stdout(log):
+            cli.read_map_points(self.data, self.files.get("navaids"), self.files.get("fixes"))
             cli.read_directions(self.data, self.files)
         den = next(airport for airport in self.data.centers["ZDV"] if airport.ident == "DEN")
         return {chart.name: chart.direction for chart in den.charts if chart.direction}, log.getvalue()
@@ -108,13 +109,16 @@ class FilesTest(unittest.TestCase):
 
     def test_site_is_built_without_directions(self):
         """A file that is gone or changed only leaves a note, because the charts do not depend on it."""
-        with zipfile.ZipFile(self.files["fixes"], "w") as archive:
-            archive.writestr("FIX_BASE.csv", sample.FIXES.replace("LAT_DECIMAL", "LATITUDE"))
+        with zipfile.ZipFile(self.files["arrivals"], "w") as archive:
+            archive.writestr("STAR_RTE.csv", sample.ARRIVALS.replace("POINT_SEQ", "POINT_NUMBER"))
         found, log = self.found()
         self.assertEqual(found, {})
-        self.assertIn("no longer has columns: LAT_DECIMAL", log)
+        self.assertIn("no longer has columns: POINT_SEQ", log)
         del self.files["departures"]
         self.assertIn("without departures", self.found()[1])
+        self.data.fixes, self.files["departures"] = [], self.files["arrivals"]
+        del self.files["fixes"]
+        self.assertIn("without fixes", self.found()[1])
 
 
 class PageTest(unittest.TestCase):

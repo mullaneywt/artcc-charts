@@ -58,6 +58,8 @@ SMALL_LIMITS = {
     "MIN_PROCEDURES": {"star": 1, "dp": 1},
     "KNOWN_DIRECTIONS": [("star", "AALLE", "NE"), ("dp", "PLAIN", "E")],
     "MIN_WITH_APPROACH_CONTROL": 1,
+    "MIN_NAVAIDS": 1,
+    "MIN_FIXES": 1,
 }
 
 
@@ -180,6 +182,41 @@ class CheckFormatsTest(unittest.TestCase):
         _, path = self.csv("runways", RUNWAYS.replace("16R", "16").replace('"07"', '"7"'))
         self.assertIn("only 0 airports have runway directions", check_formats.check_runway_headings(path)[0])
 
+    def test_changes_in_the_navaid_and_fix_files(self):
+        """Renamed columns, new kinds of navaid and swapped positions are reported. The files as they are now pass."""
+        good = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        for name, text, check in (("navaids", NAVAIDS.replace('"PL","VOR","OPERATIONAL IFR","PLACELESS","","","","",""', '"PL","VOR","OPERATIONAL IFR","PLACE","","","","1","1"'),
+                                   check_formats.check_navaids), ("fixes", good, check_formats.check_fixes)):
+            with self.subTest(name=name):
+                found, path = self.csv(name, text)
+                self.assertEqual(found + check(path), [])
+                self.assertIn("no longer has columns: LAT_DECIMAL", self.csv(name, text.replace("LAT_DECIMAL", "LAT"))[0][0])
+                _, path = self.csv(name, text.replace("39.", "29."))
+                self.assertIn("in its place", check(path)[0])
+        self.assertIn("NAV_TYPE", self.csv("navaids", NAVAIDS.replace("VORTAC", "LASER"))[0][0])
+
+    def test_maps(self):
+        """Only the FAA's maps are tried, each with one picture of Denver, and an answer without a picture is reported."""
+        asked = []
+
+        def answer(kind):
+            """Return a stand-in for _open that sends this kind of file."""
+            return lambda url: asked.append(url) or Response(url, Content_Type=kind)
+
+        with mock.patch.object(check_formats, "_open", side_effect=answer("image/jpeg")):
+            self.assertEqual(check_formats.check_maps(), [])
+        self.assertEqual(len(asked), 3)
+        self.assertTrue(asked[0].endswith("/VFR_Sectional/MapServer/tile/11/776/428"), asked[0])
+        with mock.patch.object(check_formats, "_open", side_effect=answer("text/html")):
+            self.assertEqual(len(check_formats.check_maps()), 3)
+        for code, ended in ((404, "has no picture"), (503, None)):
+            error = urllib.error.HTTPError("https://x", code, "no", Message(), None)
+            with self.subTest(code=code), mock.patch.object(check_formats, "_open", side_effect=error):
+                if ended:
+                    self.assertIn(ended, check_formats.check_maps()[0])
+                else:
+                    self.assertRaises(check_formats.NotReached, check_formats.check_maps)
+
     def test_changes_in_the_approach_control_file(self):
         """A renamed column, a new kind of facility and codes written another way are noticed."""
         self.assertIn("no longer has columns: APCH_P_PROVIDER",
@@ -194,7 +231,10 @@ class CheckFormatsTest(unittest.TestCase):
     def directions(self, **changes) -> str:
         """Check the files with routes after replacing some text in them, and return what was found."""
         files, found = {}, []
-        for name, text in (("airports", AIRPORTS), ("fixes", FIXES), ("navaids", NAVAIDS),
+        # Without the lines of the made-up files that are wrong on purpose.
+        fixes = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        navaids = "".join(line for line in NAVAIDS.splitlines(keepends=True) if "PLACELESS" not in line)
+        for name, text in (("airports", AIRPORTS), ("fixes", fixes), ("navaids", navaids),
                            ("arrivals", ARRIVALS), ("departures", DEPARTURES)):
             odd, files[name] = self.csv(name, text.replace(*changes.get(name, ("", ""))))
             found += odd
@@ -286,7 +326,8 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_directions", "check_pdfs"):
+                          "check_approach_controls", "check_navaids", "check_fixes", "check_maps",
+                          "check_directions", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
             patches.enter_context(mock.patch.object(check_formats, "check_index", return_value=list(check_index)))

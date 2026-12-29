@@ -45,6 +45,11 @@ flying or air traffic control.
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
   The site asks again every five minutes. A report over 90 minutes old is marked as old.
+- **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
+  or name, and shows its engines, CWT category, approach category, size and more. **Wake separation (CWT)**
+  shows the wake minimums between two aircraft, in miles and minutes, following and on approach, with the
+  whole tables below. It takes type codes, names or the CWT categories A to I. Charts stay clickable
+  while a tool is open.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
@@ -72,6 +77,10 @@ A few more things:
   <https://mullaneywt.github.io/artcc-charts/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
+- The [VOR and fix map](https://mullaneywt.github.io/artcc-charts/map.html) finds a VOR by its name or code, or a fix by
+  its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
+  chart. Add one to the address to open with it, such as `map.html#BAYLR`. The wrench's menu
+  has it too.
 - **Preferences**, at the bottom of every page, has the colors, the text size, the airport
   codes, the charts to show first and the ARTCC menu.
 
@@ -88,7 +97,11 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
 | Each airport's ARTCC, airspace class, approach control and runway directions, and the directions of arrivals and departures | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
+| VORs and fixes on the map | The same FAA airport data |
+| The maps | The FAA's sectional and enroute charts, [OpenStreetMap](https://www.openstreetmap.org/copyright) (World) and the US Geological Survey's [National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) (Satellite) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
+| Aircraft in the tools | The FAA's [Aircraft Type Designators](https://www.faa.gov/regulations_policies/orders_notices/index.cfm/go/document.current/documentNumber/7360.1) (JO 7360.1K), and its [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database) (October 2024) for approach categories, sizes and weights |
+| Wake separation (CWT) | The FAA's [Air Traffic Control order](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/) (JO 7110.65CC) |
 | Zulu clock | The web server the site is on |
 
 ## Your pins and settings

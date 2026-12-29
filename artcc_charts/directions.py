@@ -27,7 +27,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from .parse import SiteData, _procedure_code, read_csv
+from .parse import Fix, Navaid, SiteData, _position, _procedure_code, read_csv
 
 # In nautical miles. The first circle decides the direction, and the second one only confirms it.
 CIRCLE, OUTER_CIRCLE = 40, 60
@@ -43,7 +43,6 @@ EARTH_RADIUS = 3440  # nautical miles
 ROUTE_FILES = {"star": ("STAR_RTE.csv", "STAR_COMPUTER_CODE"), "dp": ("DP_RTE.csv", "DP_COMPUTER_CODE")}
 # The kinds of point that are navaids. All other kinds are fixes. Both files use the same words.
 NAVAID_TYPES = {"VORTAC", "VOR/DME", "VOR", "TACAN", "DME", "NDB", "NDB/DME"}
-DEGREES = re.compile(r"-?[0-9]{1,3}(\.[0-9]+)?")
 NUMBER = re.compile(r"[0-9]{1,6}")
 
 Place = tuple[float, float]  # latitude and longitude, in degrees. South and west are negative
@@ -75,31 +74,21 @@ class Procedure:
 
 # ---- Reading the files ----
 
-def _place(row: dict[str, str]) -> Place | None:
-    """Return where a row's airport, fix or navaid is, or None if the row does not say."""
-    latitude, longitude = row["LAT_DECIMAL"], row["LONG_DECIMAL"]
-    if not DEGREES.fullmatch(latitude) or not DEGREES.fullmatch(longitude):
-        return None
-    return float(latitude), float(longitude)
-
-
 def read_airport_places(zip_path: Path) -> dict[str, Place]:
     """Return where each airport is."""
     rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
     # As in read_airports in parse.py, airports come last and so win over heliports with the same identifier.
     rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
-    return {row["ARPT_ID"]: place for row in rows if (place := _place(row))}
+    return {row["ARPT_ID"]: place for row in rows if (place := _position(row))}
 
 
-def read_point_places(fixes: Path, navaids: Path) -> dict[Point, list[Place]]:
+def point_places(fixes: list[Fix], navaids: list[Navaid]) -> dict[Point, list[Place]]:
     """Return where each fix and navaid is. Several navaids can share a name, so each point has a list."""
     places = defaultdict(list)
-    for row in read_csv(fixes, "FIX_BASE.csv", ["FIX_ID", "LAT_DECIMAL", "LONG_DECIMAL"]):
-        if place := _place(row):
-            places[row["FIX_ID"], ""].append(place)
-    for row in read_csv(navaids, "NAV_BASE.csv", ["NAV_ID", "NAV_TYPE", "LAT_DECIMAL", "LONG_DECIMAL"]):
-        if place := _place(row):
-            places[row["NAV_ID"], row["NAV_TYPE"]].append(place)
+    for fix in fixes:
+        places[fix.ident, ""].append((fix.latitude, fix.longitude))
+    for navaid in navaids:
+        places[navaid.ident, navaid.type].append((navaid.latitude, navaid.longitude))
     return dict(places)
 
 
@@ -205,10 +194,10 @@ def direction_of(airport: Place, routes: list[list[Point]], places: dict[Point, 
 def add_directions(data: SiteData, files: dict[str, Path]) -> None:
     """Give the arrivals and departures of every airport their direction, where there is a clear one.
 
-    "files" is what fetch_cycle in fetch.py returns, with all of the files listed at the top.
+    "data" has the navaids and fixes already, and "files" is what fetch_cycle in fetch.py returns.
     """
     airport_places = read_airport_places(files["airports"])
-    places = read_point_places(files["fixes"], files["navaids"])
+    places = point_places(data.fixes, data.navaids)
     procedures = {"star": read_procedures(files["arrivals"], "star"), "dp": read_procedures(files["departures"], "dp")}
     for airports in data.centers.values():
         for airport in airports:

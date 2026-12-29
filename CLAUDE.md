@@ -48,15 +48,20 @@ it, and the publish workflow reads it from the live site.
 
 `directions.py` adds which side of the airport each arrival and departure serves (NE). A build works without it.
 
+`aircraft.csv` and `WAKE_TABLES` in `static/wake.js` hold FAA data that does not follow the cycle. They are
+updated by hand (see MAINTAINING.md). `tools.js` loads the tools' files only when a tool is opened.
+
 `offline.py` runs only with `--offline`. The live site never uses it.
 
 In the browser, a center page such as `ZDV.html` loads, in order, the script inside `head.html`,
-`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js` and `app.js`. These are
+`data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js`, `tools.js` and `app.js`. These are
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
+`map.html` is a page of its own, the VOR and fix map, with `data/map.js`, `leaflet.js` (an unchanged copy of Leaflet, never edit it) and `map.js`.
+It is the only page that may load pictures from other websites (`MAP_LAYERS` in `config.py`).
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
 and the METARs in `app.js` (the wind beside an airport, and the runways that `Set up session` picks), which come
-from VATSIM and are left out when it does not answer.
+from VATSIM and are left out when it does not answer. `map.js` asks for the date of the FAA's maps in the same way.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -74,7 +79,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`, or `[type, name, pdf, "NE"]` for an arrival or departure with a direction. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, on `map.html` the maps, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in

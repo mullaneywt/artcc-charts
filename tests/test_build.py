@@ -170,7 +170,12 @@ class ParseTest(unittest.TestCase):
             policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
             self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
-            self.assertIn("connect-src 'self' https://metar.vatsim.net;", policy)
+            # Only the map may load pictures from elsewhere, and only from the servers of its maps.
+            on_map = page.name == "map.html"
+            tiles = " https://tiles.arcgis.com" if on_map else ""
+            self.assertIn(f"connect-src 'self' https://metar.vatsim.net{tiles};", policy)
+            others = " https://tile.openstreetmap.org https://basemap.nationalmap.gov https://tiles.arcgis.com" if on_map else ""
+            self.assertIn(f"img-src 'self' file: data:{others};", policy)
             self.assertIn("frame-src https://aeronav.faa.gov https://aviationweather.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.
             for tag in re.findall(r"<script\b[^>]*>", text):
@@ -317,6 +322,39 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((controls["GJT"], controls["PUB"]), ("GJT", "PUB"))
         self.assertEqual((names["GJT"], names["PUB"]), ("Grand Junction", "Pueblo"))
 
+    def test_navaids_and_fixes(self):
+        """The map gets the real navaids and fixes, with VORs before NDBs of the same code, and nothing without a place."""
+        files = sample.write(self.folder)
+        navaids = parse.read_navaids(files["navaids"])
+        self.assertEqual([(n.ident, n.type, n.signal, n.shut_down) for n in navaids], [
+            ("AA", "VORTAC", "112.0 CH 57X", False), ("AA", "NDB", "365 kHz", True), ("DEN", "VOR/DME", "117.9 CH 126X", False),
+            ("GLD", "VORTAC", "115.1 CH 98X", False), ("GLD", "VORTAC", "115.1 CH 98X", False)])
+        fixes = parse.read_fixes(files["fixes"])
+        self.assertEqual([fix.ident for fix in fixes], ["AAALL", "AALLE", "BAYLR", "CRUNK", "PLAIN"])
+        self.assertEqual(fixes[2], parse.Fix("BAYLR", 39.5533, -105.6183, "ZDV"))
+
+    def test_map_data_file(self):
+        """data/map.js has the maps, navaids and fixes, in the order that map.js reads them."""
+        data = load(sample.write(self.folder))
+        files = sample.write(self.folder)
+        cli.read_map_points(data, files["navaids"], files["fixes"])
+        render.write_site(data, self.folder / "site")
+        text = (self.folder / "site" / "data" / "map.js").read_text()
+        self.assertIn('["DEN","VOR/DME","DENVER","117.9 CH 126X",39.8125,-104.6607,"DENVER, CO","ZDV",0]', text)
+        self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["AALLE",40.45,-103.75,"ZDV"],["BAYLR",39.5533,-105.6183,"ZDV"],', text)
+        self.assertIn('window.MAP_LAYERS=[["street","World",', text)
+
+    def test_site_is_built_without_the_map_files(self):
+        """A navaid or fix file that is missing or changed leaves an empty list and a note, and does not stop the build."""
+        files = sample.write(self.folder)
+        data = load(files)
+        with zipfile.ZipFile(files["fixes"], "w") as archive:
+            archive.writestr("FIX_BASE.csv", '"FIX","WHERE"\n"BAYLR","HERE"\n')
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            cli.read_map_points(data, None, files["fixes"])
+        self.assertIn("Note: the map is built without fixes: FIX_BASE.csv no longer has columns", printed.getvalue())
+        self.assertEqual((data.navaids, data.fixes), ([], []))
+
     def test_site_is_built_without_approach_controls(self):
         """A file that the FAA changed only leaves a note, because the charts do not depend on it."""
         files = sample.write(self.folder)
@@ -343,9 +381,9 @@ class ParseTest(unittest.TestCase):
             # Right after the policy and before the styles, or Chrome and Edge find the scripts too late.
             self.assertRegex(text, r'<meta http-equiv="Content-Security-Policy"[^>]*>' + re.escape(lines) + r'\n', page.name)
             self.assertEqual(text.count('rel="preload"'), len(files), page.name)
-        # A center page has five script files, and the first page four.
-        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 5)
-        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 4)
+        # A center page has six script files, and the first page five.
+        self.assertEqual((self.folder / "site" / "ZDV.html").read_text(encoding="utf-8").count('rel="preload"'), 6)
+        self.assertEqual((self.folder / "site" / "index.html").read_text(encoding="utf-8").count('rel="preload"'), 5)
 
     def test_offline_pages_have_no_preload_mark(self):
         """A page without a policy, as in an offline copy, is left as it is."""
@@ -796,9 +834,9 @@ class FetchTest(unittest.TestCase):
                         fetch.fetch_cycle(Cycle.at(NOW), Path(name))
                 self.assertFalse(files[wrong].exists())
 
-    def test_only_some_files_may_be_missing(self):
-        """The site can be built without the approach controls, or the files with routes and their points, but not without the other files."""
-        for gone in sample.write(Path(self.enterContext(tempfile.TemporaryDirectory()))):
+    def test_only_the_extras_may_be_missing(self):
+        """The site can be built without the approach controls, navaids, fixes or routes, but not without the other files."""
+        for gone in ("metafile", "airports", "airspace", "control", "navaids", "fixes", "arrivals", "departures"):
             with self.subTest(gone=gone), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
 
@@ -809,7 +847,7 @@ class FetchTest(unittest.TestCase):
                     return target
 
                 with mock.patch.object(fetch, "download", side_effect=answer), contextlib.redirect_stdout(io.StringIO()):
-                    if gone not in ("metafile", "airports", "airspace"):
+                    if gone in fetch.OPTIONAL_FILES:
                         self.assertEqual(set(fetch.fetch_cycle(Cycle.at(NOW), Path(name))), set(files) - {gone})
                     else:
                         with self.assertRaises(fetch.NotAtFAA):
