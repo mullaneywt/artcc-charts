@@ -100,6 +100,8 @@ jobs:
       # list waits for the next day.
       - name: Build if there is a new FAA cycle or chart list
         id: build
+        # SITE is the site's GitHub address, which GitHub sends on to artcc-charts.com. So it keeps working if the
+        # domain ever changes or runs out.
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
           CHECK_LIST: ${{ steps.asked.outputs.cache-hit != 'true' && '--check-list' || '' }}

@@ -213,7 +213,7 @@ class ParseTest(unittest.TestCase):
             # Only pages with the tools may load the photos of the aircraft lookup.
             if 'src="tools.js' in text:
                 tiles = " https://commons.wikimedia.org"
-            self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles};", policy)
+            self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles} https://mullaneywt.github.io;", policy)
             others = " https://tile.openstreetmap.org https://basemap.nationalmap.gov https://tiles.arcgis.com" if on_map else ""
             if 'src="tools.js' in text:
                 others = " https://upload.wikimedia.org https://thumb.wikimedia.org"

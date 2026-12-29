@@ -3,9 +3,9 @@
 FAA terminal charts for all 21 ARTCCs, built for VATSIM controllers. Open, pin and switch
 between procedures during a controlling session.
 
-**Open the site: <https://mullaneywt.github.io/artcc-charts/>**
+**Open the site: <https://artcc-charts.com/>**
 
-There is also a site for ZDV only: <https://mullaneywt.github.io/artcc-charts/zdv/>
+There is also a site for ZDV only: <https://artcc-charts.com/zdv/>
 
 For flight simulation only. This is not an FAA product. Do not use the charts for real-world
 flying or air traffic control.
@@ -90,10 +90,10 @@ flying or air traffic control.
 A few more things:
 
 - Add an airport to the address to go straight to it, such as
-  <https://mullaneywt.github.io/artcc-charts/ZDV.html#DEN>. `#KDEN` works too.
+  <https://artcc-charts.com/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
-- The [VOR and fix map](https://mullaneywt.github.io/artcc-charts/map.html) finds a VOR by its name or code, or a fix by
+- The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, or a fix by
   its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
   chart. Add one to the address to open with it, such as `map.html#BAYLR`. The wrench's menu
   has it too.

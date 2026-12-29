@@ -103,10 +103,10 @@ at the Console tab, where a JavaScript error shows its file and line.
 
 | Site | Address | Updated when |
 | --- | --- | --- |
-| Full site, every ARTCC | <https://mullaneywt.github.io/artcc-charts/> | `main` changes, or a new FAA cycle starts |
-| ZDV only | <https://mullaneywt.github.io/artcc-charts/zdv/> | The same |
-| Dev copy of the full site | <https://mullaneywt.github.io/artcc-charts/dev/> | `dev` changes too |
-| Dev copy of the ZDV site | <https://mullaneywt.github.io/artcc-charts/dev/zdv/> | `dev` changes too |
+| Full site, every ARTCC | <https://artcc-charts.com/> | `main` changes, or a new FAA cycle starts |
+| ZDV only | <https://artcc-charts.com/zdv/> | The same |
+| Dev copy of the full site | <https://artcc-charts.com/dev/> | `dev` changes too |
+| Dev copy of the ZDV site | <https://artcc-charts.com/dev/zdv/> | `dev` changes too |
 
 - `main` is the live full site and the live ZDV site.
 - `dev` is where changes go first. It has its own copy of both.
@@ -183,6 +183,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The flyer | `static/flyer.webp` (page 1), `static/flyer-2.webp` (page 2) and `templates/flyer-image.html` |
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
 | Use another website or publication as a source | Also add it to `SOURCES` in `artcc_charts/check_others.py`, and to the three lists of sources: "Where the data comes from" above, `README.md` and `templates/about.html` |
+| The address of the site | `SITE_URL` in `config.py`. Read "The move to artcc-charts.com" first, because visitors' saved data stays behind |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
@@ -221,7 +222,7 @@ on the dev copies. Changes must keep reading what earlier versions
 saved: add a new name instead of changing a format, or convert the old data.
 
 On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`, **Clear pins** removes
-`pins` and `echo-pins.`, and **Clear all stored data** removes every name of that site. The lists are in
+`pins` and `echo-pins.`, and **Clear all stored data** removes every name of that site and then saves `moved`. The lists are in
 `CLEARS` in `preferences.js`. The × in the row of recent charts removes only the entries of `recent` that belong to the
 open center.
 
@@ -253,20 +254,44 @@ open center.
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | Which flyer was hidden with "Don't show again": a code for its pictures (`_flyer_code` in `render.py`). When the flyer changes, it shows again. Older versions saved `hidden`, which counts as an older flyer |
 | `artcc.expired-closed` | When the warning about expired charts was closed, in milliseconds since 1970. It stays away for 12 hours, by the computer's own clock |
+| `artcc.moved` | `yes` once the data saved at the old address was brought over, or everything was cleared. See "The move to artcc-charts.com" |
 
-Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the code of the flyer shown
-during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
+Three more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the code of the flyer shown
+during this visit), `artcc.reloaded` (the page loaded itself again after an update, see below) and `artcc.moving`
+(this tab asked the old address for its data).
 
 ### Backups
 
 **Back up and restore** on the Preferences page turns all of these into one text, and back. The names in it have no
 start such as `artcc.`, so a backup from one of the four sites works on the others. `artcc.expired-closed`,
-`artcc.inbound-airports.` and `artcc.opened-airports.` are not in it, and a restore leaves them alone.
+`artcc.inbound-airports.`, `artcc.opened-airports.` and `artcc.moved` are not in it, and a restore leaves them alone.
 
 Anyone can write such a text, so `static/backup.js` trusts none of it. `RULES` there says what each name may hold.
 One wrong value refuses the whole text. A value that looks right but is not on this site, such as another ARTCC on the
 ZDV site, is left out and counted. When you change a format above, change its rule too, and keep reading backups with the
 old format. Never save or show anything from a pasted text that a rule did not check.
+
+### The move to artcc-charts.com
+
+Until the end of 2026 the site was at `mullaneywt.github.io/artcc-charts/`. GitHub sends every old address on to the same page
+at `artcc-charts.com`, because that is the custom domain of this repository (**Settings**, **Pages**).
+
+Browsers keep saved data for each address apart, and only a page at the old address can read what was saved there.
+That page is `old-address/index.html`. It is published at `mullaneywt.github.io/artcc-charts-move/` by a small repository of its
+own, `artcc-charts-move`, which must never get a custom domain. Copy the file there after changing it.
+
+On the first visit to the new address, the script at the end of `templates/head.html` goes to that page and back, which
+takes a moment. The data returns in the part of the address after `#`, which browsers do not send to a server.
+`receiveMoved` in `static/preferences.js` accepts it only with the code that this tab made, and `bringOver` in
+`static/backup.js` checks it with the rules for backups. Each of the four sites does this for its own data.
+
+Without the page at the old address, the site works as usual, but nothing is brought over. Keep it for as long as people may
+return after a long time. To end it, remove that script, `receiveMoved`, `bringOver`, `MOVER_URL` and the words about the
+old address on the About page, and only then the repository.
+
+The domain is registered at Squarespace and must be renewed there. `artcc-charts.net` only forwards to it.
+To use another domain, change it in **Settings**, **Pages**, and in `SITE_URL` in `config.py`, `old-address/index.html`,
+the documentation and the flyer. Saved data then needs a new way to move.
 
 ## Files of two versions
 

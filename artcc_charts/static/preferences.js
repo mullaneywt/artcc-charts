@@ -14,6 +14,7 @@
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
   const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // a list of approach kinds
   const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // until the visitor chooses. The same as in app.js
+  const MOVED_KEY = `${STORAGE_PREFIX}moved`; // saved once the data of the old address was brought over. See head.html
   // By the name of the radio buttons. The fallback is what applies until the visitor chooses, so it must
   // match the default in the code that uses the setting (head.html, shared.js or app.js).
   const SETTINGS = {
@@ -190,6 +191,8 @@
     if (clearing === "clear-all") {
       // The flyer also remembers that it was shown during this visit.
       try { sessionStorage.removeItem(`${PREFIX}flyer`); } catch { /* storage is off */ }
+      // Without this, the next visit would bring the old address's data back.
+      change((storage) => storage.setItem(MOVED_KEY, "yes"));
     }
     closeQuestion();
     if (cleared) byId("clear-done").textContent = CLEARS[clearing].done;
@@ -252,6 +255,26 @@
     byId("clear-done").textContent = "";
     draw();
   };
+
+  // ---- Data from the old address ----
+  // head.html sends the first visit to the site's old address, and the page there sends what it had saved back to
+  // here, as preferences.html#moved=CODE.DATA. This saves it, and goes on to the page that the visitor had opened.
+  function receiveMoved() {
+    const found = /^#moved=([0-9a-f]{32})\.(.*)$/.exec(location.hash);
+    if (!found) return;
+    history.replaceState(null, "", location.pathname); // the data need not stay in the address
+    let asked;
+    try { asked = JSON.parse(sessionStorage.getItem(`${PREFIX}moving`)); } catch { /* nothing was asked */ }
+    // Only an answer to our own question counts, and only the first one, because another tab may have asked too.
+    if (asked?.id !== found[1]) return;
+    if (!get(MOVED_KEY)) {
+      try {
+        if (backups.bringOver(decodeURIComponent(found[2]), asked.kept)) localStorage.setItem(MOVED_KEY, "yes");
+      } catch { /* damaged, or no room. Another tab tries again */ }
+    }
+    location.replace(asked.from);
+  }
+  receiveMoved();
 
   window.addEventListener("storage", draw);
   window.addEventListener("pageshow", draw); // also after Back, when browsers restore old form values
