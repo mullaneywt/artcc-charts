@@ -65,6 +65,12 @@
     <button class="text-button" id="session-change">Change</button>
     <button class="text-button" id="session-end">End session</button>
   </div>
+  {# Shown while the session includes the center, if switched on in Preferences: airports with inbound aircraft. #}
+  <div class="bar" id="inbound-row" role="group" aria-label="Airports with inbound aircraft" hidden>
+    <span><b>{{ center }}</b> inbound:</span>
+    <span id="inbound-airports"></span>
+    <span id="inbound-note"></span>
+  </div>
   <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
   <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
 </header>

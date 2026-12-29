@@ -46,6 +46,8 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 `build.json` is written last and marks a folder as a finished site. The next build compares itself with
 it, and the publish workflow reads it from the live site.
 
+`boundaries.py` adds the area of each center, for the row of inbound airports. A build works without it.
+
 `offline.py` runs only with `--offline`. The live site never uses it.
 
 In the browser, a center page such as `ZDV.html` loads, in order, the script inside `head.html`,
@@ -53,8 +55,9 @@ In the browser, a center page such as `ZDV.html` loads, in order, the script ins
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
-and the METARs in `app.js` (the wind beside an airport, and the runways that `Set up session` picks), which come
-from VATSIM and are left out when it does not answer.
+and VATSIM's data in `app.js`: the METARs (the wind beside an airport, and the runways that `Set up session` picks),
+which are left out when it does not answer, and the aircraft online (the row of inbound airports), which must not be
+asked for unless the preference is on and the session includes the center.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -72,7 +75,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs and data feed, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in

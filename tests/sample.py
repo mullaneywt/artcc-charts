@@ -75,19 +75,40 @@ RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
 """
 
 
+# The boundary of ZDV as a square around DEN and COS, but not AKO and 9V5, which are under ZDV and outside it. The high and
+# the low one are the same. ZAN crosses 180 degrees. The points are out of order, and the last line is oceanic.
+PLACES = {"DEN": (39.8617, -104.6732), "COS": (38.8058, -104.7008), "AKO": (40.1756, -103.222), "9V5": (42.7375, -102.4447),
+          "ANC": (61.1741, -149.9982)}
+BOUNDARIES = """"LOCATION_ID","ALTITUDE","TYPE","POINT_SEQ","LAT_DECIMAL","LONG_DECIMAL"
+"ZDV","HIGH","ARTCC","20","41","-104"
+"ZDV","HIGH","ARTCC","10","41.00000001","-109"
+"ZDV","HIGH","ARTCC","30","37","-104"
+"ZDV","HIGH","ARTCC","40","37","-109"
+"ZDV","LOW","ARTCC","10","41","-109"
+"ZDV","LOW","ARTCC","20","41","-104"
+"ZDV","LOW","ARTCC","30","37","-104"
+"ZDV","LOW","ARTCC","40","37","-109"
+"ZAN","LOW","ARTCC","10","70","-140"
+"ZAN","LOW","ARTCC","20","50","-140"
+"ZAN","LOW","ARTCC","30","50","170"
+"ZAN","LOW","ARTCC","40","70","170"
+"ZAN","UNLIMITED","CTA/FIR","10","80","-140"
+"""
+
+
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
-    """Write made-up versions of the four FAA files and return where each one is."""
+    """Write made-up versions of the five FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
         f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
-             "control": folder / "atc.zip"}
+             "control": folder / "atc.zip", "boundaries": folder / "arb.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
     # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
-    rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
-    rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}"' for a in AIRPORTS]
+    rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"', '"DEN","H","ZLA","NON-ATCT","0","0"']
+    rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}","{PLACES.get(a[3], (0, 0))[0]}","{PLACES.get(a[3], (0, 0))[1]}"' for a in AIRPORTS]
     with zipfile.ZipFile(files["airports"], "w") as archive:
         archive.writestr("APT_BASE.csv", "\n".join(rows))
         archive.writestr("APT_RWY_END.csv", RUNWAYS)
@@ -97,4 +118,6 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         archive.writestr("CLS_ARSP.csv", "\n".join(rows))
     with zipfile.ZipFile(files["control"], "w") as archive:
         archive.writestr("ATC_BASE.csv", CONTROLS)
+    with zipfile.ZipFile(files["boundaries"], "w") as archive:
+        archive.writestr("ARB_SEG.csv", BOUNDARIES)
     return files

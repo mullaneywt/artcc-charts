@@ -29,6 +29,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import offline
+from .boundaries import add_boundaries
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
@@ -687,6 +688,19 @@ def read_headings(data: SiteData, path: Path) -> None:
             airport.headings = headings.get(airport.ident, {})
 
 
+def read_areas(data: SiteData, boundaries: Path | None, airports: Path) -> None:
+    """Add the area of each center to the data, for the row of airports with inbound aircraft.
+
+    The site also works without them, so a file that is missing or changed only leaves a note, as in read_positions.
+    """
+    if not boundaries:
+        return  # fetch_cycle has printed a note
+    try:
+        add_boundaries(data, boundaries, airports)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the boundaries of centers: {error}")
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -759,6 +773,7 @@ def main() -> int:
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
+        read_areas(data, files.get("boundaries"), files["airports"])
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

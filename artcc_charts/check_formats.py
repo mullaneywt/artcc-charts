@@ -2,8 +2,8 @@
 
     python -m artcc_charts.check_formats
 
-It gets one of each kind of file the site uses (the chart index, the airport, airspace and approach control
-files, and a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
+It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control
+and boundary files, and a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
 
@@ -30,6 +30,7 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .boundaries import is_inside, read_airport_places, read_boundaries
 from .cache_cleanup import prune_old_cycles
 from .config import CENTERS, CHART_BASE, CHART_TYPES
 from .cycle import Cycle
@@ -87,6 +88,9 @@ NAME_PATTERNS = [
 MIN_WITH_CODE = {"star": 0.90, "dp": 0.85}  # 1.00 and 0.94
 MIN_WITH_ICAO = 0.60  # share of airports with an ICAO code such as KDEN. 0.75
 
+LATITUDE = r"-?[0-9]{1,2}(\.[0-9]+)?"
+LONGITUDE = r"-?[0-9]{1,3}(\.[0-9]+)?"
+
 # The columns we read from each airport file, and the only values each may hold.
 CSV_FILES = {
     "airports": ("APT_BASE.csv", {
@@ -94,6 +98,8 @@ CSV_FILES = {
         "SITE_TYPE_CODE": "[ABCGHU]",  # airport, balloonport, seaplane base, gliderport, heliport, ultralight
         "RESP_ARTCC_ID": "[A-Z]{3,4}|",  # new codes are found by the build, if the airport has charts
         "TWR_TYPE_CODE": "NON-ATCT|ATCT(-.+)?",
+        "LAT_DECIMAL": LATITUDE,
+        "LONG_DECIMAL": LONGITUDE,
     }),
     # In the same file from the FAA as the one above, so it has no download of its own.
     "runways": ("APT_RWY_END.csv", {
@@ -116,6 +122,14 @@ CSV_FILES = {
         "CITY": ".*",
         "APCH_P_PROVIDER": ".*",  # a code, but the FAA writes a sentence for a few
         "APCH_P_PROV_TYPE_CD": "[ACST]?",  # tower with approach control, center, something else, TRACON
+    }),
+    "boundaries": ("ARB_SEG.csv", {
+        "LOCATION_ID": "[A-Z]{3,4}",
+        "ALTITUDE": "HIGH|LOW|UNLIMITED",
+        "TYPE": "ARTCC|CTA|FIR|CTA/FIR|UTA",  # we use only the first. The others are oceanic
+        "POINT_SEQ": "[0-9]{1,6}",
+        "LAT_DECIMAL": LATITUDE,
+        "LONG_DECIMAL": LONGITUDE,
     }),
 }
 MIN_TOWERED = 500  # airports with a control tower. 737
@@ -363,6 +377,20 @@ def check_approach_controls(path: Path) -> list[str]:
     return found
 
 
+def check_boundaries(path: Path, airports: Path) -> list[str]:
+    """List what is wrong with the areas of the centers. Without them no airport shows its inbound aircraft."""
+    areas = read_boundaries(path)
+    found = []
+    if gone := sorted(set(CENTERS) - set(areas)):
+        found.append(f"the boundary file has no boundary for {', '.join(gone)}")
+    place = read_airport_places(airports).get(KNOWN_AIRPORT)
+    # Inside its own center and no other, or the outlines are not what they were.
+    inside = sorted(center for center, outlines in areas.items() if place and is_inside(place, outlines))
+    if inside != [KNOWN_CENTER]:
+        found.append(f"by the boundary file, {KNOWN_AIRPORT} is in {', '.join(inside) or 'no center'}, expected {KNOWN_CENTER}")
+    return found
+
+
 # ---- The chart PDFs ----
 
 def check_pdf(url: str) -> str:
@@ -431,8 +459,9 @@ def check_all(now: datetime, cache: Path) -> list[str]:
     # What an airport file means is only looked at once its columns are right.
     for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("runways", check_runway_headings),
                         ("airspace", check_airspace),
-                        ("control", check_approach_controls)):
-        if name in files:
+                        ("control", check_approach_controls),
+                        ("boundaries", lambda path: check_boundaries(path, files["airports"][1]))):
+        if name in files and (name != "boundaries" or "airports" in files):
             path = files[name][1]
             odd = check_csv(name, path)
             found += odd

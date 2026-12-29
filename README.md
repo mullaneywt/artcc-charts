@@ -34,6 +34,10 @@ flying or air traffic control.
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
+- **Inbound airports.** Switch this on in Preferences, and set up a session that includes the center,
+  such as ZDV. A row at the top then lists the airports of that center that VATSIM aircraft inside it are flying to,
+  with how many there are. It is checked every 3 minutes. Aircraft on the ground do not count, and an airport leaves the row
+  5 minutes after its last one landed or disconnected. It goes by the destination in the flight plan.
 - **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
   **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
@@ -84,6 +88,7 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
 | Each airport's ARTCC, airspace class, approach control and runway directions | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
+| Inbound airports | [VATSIM](https://vatsim.net/)'s data feed, and the boundaries of the ARTCCs from the FAA's airport data (NASR) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
 | Zulu clock | The web server the site is on |
 
