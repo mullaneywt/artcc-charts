@@ -165,6 +165,8 @@ to merge. Then do step 1, so that `dev` has it too.
 | Inbound aircraft in the airport row: how often VATSIM is asked, how long an airport stays after its last aircraft, or the speed below which one counts as landed | The numbers under "Inbound airports" in `static/app.js`, and the texts that say "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html` and `README.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | When an arrival or departure shows a direction, such as NE | The numbers at the top of `directions.py`. For how it looks, `.compass` in `static/style.css` |
+| Which arrivals and departures show their short code, such as DEN3 | `_chart_parts` in `render.py`: those whose name does not give it away. `code_from_name` in `parse.py` and `wordsOf` in `static/app.js` must agree on what a name gives away |
+| How a procedure without an FAA code gets one, such as DEN3 | `add_missing_codes` in `parse.py` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |

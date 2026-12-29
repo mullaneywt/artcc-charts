@@ -35,7 +35,8 @@
 //   An airport is { name, icao, charts }, and window.CHARTS.ZDV.DEN is Denver's.
 //   A chart is { type, name, pdf }, such as { type: "iap", name: "ILS RWY 16L", pdf: "00000IL16L.PDF" }.
 //   The data files hold each chart as a shorter list, [type, name, pdf]. nameChartParts converts them.
-//   Most arrivals and departures have a fourth part, direction, such as "NE".
+//   Most arrivals and departures have a fourth part, direction, such as "NE". A fifth part, code, is there
+//   if the short code cannot be guessed from the name: PLAIN2 for PLAINS TWO, or DEN3 for DENVER THREE.
 //   SITE.types and SITE.short hold the headings and button labels from CHART_TYPES in config.py.
 //
 // TAKE CARE with anything stored in visitors' browsers. MAINTAINING.md lists it under "What visitors'
@@ -72,7 +73,7 @@
   const phone = matchMedia("(max-width: 760px)");
 
   // Turns each chart of a center from [type, name, pdf], as in the data file, into { type, name, pdf }.
-  // direction is undefined for a chart without that fourth part.
+  // direction and code are undefined, or direction is empty, for a chart without them.
   // Several pins may ask for one center, so a center that was done already is left alone.
   const namedCenters = new Set();
   // Filled by chartKey, further down. Here because the next function empties it.
@@ -82,7 +83,7 @@
     namedCenters.add(center);
     chartKeys.clear(); // stored names may match a chart of this center now
     for (const airport of Object.values(window.CHARTS[center])) {
-      airport.charts = airport.charts.map(([type, name, pdf, direction]) => ({ type, name, pdf, direction }));
+      airport.charts = airport.charts.map(([type, name, pdf, direction, code]) => ({ type, name, pdf, direction, code }));
     }
   }
   nameChartParts(CENTER); // this center's own charts are loaded with the page
@@ -498,13 +499,15 @@
   const findWords = () => findBox.value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   const NUMBER_WORDS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"];
   // The words that find a chart: those of its name, and each side of a runway like 28L/R. Runways also without
-  // their zero, 4L for 04L. BAYLR SIX also as BAYLR6, the way procedures are typed.
-  function wordsOf({ type, name }) {
+  // their zero, 4L for 04L. BAYLR SIX also as BAYLR6, the way procedures are typed, and DENVER THREE as both
+  // DENVER3 and its code, DEN3. code_from_name in parse.py makes the first kind too.
+  function wordsOf({ type, name, code }) {
     const words = [...name.toUpperCase().split(/[^A-Z0-9]+/), ...runwaysOf(name)];
     if (type === "dp" || type === "star") {
       const [, start, number] = name.match(/^(.+?) (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)\b/) ?? [];
       const digit = NUMBER_WORDS.includes(number) ? String(NUMBER_WORDS.indexOf(number) + 1) : number;
       if (start) words.push(digit, start.replace(/[^A-Z0-9]/g, "") + digit);
+      if (code) words.push(code);
     }
     return [...words, ...words.filter((word) => /^0\d/.test(word)).map((word) => word.slice(1))];
   }
@@ -786,7 +789,7 @@
   const directionWords = ({ type, direction }) =>
     type === "star" ? `Arrives from the ${SIDES[direction]}` : `Departs to the ${SIDES[direction]}`;
 
-  // One button in the list: the chart name, its page numbers if it has several, and the pin.
+  // One button in the list: the chart name, its short code if the name does not give it away, its page numbers if it has several, and the pin.
   function chartBox(pins, pages) {
     const { type, name } = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
@@ -798,6 +801,8 @@
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
+    // The code gets a line of its own, in parentheses as the FAA prints it on the chart. It is part of the link, so that screen readers read it too.
+    if (last.code) link.append("\n", make("small", "procedure-code", `(${last.code})`));
     if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
@@ -969,6 +974,7 @@
     const { center, airport, chart } = openChart;
     const pages = pagesOf(center, airport, chart);
     title.append(make("span", "", viewerTitle()));
+    if (chart.code) title.append(make("small", "procedure-code", `(${chart.code})`));
     if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
     // Only in an offline copy: charts kept from an earlier cycle.
     if (SITE.carried?.includes(chart.pdf)) {
