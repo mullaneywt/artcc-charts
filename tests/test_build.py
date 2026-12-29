@@ -170,11 +170,16 @@ class ParseTest(unittest.TestCase):
             policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
             self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
             self.assertIn("object-src https://aeronav.faa.gov;", policy)
-            # Only the map may load pictures from elsewhere, and only from the servers of its maps.
+            # Only the map may load maps from elsewhere, and only from the servers of its maps.
             on_map = page.name == "map.html"
             tiles = " https://tiles.arcgis.com" if on_map else ""
+            # Only pages with the tools may load the photos of the aircraft lookup.
+            if 'src="tools.js' in text:
+                tiles = " https://commons.wikimedia.org"
             self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles};", policy)
             others = " https://tile.openstreetmap.org https://basemap.nationalmap.gov https://tiles.arcgis.com" if on_map else ""
+            if 'src="tools.js' in text:
+                others = " https://upload.wikimedia.org https://thumb.wikimedia.org"
             self.assertIn(f"img-src 'self' file: data:{others};", policy)
             self.assertIn("frame-src https://aeronav.faa.gov https://aviationweather.gov;", policy)
             # A script is either written in the page, with no attributes, or a file of the site.

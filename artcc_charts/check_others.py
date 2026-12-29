@@ -6,11 +6,12 @@ That command (check_formats.py) checks the FAA's files, and then calls check_oth
 
     Read by the visitor's browser   VATSIM's METARs and list of aircraft. A browser gets them only while VATSIM
                                     allows every website to read them, so that permission is checked too
-    Shown by the visitor's browser  The weather page behind the windsock, and the pictures of each map
+    Shown by the visitor's browser  The weather page behind the windsock, the pictures of each map, and the photos
+                                    of aircraft from Wikimedia Commons
     Copied into this site by hand   The FAA orders and database behind the aircraft and wake tools. Nothing
                                     breaks when a new edition comes out, but ours is then out of date
 
-Every source gets one request, daily or weekly (see SOURCES). One that does not answer is tried again the next
+Every source gets one request (Commons one for every 50 photos), daily or weekly (see SOURCES). One that does not answer is tried again the next
 day, and reported only after OUTAGE_DAYS. To know that, other-sources.json in the cache folder keeps, for each
 source, when it was last fine, since when it has not answered, and what was wrong with it. Delete that file to
 have everything asked again.
@@ -27,6 +28,7 @@ import math
 import os
 import re
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -35,8 +37,10 @@ from datetime import date, datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlencode
 
-from .config import FAA_TILES, MAP_LAYERS
+from .aircraft import read_aircraft, read_photos
+from .config import COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS
 from .fetch import HEADERS, _opener
 
 # ---- What the sources must look like ----
@@ -69,6 +73,12 @@ WAKE_ORDER_FILES = {"7110.65CC_Basic_dtd_12-24-26_Corrected.pdf", "7110.65CC_Bas
 # Notices that add aircraft between editions, and that someone has looked at. 7360.7 is about one experimental
 # aircraft (EL2) with a temporary code, and has ended.
 AIRCRAFT_NOTICES = {"JO 7360.7"}
+
+# Commons tells about at most 50 photos in one answer. It often refuses for a moment, above all on a network that many
+# share, such as GitHub's. So the check waits and asks again, this many times in all.
+PHOTOS_AT_ONCE = 50
+PHOTO_RETRIES = 8
+PHOTO_WAIT = 15  # seconds
 
 OUTAGE_DAYS = 3  # a source that has not answered for this many days is reported
 TIMEOUT = 20  # seconds to wait for an answer. All sources together must fit in the 10 minutes of the workflow
@@ -195,6 +205,68 @@ def check_map(url: str, zoom: int) -> list[str]:
     return found
 
 
+def ask_photos(names: list[str]) -> tuple[bool, dict[str, dict | None]]:
+    """Ask Commons about some photos. Return if a page may read the answer, and what it says about each photo."""
+    headers, content = ask(COMMONS_URL + "?" + urlencode({
+        "action": "query", "format": "json", "formatversion": 2, "origin": "*", "redirects": 1,
+        "titles": "|".join(f"File:{name}" for name in names), "prop": "imageinfo", "iiprop": "url|extmetadata",
+        "iiurlwidth": 500, "iiextmetadatafilter": "Artist|Attribution|LicenseShortName"}))
+    try:
+        query = json.loads(content)["query"]
+        # Commons answers with its own spelling of a name, or the new name of a renamed photo.
+        renamed = {new["from"]: new["to"] for kind in ("normalized", "redirects") for new in query.get(kind, [])}
+        pages = {page["title"]: (page.get("imageinfo") or [None])[0] for page in query["pages"]}
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise Changed("answers in another way") from None
+    found = {}
+    for name in names:
+        title = f"File:{name}"
+        for _ in range(2):  # first the spelling, then the new name
+            title = renamed.get(title, title)
+        found[name] = pages.get(title)
+    return is_readable(headers), found
+
+
+def has_credit(photo: dict) -> bool:
+    """True if the lookup can show the credit of this photo. The same rules as in fetchPhoto in static/aircraft.js."""
+    facts = photo.get("extmetadata") or {}  # an empty list when there are none
+    texts = {}
+    for name in ("Artist", "Attribution", "LicenseShortName"):
+        value = str((facts.get(name) or {}).get("value") or "")
+        texts[name] = html.unescape(re.sub(r"<[^>]*>", " ", value)).strip()
+    license_name = texts["LicenseShortName"]
+    return bool(license_name and (texts["Artist"] or texts["Attribution"] or license_name == "Public domain"))
+
+
+def check_photos() -> list[str]:
+    """Look for every photo in aircraft-photos.csv, with its credit."""
+    root = Path(__file__).resolve().parent.parent
+    photos = read_photos(root / "aircraft-photos.csv", {aircraft[0] for aircraft in read_aircraft(root / "aircraft.csv")})
+    names, answers, readable, retries = list(photos.values()), {}, True, PHOTO_RETRIES
+    while len(answers) < len(names):
+        try:
+            allowed, some = ask_photos(names[len(answers):len(answers) + PHOTOS_AT_ONCE])
+        except NotReached:
+            if not retries:
+                raise
+            retries -= 1
+            time.sleep(PHOTO_WAIT)
+            continue
+        readable = readable and allowed
+        answers.update(some)
+    found = [] if readable else ["no longer lets other websites read it"]
+    gone = [code for code, name in photos.items() if not answers[name]]
+    there = {code: answers[name] for code, name in photos.items() if answers[name]}
+    unnamed = [code for code, photo in there.items() if not has_credit(photo)]
+    if gone:
+        found.append(f"no longer has the photo of {', '.join(gone)}")
+    if unnamed:
+        found.append(f"does not name the photographer or license of the photo of {', '.join(unnamed)}")
+    if any(not str(photo.get("thumburl")).startswith(tuple(f"{host}/" for host in PHOTO_HOSTS)) for photo in there.values()):
+        found.append("keeps its pictures at another address, from which the pages may not load them")
+    return found
+
+
 def check_order(number: str, edition: str, files: set[str], notices: set[str] | None = None) -> list[str]:
     """Look for a new edition of an FAA order, or an addition to it that nobody has looked at.
 
@@ -246,6 +318,7 @@ SOURCES = [
     # keep a picture for a week.
     *(Source(f"The map {name!r}", 1 if url.startswith(FAA_TILES) else 7, lambda url=url, zoom=zoom: check_map(url, zoom))
       for _, name, url, _, _, zoom, *_ in MAP_LAYERS),
+    Source("Wikimedia Commons (photos of aircraft)", 7, check_photos),
     # These change about once a year.
     Source("FAA Order JO 7360.1 (aircraft types)", 7,
            lambda: check_order("7360.1", AIRCRAFT_ORDER, AIRCRAFT_ORDER_FILES, AIRCRAFT_NOTICES)),

@@ -96,6 +96,11 @@ CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
 
+# Wikimedia Commons, which has the photos of the aircraft lookup (aircraft-photos.csv). The pages ask the first address
+# about a photo (fetchPhoto in static/aircraft.js), and get the picture itself from one of the others.
+COMMONS_URL = "https://commons.wikimedia.org/w/api.php"
+PHOTO_HOSTS = ["https://upload.wikimedia.org", "https://thumb.wikimedia.org"]
+
 # The FAA's own chart tiles, which the FAA replaces when a new edition of the charts comes out, every 56 days.
 FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"
 # The maps to choose from on the VOR and fix map (map.html), in the order of the buttons. Each line has:

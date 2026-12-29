@@ -92,6 +92,35 @@ class SourceTest(unittest.TestCase):
         # The Denver VOR on the sectional, as x and y are written there.
         self.assertEqual(check_others.tile_address("{z}/{y}/{x}", 11, check_others.MAP_PLACE), "11/776/428")
 
+    def test_photos(self):
+        """A photo that is gone or has no credit is named by its aircraft. A renamed one is fine."""
+        def facts(**given):
+            """Return what Commons says about a photo with these facts."""
+            return {"thumburl": "https://thumb.wikimedia.org/a.jpg", "extmetadata": {k: {"value": v} for k, v in given.items()} or []}
+
+        good = facts(Artist="<b>Pat</b>", LicenseShortName="CC BY 2.0")
+        for info, problem in ((good, None), (None, "no longer has the photo of B738"),
+                              (facts(LicenseShortName="Public domain"), None),
+                              (facts(LicenseShortName="CC BY 2.0", Artist="<i></i>"), "license of the photo of B738"),
+                              (facts(), "license of the photo of B738"),
+                              ({**good, "thumburl": "https://example.org/a.jpg"}, "at another address")):
+            pages = [{"title": "File:New.jpg", **({"imageinfo": [info]} if info else {"missing": True})}]
+            text = json.dumps({"query": {"redirects": [{"from": "File:Old.jpg", "to": "File:New.jpg"}], "pages": pages}})
+            with self.subTest(info=info), answer(text, Access_Control_Allow_Origin="*"), \
+                    mock.patch.object(check_others, "read_photos", return_value={"B738": "Old.jpg"}):
+                found = check_others.check_photos()
+                self.assertEqual(len(found), 1 if problem else 0, found)
+                self.assertIn(problem or "", "".join(found))
+        with answer("<html>"), self.assertRaises(Changed):
+            check_others.ask_photos(["Old.jpg"])
+
+    def test_photos_are_asked_for_again(self):
+        """Commons often refuses for a moment, so the check waits, but not forever."""
+        with mock.patch.object(check_others, "ask", side_effect=NotReached("429")) as asked, \
+                mock.patch.object(check_others.time, "sleep") as slept, self.assertRaises(NotReached):
+            check_others.check_photos()
+        self.assertEqual((asked.call_count, slept.call_count), (check_others.PHOTO_RETRIES + 1, check_others.PHOTO_RETRIES))
+
     def test_orders(self):
         """A new edition, file or notice is reported, but not what the order replaced."""
         def check(text, notices=frozenset({"JO 7360.7"})):
@@ -232,6 +261,8 @@ class SameEverywhereTest(unittest.TestCase):
         script = (ROOT / "artcc_charts/static/app.js").read_text(encoding="utf-8")
         for text in (check_others.METAR_URL, check_others.FEED_URL, check_others.WEATHER_URL, *check_others.METAR_PARTS.values()):
             self.assertIn(text, script)
+        lookup = (ROOT / "artcc_charts/static/aircraft.js").read_text(encoding="utf-8")
+        self.assertIn(f'"{check_others.COMMONS_URL}"', lookup)
 
     def test_editions(self):
         """Every place that names an edition names the same one."""

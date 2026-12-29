@@ -31,6 +31,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/static/tools.js` | The wrench, its menu and the window of the tools. `aircraft.js` and `wake.js` are the tools, loaded when first opened | JavaScript |
 | `aircraft.csv` | Every aircraft type, for the tools. `artcc_charts/aircraft.py` reads it, and `update_aircraft.py` makes it from the FAA's files | CSV |
+| `aircraft-photos.csv` | The name of a photo on Wikimedia Commons for each common aircraft type | CSV |
 | `artcc_charts/check_formats.py`, `check_others.py` | What the FAA's files and the other sources must look like, checked every day. See "If a data source changes" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
@@ -71,6 +72,7 @@ The visitor's browser gets these itself, while the site is in use:
 | Pictures of the map: World | `tile.openstreetmap.org`, [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). It must see the name of our site, and its credit must stay visible | `MAP_LAYERS` in `config.py`, `static/map.js` |
 | Pictures of the map: Satellite | `basemap.nationalmap.gov`, the US Geological Survey. The United States only when zoomed in | The same |
 | Pictures of the map: VFR sectional, IFR low, IFR high, and the date of these charts | `tiles.arcgis.com`, where the FAA publishes them. The FAA replaces them every 56 days, so the site has nothing to update | The same, and `showEdition` in `static/map.js` |
+| Photos of aircraft, with the photographer and license | `commons.wikimedia.org`, and `upload.wikimedia.org` or `thumb.wikimedia.org` for the picture itself. Only for the aircraft that is open. The credit must stay visible | `fetchPhoto` in `static/aircraft.js`, `aircraft-photos.csv` |
 | Time for the Zulu clock | Our own web server, from the `Date` header of its answers | `static/clock.js` |
 
 Runways, kinds of approach and page numbers have no source of their own: `static/app.js` reads them from
@@ -168,6 +170,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a tool to the wrench's menu | `TOOLS` in `static/tools.js`, whose comment says how |
 | One aircraft | Its line in `aircraft.csv`. The first line names the parts. Several names have `;` between them |
+| The photo of an aircraft | Its line in `aircraft-photos.csv`. See "Choose a photo of an aircraft" |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
@@ -276,7 +279,7 @@ facts, and that a page may still show the charts. It uses the coming cycle's fil
 there is usually a week or more to act. It downloads about 16 MB the first time, and after that only what the
 FAA changed.
 
-**The other sources** (`check_others.py`). Each gets one request:
+**The other sources** (`check_others.py`). Each gets one request, and Wikimedia Commons one for every 50 photos:
 
 | Source | How often | What is checked |
 | --- | --- | --- |
@@ -284,6 +287,7 @@ FAA changed.
 | The weather page behind the windsock | Daily | It is there, and may still be shown inside our page |
 | The FAA's maps | Daily | A picture of Denver, and the date of the charts |
 | The OpenStreetMap and USGS maps | Weekly | A picture of Denver |
+| Wikimedia Commons | Weekly | It has every photo in `aircraft-photos.csv`, with the photographer and license that the lookup needs to show it |
 | FAA orders 7360.1 and 7110.65, and the Aircraft Characteristics Database | Weekly | No new edition, and no new file for the orders. Also no new notice about 7360.1 |
 
 It cannot see everything. It does not run the weather page's scripts, or notice when a source refuses only
@@ -324,6 +328,7 @@ What to do about an issue:
 | `VATSIM's METAR service` | `fetchReports` and `readReport` in `static/app.js`. Until it is fixed, the wind and altimeter may be missing, and **Set up session** may not pick runways by the wind |
 | `VATSIM's data feed` | `askInbound` and `countInbound` in `static/app.js`. Until it is fixed, the row of inbound airports may be empty |
 | `The weather page` | `drawWeather` and `fillWeather` in `static/app.js`. The window's link to a new tab may still work |
+| `Wikimedia Commons` | "Choose a photo of an aircraft" below, for the aircraft it names. If it is not about certain aircraft, `fetchPhoto` in `static/aircraft.js` and `PHOTO_HOSTS` in `config.py`. Until it is fixed, the lookup shows only the facts |
 | `has a new edition`, `has a new file`, `has a new notice` | "Update the aircraft and the wake minimums" below. If it changes nothing for this site, add the file or notice to the lists in `check_others.py` |
 | `can no longer be found` | The FAA rebuilt that page. `check_order` or `check_database` in `check_others.py` |
 | `has not answered since` | Open it in a browser. If it works there, it may refuse only programs, and the site is fine |
@@ -353,6 +358,18 @@ with `WAKE_TABLES` in `static/wake.js`, where each table names its paragraph: 5-
 For both, also change the edition in `README.md`, `templates/about.html`, "Where the data comes from" above and
 the top of `check_others.py`. A test fails while these differ.
 
+## Choose a photo of an aircraft
+
+1. Find the type on [Wikimedia Commons](https://commons.wikimedia.org/), and a photo that shows exactly that type from
+   outside. Sister models are easy to mix up, such as the 737-800 and the 737-900. No photo is better than a wrong one.
+2. Copy the name of its page without `File:`, such as `Boeing 737-600.jpg`, into the line of the type code in
+   `aircraft-photos.csv`. Put quotes around a name with commas, and write a quote inside it twice.
+3. Build the site, look up the aircraft, and check the photo and the credit below it.
+
+Every file on Commons may be used by anyone who names the photographer and the license, which the lookup reads from
+Commons with the photo. Our site keeps no copies, so if a photo is replaced or deleted there, it changes or disappears here
+too. The daily check reports a photo that is gone, but not one that was replaced. An aircraft without a photo shows only its facts.
+
 ## If a build fails
 
 On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
@@ -374,6 +391,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `aircraft.csv, line ...` | A mistake in that line of `aircraft.csv`, and the message says which part |
+| `aircraft-photos.csv, line ...` | A mistake in that line of `aircraft-photos.csv` |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |
