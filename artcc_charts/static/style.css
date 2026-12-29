@@ -637,10 +637,13 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .centers input:checked + span { border-color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); color: var(--text); }
 .centers input:checked + span b { color: var(--bright); }
 #storage-off { margin-bottom: 8px; color: var(--warn); }
-#clear-buttons { display: flex; justify-content: flex-end; gap: 6px; } /* wraps on phones, below */
-#clear-confirm, #clear-done { text-align: right; }
-#clear-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
-#clear-done { font-size: calc(14px + var(--step)); }
+#clear-buttons, #backup-buttons { display: flex; justify-content: flex-end; gap: 6px; } /* wraps on phones, below */
+#clear-confirm, #clear-done, #restore-confirm, #backup-done { text-align: right; }
+#clear-confirm p, #restore-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
+#clear-done, #backup-done { font-size: calc(14px + var(--step)); }
+/* The box for the text of a backup, and the message when it is refused. */
+#backup-text { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--line); background: var(--bar-background); color: var(--text); font: calc(14px + var(--step)) / 1.4 ui-monospace, Consolas, monospace; resize: vertical; word-break: break-all; }
+#backup-done.wrong { color: var(--warn); }
 
 /* ==== About ==== */
 /* The introduction, with the flyer at its right. */
@@ -722,7 +725,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
    charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
-  #clear-buttons { flex-wrap: wrap; }
+  #clear-buttons, #backup-buttons { flex-wrap: wrap; }
   /* The clock stays in the upper right corner, and the search and the session button go below. The search asks
      for most of the row, so that it never fits beside the clock. The menu gets narrower if it must. */
   [data-center] .search, #session-button, [data-center] #tools { order: 1; }
@@ -755,7 +758,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
   #weather { width: 38px; height: 38px; }
-  .aircraft-box input { font-size: 16px; }
+  .aircraft-box input, #backup-text { font-size: 16px; }
   .matches > div { padding-block: 9px; }
   .wake-tabs button { min-height: 34px; }
   #pin-airport { width: 38px; }

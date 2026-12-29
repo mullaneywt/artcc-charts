@@ -26,6 +26,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/static/backup.js` | Backups on the Preferences page: what they hold, and the checks of a pasted one | JavaScript |
 | `artcc_charts/static/map.js` | The VOR and fix map, `map.html` | JavaScript |
 | `artcc_charts/static/leaflet.js`, `leaflet.css` | [Leaflet](https://leafletjs.com/) 1.9.4, which draws the map. Not our code: see "Leaflet" below | JavaScript, CSS |
 | `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
@@ -91,7 +92,8 @@ When a source is added or changed, update this list, the shorter ones in `README
    the ZDV version of the site. Leave out `--centers ZDV` to see the full one.
 6. Commit, and open a pull request against `dev`.
 
-The tests do not cover the browser code. After changing JavaScript, HTML or CSS, click through a page
+The tests cover little of the browser code. Only `backup.js` has tests of its own, in `tests/backup_checks.js`,
+which need [Node.js](https://nodejs.org/) and are skipped without it. After changing JavaScript, HTML or CSS, click through a page
 yourself: open an airport and a chart, pin it, search, and reload. Press F12 and look
 at the Console tab, where a JavaScript error shows its file and line.
 
@@ -146,8 +148,8 @@ to merge. Then do step 1, so that `dev` has it too.
 | Which center an airport is under | `overrides.csv` |
 | Which approach control an airport is under in **Set up session**, where VATSIM differs from the FAA, such as the sectors of D01 | `approach-overrides.csv` |
 | Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
-| How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
-| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
+| How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" there |
+| How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
@@ -163,7 +165,8 @@ to merge. Then do step 1, so that `dev` has it too.
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
-| The maps to choose from, on the VOR and fix map | `MAP_LAYERS` in `config.py`. Read the rules of a new map's owner first |
+| Save something new in the browser | Add its name to the list under "What visitors' browsers save", and a rule for it to `RULES` in `static/backup.js` |
+| The maps to choose from, on the VOR and fix map | `MAP_LAYERS` in `config.py`, and their codes in `RULES` in `static/backup.js`. Read the rules of a new map's owner first |
 | How often the clock checks the time, or how it looks | The numbers at the top of `static/clock.js`, and `#clock` in `static/style.css` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a tool to the wrench's menu | `TOOLS` in `static/tools.js`, whose comment says how |
@@ -239,6 +242,17 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 
 Two more are kept only until the tab closes, in `sessionStorage`: `artcc.flyer` (the flyer was shown
 during this visit) and `artcc.reloaded` (the page loaded itself again after an update, see below).
+
+### Backups
+
+**Back up and restore** on the Preferences page turns all of these into one text, and back. The names in it have no
+start such as `artcc.`, so a backup from one of the four sites works on the others. `artcc.expired-closed` and
+`artcc.inbound-airports.` are not in it, and a restore leaves them alone.
+
+Anyone can write such a text, so `static/backup.js` trusts none of it. `RULES` there says what each name may hold.
+One wrong value refuses the whole text. A value that looks right but is not on this site, such as another ARTCC on the
+ZDV site, is left out and counted. When you change a format above, change its rule too, and keep reading backups with the
+old format. Never save or show anything from a pasted text that a rule did not check.
 
 ## Files of two versions
 
