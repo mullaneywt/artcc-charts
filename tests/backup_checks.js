@@ -58,7 +58,8 @@ const EVERYTHING = {
   "artcc.inbound": "on",
   "artcc.hide-quiet": "on",
 };
-const LEFT_ALONE = { "artcc.expired-closed": "123", "artcc.inbound-airports.ZDV": '{"asked":1}', "artcc-dev.colors": "blue", other: "x" };
+const LEFT_ALONE = { "artcc.expired-closed": "123", "artcc.inbound-airports.ZDV": '{"asked":1}',
+  "artcc.opened-airports.ZDV": "[]", "artcc-dev.colors": "blue", other: "x" };
 
 const TESTS = {
   "everything comes back as it was, also on another of our sites"() {

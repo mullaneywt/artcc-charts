@@ -148,7 +148,7 @@
   // List a new kind of pin or history here too. "clear-all" needs no change, because it takes everything.
   const CLEARS = {
     "clear-recents": {
-      names: [`${STORAGE_PREFIX}recent`, `${STORAGE_PREFIX}echo.`, `${STORAGE_PREFIX}pages`],
+      names: [`${STORAGE_PREFIX}recent`, `${STORAGE_PREFIX}echo.`, `${STORAGE_PREFIX}opened-airports.`, `${STORAGE_PREFIX}pages`],
       question: "Clear all recent charts and airports, in every ARTCC? Pins stay. This cannot be undone.",
       yes: "Clear recents",
       done: "Recent charts and airports cleared.",

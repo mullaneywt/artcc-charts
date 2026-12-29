@@ -43,7 +43,8 @@ flying or air traffic control.
   disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
   The **−** button in the row hides the airports without any and the **ECHO** button, also airports with active runways, and then becomes a
   button such as **+17** that brings them back. It is the same setting as **Hide airports without inbound aircraft** in Preferences and
-  **Set up session**, and it is kept. The airport you have open stays in the row, and search finds them all.
+  **Set up session**, and it is kept. The airport you have open stays in the row, and so do the last 8 others you
+  opened, for 10 minutes after you left each one. Search finds them all.
 - **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
   comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
