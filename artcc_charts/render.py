@@ -6,6 +6,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
+    data/aircraft.js          window.AIRCRAFT: every aircraft type, for the tools
     data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
@@ -205,11 +206,15 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings, MAP_LAYERS, navaids, fixes)
+    version = _version(site, airport_list, charts, approaches, headings, data.aircraft,
+                       MAP_LAYERS, navaids, fixes)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
+    # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
+    _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft))
+    written.add("data/aircraft.js")
     _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
     written.add("data/map.js")
 

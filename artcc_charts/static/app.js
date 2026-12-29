@@ -736,11 +736,13 @@
     if (phone.matches || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     if (byId("weather-window").open) { closeWeather(); return; }
+    closeTool(true); // the tools' window has the same place
     fillWeather();
     byId("weather-window").show(); // not showModal, so that charts can be opened while it is up
     byId("weather").setAttribute("aria-expanded", "true");
   };
   byId("weather-close").onclick = closeWeather;
+  document.addEventListener("toolopen", () => { if (byId("weather-window").open) closeWeather(); });
   byId("weather-window").onkeydown = (event) => { if (event.key === "Escape") closeWeather(); };
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.

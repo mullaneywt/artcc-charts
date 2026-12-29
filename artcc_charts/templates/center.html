@@ -37,6 +37,7 @@
     </div>
     {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
     <button id="session-button" aria-haspopup="dialog">Set up session</button>
+{% include "tools.html" %}
 {% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
@@ -105,6 +106,7 @@
     </div>
     <div id="weather-page"></div>
   </dialog>
+{% include "tool-window.html" %}
 </main>
 {# The window behind "Set up session". See "Session" in app.js, which fills in the positions and the airports.
    The 12 hours are SESSION_MS there. #}
@@ -171,6 +173,7 @@
 <script src="data/{{ center }}.js?v={{ version }}"></script>
 <script src="shared.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
+<script src="tools.js?v={{ version }}"></script>
 <script src="app.js?v={{ version }}"></script>
 </body>
 </html>

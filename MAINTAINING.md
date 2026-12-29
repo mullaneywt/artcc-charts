@@ -27,6 +27,8 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/map.js` | The VOR and fix map, `map.html` | JavaScript |
 | `artcc_charts/static/leaflet.js`, `leaflet.css` | [Leaflet](https://leafletjs.com/) 1.9.4, which draws the map. Not our code: see "Leaflet" below | JavaScript, CSS |
 | `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
+| `artcc_charts/static/tools.js` | The wrench, its menu and the window of the tools. `aircraft.js` and `wake.js` are the tools, loaded when first opened | JavaScript |
+| `aircraft.csv` | Every aircraft type, for the tools. `artcc_charts/aircraft.py` reads it, and `update_aircraft.py` makes it from the FAA's files | CSV |
 | `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
@@ -46,6 +48,13 @@ The build gets these once per cycle, and they become part of the site:
 | Approach controls | The same (`ATC`) | `read_approach_controls` in `parse.py` |
 | VORs and other navaids, and fixes, for the map | The same (`NAV` and `FIX`) | `read_navaids` and `read_fixes` in `parse.py` |
 | Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
+
+These do not change with the cycle, and are updated by hand. See "Update the aircraft and the wake minimums":
+
+| Data | From | Code |
+| --- | --- | --- |
+| Aircraft types | `aircraft.csv`, made from FAA Order JO 7360.1K and the Aircraft Characteristics Database of October 2024 | `aircraft.py`, `update_aircraft.py` |
+| Wake minimums (CWT) | FAA Order JO 7110.65CC, December 24, 2026 | `WAKE_TABLES` in `static/wake.js` |
 
 The visitor's browser gets these itself, while the site is in use:
 
@@ -150,6 +159,8 @@ to merge. Then do step 1, so that `dev` has it too.
 | The maps to choose from, on the VOR and fix map | `MAP_LAYERS` in `config.py`. Read the rules of a new map's owner first |
 | How often the clock checks the time, or how it looks | The numbers at the top of `static/clock.js`, and `#clock` in `static/style.css` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
+| Add a tool to the wrench's menu | `TOOLS` in `static/tools.js`, whose comment says how |
+| One aircraft | Its line in `aircraft.csv`. The first line names the parts. Several names have `;` between them |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
@@ -279,6 +290,29 @@ What to do about an issue:
 | `the map ...` | `MAP_LAYERS` in `config.py`. The FAA may have moved its maps |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
+## Update the aircraft and the wake minimums
+
+Nothing checks these by itself, so look at the FAA's pages about twice a year. An edition's letter goes up
+when it is new: 7360.1K is followed by 7360.1L.
+
+**Aircraft.** The list comes from [Order JO 7360.1](https://www.faa.gov/regulations_policies/orders_notices/index.cfm/go/document.current/documentNumber/7360.1),
+which has every type code, and the [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database),
+which adds approach categories, sizes and weights for about 390 common types. Download the PDF and the spreadsheet, then:
+
+    pip install pdfplumber openpyxl
+    python -m artcc_charts.update_aircraft order.pdf aircraft_data.xlsx
+    git diff aircraft.csv
+
+It takes about half a minute, and stops with the page number if it cannot read something. Where the two
+disagree, the order wins, because it is newer. Check a few of the changed lines against the PDF. For one new
+aircraft, it is easier to add a line to `aircraft.csv` by hand.
+
+**Wake minimums.** Compare [Order JO 7110.65](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/)
+with `WAKE_TABLES` in `static/wake.js`, where each table names its paragraph: 5-5-4 (miles), 3-9-6 and 3-9-7
+(departures) and 6-1-5 (arrivals). Then change `ORDER` there.
+
+For both, also change the edition in `README.md`, `templates/about.html` and "Where the data comes from" above.
+
 ## If a build fails
 
 On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
@@ -299,6 +333,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
+| `aircraft.csv, line ...` | A mistake in that line of `aircraft.csv`, and the message says which part |
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |

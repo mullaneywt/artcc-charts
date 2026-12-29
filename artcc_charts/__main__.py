@@ -29,6 +29,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import offline
+from .aircraft import read_aircraft
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
@@ -251,7 +252,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "data/map.js", "index.html", *OTHER_PAGES}
+        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "data/map.js", "index.html", *OTHER_PAGES}
         if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
@@ -771,6 +772,7 @@ def main() -> int:
             read_overrides(ROOT / "overrides.csv"),
         )
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
+        data.aircraft = read_aircraft(ROOT / "aircraft.csv")
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
         read_map_points(data, files.get("navaids"), files.get("fixes"))

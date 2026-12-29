@@ -1,0 +1,9 @@
+{# The window that a tool opens in, at the end of <main> on the first page and the center pages. On a center's page it
+   lies over the chart viewer and leaves the chart list free. static/tools.js opens it, and each tool draws its own body. #}
+<dialog id="tool-window" aria-labelledby="tool-title">
+  <div class="head">
+    <h2 id="tool-title"></h2>
+    <button id="tool-close" aria-label="Close the tool">&times;</button>
+  </div>
+  <div id="tool-body"></div>
+</dialog>
