@@ -6,6 +6,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
+    data/aircraft.js          window.AIRCRAFT: every aircraft type, for the tools
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions of its runways, for the same window
@@ -190,11 +191,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings)
+    version = _version(site, airport_list, charts, approaches, headings, data.aircraft)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
+    # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
+    _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft))
+    written.add("data/aircraft.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is

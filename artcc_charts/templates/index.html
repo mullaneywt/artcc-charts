@@ -30,6 +30,7 @@ if (!showFlyer) openCharts();
 <body class="home">
 <header>
   <div class="bar menu"><img class="logo" src="favicon.svg" alt=""><h1>{{ site_name }}</h1>
+{% include "tools.html" %}
 {% include "clock.html" %}
   </div>
 </header>
@@ -53,12 +54,14 @@ if (!showFlyer) openCharts();
 {% endfor %}
   </div>
 </section>
+{% include "tool-window.html" %}
 </main>
 {% include "footer.html" %}
 {% include "flyer.html" %}
 <script src="data/site.js?v={{ version }}"></script>
 <script>checkVersion();</script>
 <script src="shared.js?v={{ version }}"></script>
+<script src="tools.js?v={{ version }}"></script>
 <script src="index.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
 </body>

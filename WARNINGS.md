@@ -125,6 +125,16 @@ The list of airports did not arrive.
 
 **What to do:** Check your connection and reload the page.
 
+### A tool did not load
+
+<img src="docs/warnings/tool-could-not-load.png" width="720" alt="The window of a tool with a message to reload the page">
+
+> This tool could not load. Reload the page to try again.
+
+The files of the tool did not arrive.
+
+**What to do:** Check your connection and reload the page.
+
 ### Find chart finds nothing
 
 <img src="docs/warnings/find-chart-no-match.png" width="360" alt="The Find chart box with a message below it">

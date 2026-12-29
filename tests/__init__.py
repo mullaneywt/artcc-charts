@@ -1,6 +1,7 @@
 """Tests that need no network. Run them with: python -m unittest
 
     sample.py            Made-up FAA files that the tests share. Not a test itself
+    test_aircraft.py     aircraft.csv, and the files the tools load
     test_build.py        Cycle dates, reading FAA files, the checks and the build command
     test_fetch.py        Downloads, against a small web server on this machine
     test_offline.py      Offline copies (--offline)
