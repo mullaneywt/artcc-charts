@@ -66,6 +66,12 @@
     <button class="text-button" id="session-change">Change</button>
     <button class="text-button" id="session-end">End session</button>
   </div>
+  {# Shown while the session includes the center, if switched on in Preferences or the session window: airports with inbound aircraft. #}
+  <div class="bar" id="inbound-row" role="group" aria-label="Airports with inbound aircraft" hidden>
+    <span><b>{{ center }}</b> inbound:</span>
+    <span id="inbound-airports"></span>
+    <span id="inbound-note"></span>
+  </div>
   <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
   <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
 </header>
@@ -130,6 +136,18 @@
           <button>Add</button>
         </form>
         <span id="session-tower-problem" role="alert"></span>
+      </div>
+    </div>
+    {# The same setting as in templates/preferences.html. Stored by Start session, like the rest of this window. #}
+    <div class="split" id="session-inbound">
+      <div>
+        <h3 id="session-inbound-title">Inbound airports</h3>
+        <p class="hint">Lists the airports that VATSIM aircraft in {{ center }} are flying to, in a row at the top. When on, your browser asks VATSIM every 3 minutes. Also in Preferences.</p>
+        <p class="hint" id="session-inbound-note" role="status"></p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">
+        <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
+        <label><input type="radio" name="inbound" value="on"><span>On</span></label>
       </div>
     </div>
     <h3>Active runways <small id="session-help">Click an arrow for every runway that way, or pick them one by one</small></h3>

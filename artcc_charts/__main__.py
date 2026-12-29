@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import offline
 from .aircraft import read_aircraft
+from .boundaries import add_boundaries
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
@@ -689,6 +690,19 @@ def read_headings(data: SiteData, path: Path) -> None:
             airport.headings = headings.get(airport.ident, {})
 
 
+def read_areas(data: SiteData, boundaries: Path | None, airports: Path) -> None:
+    """Add the area of each center to the data, for the row of airports with inbound aircraft.
+
+    The site also works without them, so a file that is missing or changed only leaves a note, as in read_positions.
+    """
+    if not boundaries:
+        return  # fetch_cycle has printed a note
+    try:
+        add_boundaries(data, boundaries, airports)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the boundaries of centers: {error}")
+
+
 def read_map_points(data: SiteData, navaids: Path | None, fixes: Path | None) -> None:
     """Add the VORs and fixes to the data, for the map and read_directions. The site also works without them.
 
@@ -793,6 +807,7 @@ def main() -> int:
         data.aircraft = read_aircraft(ROOT / "aircraft.csv")
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
+        read_areas(data, files.get("boundaries"), files["airports"])
         read_map_points(data, files.get("navaids"), files.get("fixes"))
         read_directions(data, files)
         # Everything is read, and then only the centers asked for are kept.

@@ -3,7 +3,7 @@
     python -m artcc_charts.check_formats
 
 It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control,
-navaid, fix and route files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
+boundary, navaid, fix and route files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
 
@@ -31,13 +31,14 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .boundaries import is_inside, read_boundaries
 from .cache_cleanup import prune_old_cycles
 from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS
 from .cycle import Cycle
-from .directions import NAVAID_TYPES, direction_of, point_places, read_airport_places, read_procedures
+from .directions import NAVAID_TYPES, direction_of, point_places, read_procedures
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
-from .parse import (IDENT, PDF_NAME, POINT_IDENT, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airports, read_airspace_classes,
-                    read_approach_controls, read_csv, read_fixes, read_index, read_index_xml, read_navaids, read_runway_headings)
+from .parse import (IDENT, PDF_NAME, POINT_IDENT, TYPE_BY_FAA_CODE, _procedure_code, clean, read_airport_places, read_airports,
+                    read_airspace_classes, read_approach_controls, read_csv, read_fixes, read_index, read_index_xml, read_navaids, read_runway_headings)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -136,6 +137,14 @@ CSV_FILES = {
         "CITY": ".*",
         "APCH_P_PROVIDER": ".*",  # a code, but the FAA writes a sentence for a few
         "APCH_P_PROV_TYPE_CD": "[ACST]?",  # tower with approach control, center, something else, TRACON
+    }),
+    "boundaries": ("ARB_SEG.csv", {
+        "LOCATION_ID": "[A-Z]{3,4}",
+        "ALTITUDE": "HIGH|LOW|UNLIMITED",
+        "TYPE": "ARTCC|CTA|FIR|CTA/FIR|UTA",  # we use only the first. The others are oceanic
+        "POINT_SEQ": "[0-9]{1,6}",
+        "LAT_DECIMAL": DEGREES,
+        "LONG_DECIMAL": DEGREES,
     }),
     "navaids": ("NAV_BASE.csv", {
         "NAV_ID": POINT_IDENT.pattern,
@@ -420,6 +429,20 @@ def check_approach_controls(path: Path) -> list[str]:
     return found
 
 
+def check_boundaries(path: Path, airports: Path) -> list[str]:
+    """List what is wrong with the areas of the centers. Without them no airport shows its inbound aircraft."""
+    areas = read_boundaries(path)
+    found = []
+    if gone := sorted(set(CENTERS) - set(areas)):
+        found.append(f"the boundary file has no boundary for {', '.join(gone)}")
+    place = read_airport_places(airports).get(KNOWN_AIRPORT)
+    # Inside its own center and no other, or the outlines are not what they were.
+    inside = sorted(center for center, outlines in areas.items() if place and is_inside(place, outlines))
+    if inside != [KNOWN_CENTER]:
+        found.append(f"by the boundary file, {KNOWN_AIRPORT} is in {', '.join(inside) or 'no center'}, expected {KNOWN_CENTER}")
+    return found
+
+
 def check_directions(files: dict[str, Path]) -> list[str]:
     """List what is wrong with the routes of arrivals and departures. Without them their charts show no direction."""
     places = point_places(read_fixes(files["fixes"]), read_navaids(files["navaids"]))
@@ -573,8 +596,9 @@ def check_all(now: datetime, cache: Path) -> list[str]:
     # What an airport file means is only looked at once its columns are right.
     for name, check in (("airports", lambda path: check_airports(path, with_charts)), ("runways", check_runway_headings),
                         ("airspace", check_airspace),
-                        ("control", check_approach_controls), ("navaids", check_navaids), ("fixes", check_fixes)):
-        if name in files:
+                        ("control", check_approach_controls), ("navaids", check_navaids), ("fixes", check_fixes),
+                        ("boundaries", lambda path: check_boundaries(path, files["airports"][1]))):
+        if name in files and (name != "boundaries" or "airports" in files):
             path = files[name][1]
             odd = check_csv(name, path)
             found += odd

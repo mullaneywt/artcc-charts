@@ -6,12 +6,13 @@ fetch_cycle() is the way in for a normal build. It gets these files:
     apt.zip        Airport facts. We use the responsible center, the kind of tower and the direction of runways
     cls_arsp.zip   Which airports are in Class B, C or D airspace
     atc.zip        Which approach control works each airport
+    arb.zip        The boundaries of the centers
     nav.zip        VORs and other navaids, for the map and the directions of arrivals and departures
     fix.zip        Fixes, for the same
     star.zip       The routes of arrivals, for their directions
     dp.zip         The routes of departures, for the same
 
-The site can do without the last five.
+The site can do without the last six.
 
 How a repeat download is avoided: each saved file is given the date the FAA last changed it. The
 next request sends that date back as If-Modified-Since, and the FAA answers 304 (not modified),
@@ -47,8 +48,9 @@ from .cycle import Cycle
 # How the script names itself to the FAA, and how often it tries a failed download.
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
-# The files from faa_files() that a site can be built without. Charts matter more than positions, the map and directions.
-OPTIONAL_FILES = {"control", "navaids", "fixes", "arrivals", "departures"}
+# The files from faa_files() that a site can be built without. Charts matter more than positions, the map, directions
+# and the row of airports with inbound aircraft.
+OPTIONAL_FILES = {"control", "boundaries", "navaids", "fixes", "arrivals", "departures"}
 # No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
 MAX_BYTES = 200_000_000
 MAX_DRAIN_BYTES = 1_000_000
@@ -456,6 +458,7 @@ def faa_files(cycle: Cycle, cache: Path) -> dict[str, tuple[str, Path]]:
         "airports": (NASR_URL.format(date=date, group="APT"), folder / "apt.zip"),
         "airspace": (NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
         "control": (NASR_URL.format(date=date, group="ATC"), folder / "atc.zip"),
+        "boundaries": (NASR_URL.format(date=date, group="ARB"), folder / "arb.zip"),
         "navaids": (NASR_URL.format(date=date, group="NAV"), folder / "nav.zip"),
         "fixes": (NASR_URL.format(date=date, group="FIX"), folder / "fix.zip"),
         "arrivals": (NASR_URL.format(date=date, group="STAR"), folder / "star.zip"),

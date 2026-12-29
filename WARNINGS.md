@@ -210,6 +210,28 @@ You added the tower of an airport that the open ARTCC does not have.
 
 **What to do:** Check the code, or open the ARTCC that has it first.
 
+## Inbound airports
+
+### The row needs the center
+
+<img src="docs/warnings/inbound-needs-center.png" width="660" alt="The session window with a message under Inbound airports">
+
+> Pick ZDV above too. The row shows only while you work the center.
+
+Inbound airports is switched on in **Set up session**, but the center is not one of the positions picked.
+
+**What to do:** Pick the center as well, or leave it. The session works without the row.
+
+### VATSIM did not answer
+
+<img src="docs/warnings/inbound-no-answer.png" width="720" alt="The row of inbound airports with a message at its right end">
+
+> VATSIM did not answer. From 0553Z
+
+The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away. If the row says **Not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
+
+**What to do:** Nothing. The site tries again every 3 minutes.
+
 ## Questions before something is deleted
 
 The buttons under **Stored data** in Preferences ask first. What they delete cannot be brought back. **Cancel** changes nothing.

@@ -11,6 +11,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions of its runways, for the same window
+                              window.BOUNDARIES.ZDV: its area, for the row of inbound airports
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -123,8 +124,8 @@ def _add_policy(page: str, maps: bool = False) -> str:
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
         f"img-src 'self' file: data:{pictures}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
-        # for the wind and altimeter (askWind in static/app.js).
-        f"connect-src 'self' https://metar.vatsim.net{editions}",
+        # for the wind and altimeter (askWind in static/app.js) and for the aircraft online (askInbound there).
+        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -203,12 +204,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
     # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
+    # Each center's part of window.BOUNDARIES. See boundaries.py. null without the FAA's file, and the row then says so.
+    boundaries = {center: data.boundaries.get(center) for center in data.centers}
     # For the map. The browser reads these by position too. See static/map.js.
     navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings, data.aircraft,
+    version = _version(site, airport_list, charts, approaches, headings, boundaries, data.aircraft,
                        MAP_LAYERS, navaids, fixes)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
@@ -232,11 +235,13 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
               "version": version}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, and leaves the centers that are there already.
-        # The same for its approach controls, in window.APPROACHES, and its runways, in window.HEADINGS.
+        # The same for its approach controls, in window.APPROACHES, its runways, in
+        # window.HEADINGS, and its area, in window.BOUNDARIES.
         _script(out / "data" / f"{center}.js",
                 (f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center]),
                 (f"(window.APPROACHES=window.APPROACHES||{{}}).{center}=", approaches[center]),
-                (f"(window.HEADINGS=window.HEADINGS||{{}}).{center}=", headings[center]))
+                (f"(window.HEADINGS=window.HEADINGS||{{}}).{center}=", headings[center]),
+                (f"(window.BOUNDARIES=window.BOUNDARIES||{{}}).{center}=", boundaries[center]))
         written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],

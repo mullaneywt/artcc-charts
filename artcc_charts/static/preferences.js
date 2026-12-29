@@ -22,6 +22,7 @@
     order: { key: `${STORAGE_PREFIX}center-order`, fallback: "code" },
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },
+    inbound: { key: `${STORAGE_PREFIX}inbound`, fallback: "off" }, // off, because on makes the browser ask VATSIM
   };
   // byId("saved") is short for document.getElementById("saved").
   const byId = (id) => document.getElementById(id);

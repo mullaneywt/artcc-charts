@@ -38,8 +38,11 @@ INDEX = XML.format(cycle="2612", cycle_name="cycle", states=(
     '<state_code ID="CO"><city_name ID="DENVER"><airport_name ID="DENVER INTL" apt_ident="DEN" '
     f'icao_ident="KDEN">{CHARTS}</airport_name></city_name></state_code>'))
 AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"\n'
-            '"DEN","A","ZDV","ATCT","39.86","-104.67"\n"CLE","A","ZOB","ATCT-TRACON","41.4","-81.8"\n'
-            '"9V5","A","ZDV","NON-ATCT","42.7","-102.5"\n')
+            '"DEN","A","ZDV","ATCT","39.86","-104.67"\n"CLE","A","ZOB","ATCT-TRACON","41.41","-81.85"\n'
+            '"9V5","A","ZDV","NON-ATCT","42.74","-102.44"\n')
+BOUNDARIES = '"LOCATION_ID","ALTITUDE","TYPE","POINT_SEQ","LAT_DECIMAL","LONG_DECIMAL"\n' + "".join(
+    f'"{center}","LOW","ARTCC","{number}","{lat}","{lon}"\n' for center, west in (("ZDV", -109), ("ZOB", -85))
+    for number, (lat, lon) in enumerate([(41, west), (41, west + 5), (37, west + 5), (37, west)]))
 CONTROL = ('"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"\n'
            '"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"\n"D01","","TRACON","DENVER TRACON","DENVER","",""\n')
 RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"\n'
@@ -121,6 +124,17 @@ class CheckFormatsTest(unittest.TestCase):
         self.assertEqual(found + check_formats.check_runway_headings(path), [])
         found, path = self.csv("control", CONTROL)
         self.assertEqual(found + check_formats.check_approach_controls(path), [])
+
+    def test_changes_in_the_boundaries(self):
+        """A good file passes. A new kind of area, a missing center, and outlines that moved are noticed."""
+        _, airports = self.csv("airports", AIRPORTS)
+        found, path = self.csv("boundaries", BOUNDARIES)
+        self.assertEqual(found + check_formats.check_boundaries(path, airports), [])
+        found, path = self.csv("boundaries", BOUNDARIES.replace('"ZOB","LOW","ARTCC"', '"ZOB","LOW","CENTER"'))
+        self.assertIn("new values in TYPE of ARB_SEG.csv: 'CENTER' (4)", found[0])
+        self.assertIn("no boundary for ZOB", check_formats.check_boundaries(path, airports)[0])
+        _, path = self.csv("boundaries", BOUNDARIES.replace("-104", "-105"))
+        self.assertIn("DEN is in no center, expected ZDV", check_formats.check_boundaries(path, airports)[0])
 
     def test_changes_in_the_index(self):
         """Each change to the chart index is noticed, and the message names it."""
@@ -326,7 +340,7 @@ class GetFilesTest(unittest.TestCase):
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_navaids", "check_fixes", "check_maps",
+                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes", "check_maps",
                           "check_directions", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
@@ -348,15 +362,15 @@ class GetFilesTest(unittest.TestCase):
         raise RuntimeError(f"could not download {url}")
 
     def test_coming_cycle_is_checked_first(self):
-        """With everything posted, only the coming cycle's eight files are asked for."""
+        """With everything posted, only the coming cycle's nine files are asked for."""
         ended, report, asked = self.run_main(lambda url: None)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 8))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 9))
         self.assertTrue(all("2613" in url or "24_Dec_2026" in url for url in asked))
 
     def test_current_file_stands_in_for_one_not_posted(self):
         """A chart index that is not posted yet is normal, until just before its cycle starts."""
         ended, report, asked = self.run_main(self.not_posted)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 9))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 10))
         self.assertIn("/2612/", asked[1])
         ended, report, _ = self.run_main(self.not_posted, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)

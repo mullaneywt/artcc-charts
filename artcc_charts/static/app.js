@@ -20,12 +20,14 @@
 //   ---- ECHO airports               Pinned and recent ECHO airports
 //   ---- Center menu                 Switching to another ARTCC
 //   ---- Session                     The window for positions and active runways, and the row it adds
+//   ---- Inbound airports            The row of airports that VATSIM aircraft in this center are flying to
 //   ---- Links and page start        Reading the address, the expiry warning, and what runs first
 //
 // HOW IT WORKS. Clicks change something stored in the browser or one of the values under
 // "Current page state". Then a draw... function builds that part of the page again from scratch:
 //   drawCharts    the chart list      drawPins    the pinned and recent charts
 //   drawSessionRow   the session button and the row of active runways
+//   drawInbound   the row of airports with inbound aircraft
 //   drawEcho      the ECHO airports   drawCodes   everything that shows an airport code
 //   drawHeading, drawFilters, drawViewer, drawCenterMenu   what their names say
 //
@@ -148,7 +150,7 @@
   }
   // The two buttons of the switch. The choice is for this center only.
   document.querySelectorAll("[data-codes]").forEach((button) => {
-    button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); drawSessionRow(); };
+    button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); drawSessionRow(); drawInbound(); };
   });
 
   // ---- Charts with several pages ----
@@ -592,6 +594,7 @@
     drawCharts();
     byId("list").scrollTop = 0;
     drawSessionRow();
+    drawInbound();
     announce(`${displayCode(CENTER, id)}, ${airport.name}, ${airport.charts.length} chart pages`);
     return true;
   }
@@ -1372,6 +1375,7 @@
   //   runways    by airport, the runways that the visitor picked: { DEN: ["16L", "16R"] }. None means that all are on
   //   winds      by airport, what the wind says, from readWind. Empty until VATSIM has answered
   //   kept       airports whose runways the wind leaves alone, because the session that is running has them
+  //   inbound    "on" or "off" once the visitor picked one for the row of inbound airports. Until then, what is stored counts
   let draft = { positions: [], runways: {}, winds: {}, kept: [] };
 
   const towerOf = (position) => position.endsWith(TOWER) ? position.slice(0, -TOWER.length) : undefined;
@@ -1609,7 +1613,20 @@
     askSessionWinds(withChoice);
     // Nobody can start before seeing which runways the wind picked.
     byId("session-start").disabled = !draft.positions.length || isAskingWind();
+    drawInboundChoice();
     if (focus) sessionWindow.querySelector(focus)?.focus(options);
+  }
+
+  // The switch for the row of inbound airports, the same setting as on the Preferences page. The row needs the center
+  // itself, so the window says so when it is switched on without it.
+  function drawInboundChoice() {
+    const choice = draft.inbound ?? inboundSetting();
+    for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) input.checked = input.value === choice;
+    byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !draft.positions.includes(CENTER)
+      ? `Pick ${CENTER} above too. The row shows only while you work the center.` : "";
+  }
+  for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) {
+    input.onchange = () => { draft.inbound = input.value; drawInboundChoice(); };
   }
 
   // Adds the tower typed in the box, by its FAA or ICAO code. False if the center has no such airport.
@@ -1651,9 +1668,11 @@
       storeRunwaysOff(airport, off, expires);
     }
     store.set(SESSION_KEY, JSON.stringify({ positions: draft.positions, expires }));
+    if (draft.inbound) store.set(INBOUND_ON_KEY, draft.inbound);
     closeSession();
     drawCharts();
     drawSessionRow();
+    updateInbound();
     announce(`Session set for ${sessionName(draft.positions)}`);
   };
   // Closes the window. The browser gives the keyboard back to the button that opened it, if that is still there.
@@ -1670,6 +1689,7 @@
     store.remove(SESSION_KEY);
     drawCharts();
     drawSessionRow();
+    updateInbound();
     byId("session-button").focus(); // the row with this button is gone
     announce("Session ended. Every runway shows again.");
   };
@@ -1722,6 +1742,164 @@
         link.addEventListener("click", (event) => { event.preventDefault(); openSession(code); });
         return link;
       });
+  }
+
+  // ---- Inbound airports ----
+  // While the session includes the center itself, a row lists the airports of this center that aircraft on
+  // VATSIM are flying to, with how many there are. It is off until someone switches it on, in Preferences or in the
+  // session window.
+  //
+  // VATSIM is asked for the list of everyone online every 3 minutes, and only while the preference is on, the
+  // center is in the session and the page is seen. An aircraft counts if it is flying, inside the center,
+  // and its flight plan ends at an airport of the center. An airport leaves the row 5 minutes after its last one.
+  //
+  // Only the numbers are kept, never who is flying. They are stored, so that a reload or a second tab does not ask
+  // VATSIM again: { asked, checked, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
+  // "asked" is when VATSIM was asked last, "checked" when it last answered, and "gone" when an airport's last
+  // aircraft was found to have landed or left.
+  const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page or the session window
+  const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
+  const INBOUND_AGAIN_MS = 3 * 60 * 1000; // how often to ask. The session window and the Preferences and About pages also say 3 minutes
+  const INBOUND_GONE_MS = 5 * 60 * 1000; // how long an airport stays after its last aircraft. A tooltip also says 5 minutes
+  const INBOUND_OLD_MS = 15 * 60 * 1000; // without an answer for this long, the numbers are no longer shown
+  const FLYING_KNOTS = 40; // slower than this over the ground is parked, taxiing or landed
+  const NEAR_MILES = 50; // nautical. How close an aircraft counts at an airport outside the center's boundary
+  // The area of this center, from artcc_charts/boundaries.py: { areas, outside }. Missing if the FAA's file was.
+  const boundary = window.BOUNDARIES?.[CENTER];
+
+  const inboundSetting = () => store.get(INBOUND_ON_KEY) === "on" ? "on" : "off";
+  const isInboundOn = () => inboundSetting() === "on" && Boolean(savedSession()?.positions.includes(CENTER));
+
+  // What is stored, without anything that the page cannot use.
+  function readInbound() {
+    let saved;
+    try { saved = JSON.parse(store.get(INBOUND_KEY)); } catch { /* unreadable, so start again */ }
+    const airports = {};
+    for (const [id, entry] of Object.entries(saved?.airports ?? {})) {
+      if (airportIn(CENTER, id) && Number.isInteger(entry?.count) && (entry.count > 0 || Number.isFinite(entry.gone))) airports[id] = entry;
+    }
+    const time = (value) => Number.isFinite(value) ? value : 0;
+    return { asked: time(saved?.asked), checked: time(saved?.checked), airports };
+  }
+  // True if a moment is less than this long ago. Not if it is in the future, which means that the computer's clock changed.
+  const isWithin = (moment, ms) => Date.now() - moment >= 0 && Date.now() - moment < ms;
+
+  // True if a place is inside the center. is_inside in boundaries.py does the same.
+  function isInArea(latitude, longitude) {
+    // A line from a place inside an outline to far away crosses it an odd number of times. The outline of ZAN
+    // goes on past 180 degrees, so it is also tried a whole turn away.
+    return boundary.areas.some((outline) => [0, 360, -360].some((shift) => {
+      let inside = false;
+      outline.forEach(([lat1, lon1], i) => {
+        const [lat2, lon2] = outline.at(i - 1);
+        if ((lat1 > latitude) !== (lat2 > latitude)
+          && longitude + shift < (lon2 - lon1) * (latitude - lat1) / (lat2 - lat1) + lon1) inside = !inside;
+      });
+      return inside;
+    }));
+  }
+  // True if a place is close to an airport that lies outside the center's boundary, such as PHL, which is under ZNY.
+  function isNearOutside(airport, latitude, longitude) {
+    if (!Object.hasOwn(boundary.outside, airport)) return false;
+    const [lat, lon] = boundary.outside[airport];
+    // One degree is 60 nautical miles, except east to west, where it gets shorter away from the equator.
+    const east = ((longitude - lon + 540) % 360 - 180) * Math.cos(lat * Math.PI / 180);
+    return Math.hypot(latitude - lat, east) * 60 <= NEAR_MILES;
+  }
+
+  // How many of these pilots are inbound to each airport of the center: { DEN: 7 }.
+  function countInbound(pilots) {
+    // Pilots file ICAO codes, or the FAA identifier at an airport without one.
+    const byCode = new Map(Object.entries(window.CHARTS[CENTER]).map(([id, { icao }]) => [icao || id, id]));
+    const counts = {};
+    for (const pilot of pilots) {
+      const airport = byCode.get(String(pilot?.flight_plan?.arrival ?? "").trim().toUpperCase());
+      if (!airport || !(pilot.groundspeed >= FLYING_KNOTS)) continue;
+      const { latitude, longitude } = pilot;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+      if (isInArea(latitude, longitude) || isNearOutside(airport, latitude, longitude)) counts[airport] = (counts[airport] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  // Asks VATSIM who is online, and stores the new numbers.
+  let isAskingInbound = false;
+  async function askInbound() {
+    isAskingInbound = true;
+    // Stored before asking, so that nothing else asks meanwhile.
+    store.set(INBOUND_KEY, JSON.stringify({ ...readInbound(), asked: Date.now() }));
+    try {
+      const answer = await fetch("https://data.vatsim.net/v3/vatsim-data.json", { signal: AbortSignal.timeout(20000) });
+      if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
+      const { pilots } = await answer.json();
+      if (!Array.isArray(pilots)) throw new Error("VATSIM sent something else");
+      const counts = countInbound(pilots);
+      const now = Date.now();
+      const { asked, checked, airports: before } = readInbound();
+      const airports = {};
+      for (const [id, count] of Object.entries(counts)) airports[id] = { count };
+      for (const [id, { gone }] of Object.entries(before)) {
+        // Not after the time of the next check that would have noticed, if the page was away for a while.
+        const since = gone ?? Math.min(now, checked + INBOUND_AGAIN_MS);
+        if (!airports[id] && isWithin(since, INBOUND_GONE_MS)) airports[id] = { count: 0, gone: since };
+      }
+      store.set(INBOUND_KEY, JSON.stringify({ asked, checked: now, airports }));
+    } catch { /* no answer: the last numbers stay, the row says so, and the next check tries again */ }
+    isAskingInbound = false;
+    updateInbound();
+  }
+
+  // Draws the row, asks VATSIM if it is time, and comes back when something is due. Called whenever
+  // the preference, the session or the numbers may have changed. With the row off, or the page out of
+  // sight, it does nothing until it is called again.
+  let inboundTimer;
+  function updateInbound() {
+    clearTimeout(inboundTimer);
+    if (isInboundOn() && boundary && !document.hidden) {
+      if (!isWithin(readInbound().asked, INBOUND_AGAIN_MS)) askInbound();
+      const { asked, airports } = readInbound();
+      const due = [asked + INBOUND_AGAIN_MS, ...Object.values(airports).filter(({ gone }) => gone).map(({ gone }) => gone + INBOUND_GONE_MS)]
+        .filter((moment) => moment > Date.now());
+      // Up to a second late, so that two tabs do not ask at the same moment.
+      inboundTimer = setTimeout(updateInbound, Math.min(...due) - Date.now() + 50 + Math.random() * 1000);
+    }
+    drawInbound();
+  }
+  document.addEventListener("visibilitychange", updateInbound);
+
+  // The row, in the order of the rows at the top: Class B, C, D and then ECHO, each by its code.
+  function drawInbound() {
+    const row = byId("inbound-row");
+    row.hidden = !isInboundOn();
+    if (row.hidden) return;
+    const { asked, checked, airports } = readInbound();
+    const current = isWithin(checked, INBOUND_OLD_MS);
+    const isShown = (id) => current && airports[id] && (airports[id].count || isWithin(airports[id].gone, INBOUND_GONE_MS));
+    const shown = [...document.querySelectorAll("nav > [data-airport], #echo [data-airport]")].map((tab) => tab.dataset.airport).filter(isShown);
+    const failed = asked > checked && !isAskingInbound;
+    const nodes = shown.map((airport) => {
+      const { count } = airports[airport];
+      const tab = make("button", "active-airport");
+      tab.dataset.inbound = airport;
+      tab.title = `${airportIn(CENTER, airport).name}: ${count ? `${count} inbound` : "the last inbound aircraft landed or left. Shown for 5 minutes"}`;
+      tab.append(coloredCode(airport), " ", make("span", count ? "" : "all", String(count)));
+      if (airport === airportId) tab.setAttribute("aria-current", "true");
+      tab.onclick = () => pickAirport(airport);
+      return tab;
+    });
+    if (!nodes.length && current) nodes.push(make("span", "all", "none"));
+    const box = byId("inbound-airports");
+    // The buttons are about to be replaced, so remember which one a keyboard user was on.
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.inbound : undefined;
+    box.replaceChildren(...nodes);
+    if (focused) box.querySelector(`[data-inbound="${CSS.escape(focused)}"]`)?.focus();
+    // When VATSIM last answered, by the same clock as the one at the top.
+    const time = `${new Date(checked + rightNow() - Date.now()).toISOString().slice(11, 16).replace(":", "")}Z`;
+    const note = byId("inbound-note");
+    note.className = !boundary || failed ? "old" : "";
+    note.textContent = !boundary ? "Not available. The FAA's center boundaries are missing"
+      : failed ? `VATSIM did not answer${current ? `. From ${time}` : ""}` : current ? time : "Asking VATSIM";
+    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to one of its airports. Checked every 3 minutes" : "";
   }
 
   // ---- Links and page start ----
@@ -1803,11 +1981,14 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionRow(); readDarkChart(); checkExpiry(); };
-  window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionRow(); updateInbound(); readDarkChart(); checkExpiry(); };
+  window.addEventListener("storage", (event) => {
+    if (event.key === INBOUND_KEY) updateInbound(); // another tab asked VATSIM, and only this row changes
+    else if (event.key !== `${STORAGE_PREFIX}center`) drawStored();
+  });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins, runway choices and sessions that run out.
-  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); drawSessionRow(); }, 5 * 60 * 1000);
+  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); drawSessionRow(); updateInbound(); }, 5 * 60 * 1000);
 
   // The server was asked for the time (static/clock.js).
   document.addEventListener("zulutime", () => { checkExpiry(); drawWind(); });
@@ -1821,4 +2002,5 @@
   openFromLink();
   drawCodes();
   drawSessionRow();
+  updateInbound();
 })();

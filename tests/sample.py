@@ -75,6 +75,27 @@ RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
 """
 
 
+# Where the airports are, and the boundaries of two centers. ZDV's is a square around DEN and COS, but not AKO and 9V5,
+# which are under ZDV and outside it. The high and the low one are the same. ZAN crosses 180 degrees. The points are out
+# of order, and the last line is oceanic.
+PLACES = {"DEN": (39.8617, -104.6732), "COS": (38.8058, -104.7008), "AKO": (40.1756, -103.222), "9V5": (42.7375, -102.4447),
+          "ANC": (61.1741, -149.9982)}
+BOUNDARIES = """"LOCATION_ID","ALTITUDE","TYPE","POINT_SEQ","LAT_DECIMAL","LONG_DECIMAL"
+"ZDV","HIGH","ARTCC","20","41","-104"
+"ZDV","HIGH","ARTCC","10","41.00000001","-109"
+"ZDV","HIGH","ARTCC","30","37","-104"
+"ZDV","HIGH","ARTCC","40","37","-109"
+"ZDV","LOW","ARTCC","10","41","-109"
+"ZDV","LOW","ARTCC","20","41","-104"
+"ZDV","LOW","ARTCC","30","37","-104"
+"ZDV","LOW","ARTCC","40","37","-109"
+"ZAN","LOW","ARTCC","10","70","-140"
+"ZAN","LOW","ARTCC","20","50","-140"
+"ZAN","LOW","ARTCC","30","50","170"
+"ZAN","LOW","ARTCC","40","70","170"
+"ZAN","UNLIMITED","CTA/FIR","10","80","-140"
+"""
+
 # Navaids: the VOT shares the identifier of the Denver VOR and must be left out, as must PLACELESS, which has no
 # position. AA is both an NDB and a VOR, and the FAA writes the frequency of the last without its zero.
 NAVAIDS = """"NAV_ID","NAV_TYPE","NAV_STATUS","NAME","CITY","STATE_CODE","LOW_ALT_ARTCC_ID","LAT_DECIMAL","LONG_DECIMAL","CHAN","FREQ"
@@ -98,10 +119,9 @@ FIXES = """"FIX_ID","LAT_DECIMAL","LONG_DECIMAL","ARTCC_ID_LOW"
 "FARRR",140,-100,"ZDV"
 """
 
-# Where the airports are, and the routes of PLAINS TWO and AALLE FOUR. DEN is in the middle, and one degree
+# The routes of PLAINS TWO and AALLE FOUR. DEN is in the middle, and one degree
 # north is 60 NM. AALLE comes from the northeast, and PLAINS goes east. It ends at a
 # VORTAC that shares its name with one far away, and its points are listed out of order. NOT ASSIGNED is what the FAA calls procedures without a code.
-PLACES = {"DEN": ("39.86", "-104.67"), "COS": ("38.8", "-104.7")}
 ROUTE_COLUMNS = '"ROUTE_PORTION_TYPE","ROUTE_NAME","BODY_SEQ","TRANSITION_COMPUTER_CODE","POINT_SEQ","POINT","POINT_TYPE","ARPT_RWY_ASSOC"'
 ARRIVALS = f""""STAR_COMPUTER_CODE",{ROUTE_COLUMNS}
 "AALLE.AALLE4","BODY","AALLE-CRUNK",1,"",10,"AALLE","WP   ","DEN/25, DEN/26"
@@ -123,8 +143,8 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
-             "control": folder / "atc.zip", "fixes": folder / "fix.zip", "navaids": folder / "nav.zip",
-             "arrivals": folder / "star.zip", "departures": folder / "dp.zip"}
+             "control": folder / "atc.zip", "boundaries": folder / "arb.zip", "fixes": folder / "fix.zip",
+             "navaids": folder / "nav.zip", "arrivals": folder / "star.zip", "departures": folder / "dp.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
     # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
     rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"',
@@ -140,8 +160,9 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         archive.writestr("CLS_ARSP.csv", "\n".join(rows))
     with zipfile.ZipFile(files["control"], "w") as archive:
         archive.writestr("ATC_BASE.csv", CONTROLS)
-    for name, member, text in (("fixes", "FIX_BASE.csv", FIXES), ("navaids", "NAV_BASE.csv", NAVAIDS),
-                               ("arrivals", "STAR_RTE.csv", ARRIVALS), ("departures", "DP_RTE.csv", DEPARTURES)):
+    for name, member, text in (("boundaries", "ARB_SEG.csv", BOUNDARIES), ("fixes", "FIX_BASE.csv", FIXES),
+                               ("navaids", "NAV_BASE.csv", NAVAIDS), ("arrivals", "STAR_RTE.csv", ARRIVALS),
+                               ("departures", "DP_RTE.csv", DEPARTURES)):
         with zipfile.ZipFile(files[name], "w") as archive:
             archive.writestr(member, text)
     return files
