@@ -691,7 +691,7 @@ def read_headings(data: SiteData, path: Path) -> None:
 
 
 def read_areas(data: SiteData, boundaries: Path | None, airports: Path) -> None:
-    """Add the area of each center to the data, for the row of airports with inbound aircraft.
+    """Add the area of each center to the data, for the inbound aircraft in the airport row.
 
     The site also works without them, so a file that is missing or changed only leaves a note, as in read_positions.
     """

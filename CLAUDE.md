@@ -46,7 +46,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 `build.json` is written last and marks a folder as a finished site. The next build compares itself with
 it, and the publish workflow reads it from the live site.
 
-`boundaries.py` adds the area of each center, for the row of inbound airports. A build works without it.
+`boundaries.py` adds the area of each center, for the inbound aircraft in the airport row. A build works without it.
 `directions.py` adds which side of the airport each arrival and departure serves (NE). A build works without it.
 
 `aircraft-photos.csv` names photos on Wikimedia Commons. `aircraft.js` asks for one, with its credit, when an aircraft is opened.
@@ -63,7 +63,7 @@ because the site must also work opened from a folder.
 Only this page may load maps from other websites (`MAP_LAYERS` in `config.py`).
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
 and VATSIM's data in `app.js`: the METARs (the wind beside an airport, and the runways that `Set up session` picks),
-which are left out when it does not answer, and the aircraft online (the row of inbound airports), which must not be
+which are left out when it does not answer, and the aircraft online (the inbound aircraft in the airport row), which must not be
 asked for unless the preference is on and the session includes the center.
 `map.js` asks for the date of the FAA's maps in the same way,
 and `aircraft.js` asks Wikimedia Commons for a photo.

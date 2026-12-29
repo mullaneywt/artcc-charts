@@ -1,6 +1,6 @@
 """Work out the area of each center, to tell which aircraft are inside it.
 
-The browser needs this for the row of airports with inbound aircraft ("Inbound airports" in static/app.js).
+The browser needs this for the inbound aircraft in the airport row ("Inbound airports" in static/app.js).
 It comes from two FAA files:
 
     arb.zip   The boundaries of the centers, as lists of points
