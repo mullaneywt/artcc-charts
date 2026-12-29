@@ -1127,6 +1127,37 @@
       ...recents.filter((r) => r.center !== center),
     ]));
   }
+  // The × at the right end of the row empties it at once, and offers Undo for a while in case it was a slip.
+  const UNDO_MS = 10 * 1000;
+  let clearedRecents = []; // what Undo brings back. Empty when there is nothing to undo
+  let undoTimer;
+  // Forgets this center's recent charts, also the spares that are not shown. The pins, the other centers and the
+  // chart in the viewer stay.
+  function clearRecents() {
+    const recents = readList(RECENT_KEY);
+    clearedRecents = recents.filter((r) => r.center === CENTER);
+    store.set(RECENT_KEY, JSON.stringify(recents.filter((r) => r.center !== CENTER)));
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(endUndo, UNDO_MS);
+    drawPins();
+    announce("Recent charts cleared. Undo is available for a few seconds.");
+  }
+  // Takes the Undo button away, but not from under the mouse or a keyboard user. Then it looks again later.
+  function endUndo() {
+    if (byId("undo-clear")?.matches(":hover, :focus-visible")) { undoTimer = setTimeout(endUndo, UNDO_MS); return; }
+    clearedRecents = [];
+    drawPins();
+  }
+  // Brings the cleared charts back, behind any that were opened since.
+  function undoClear() {
+    const recents = readList(RECENT_KEY);
+    const isBack = (r) => recents.some((other) => pinMatches(other, r.center, r.airport, r.type, r.name));
+    store.set(RECENT_KEY, JSON.stringify([...recents, ...clearedRecents.filter((r) => !isBack(r))]));
+    clearTimeout(undoTimer);
+    clearedRecents = [];
+    drawPins();
+    announce("Recent charts are back.");
+  }
 
   // ---- Pin buttons and the pin rows ----
   // Each click moves a chart on: not pinned, short-term, long-term, not pinned.
@@ -1233,6 +1264,23 @@
     if (pins.some((p) => p.expires)) nodes.push(clearButton());
     redraw(byId("pins"), nodes);
     byId("pins").hidden = nodes.length === 0;
+    // After them, the offer to undo the last clearing, and the × that clears them.
+    if (clearedRecents.length) {
+      const note = make("span", "cleared", "Recent charts cleared. ");
+      const undo = make("button", "", "Undo");
+      undo.id = "undo-clear";
+      undo.onclick = undoClear;
+      note.append(undo);
+      recentNodes.push(note);
+    }
+    if (recents.length) {
+      const clear = make("button", "", "×");
+      clear.id = "clear-recent";
+      clear.title = "Clear recent charts";
+      clear.setAttribute("aria-label", clear.title);
+      clear.onclick = clearRecents;
+      recentNodes.push(clear);
+    }
     redraw(byId("recent"), recentNodes);
     byId("recent").hidden = recentNodes.length === 0;
   }

@@ -241,6 +241,15 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin .set-pin svg { width: 12px; }
 #clear-short { margin-left: auto; color: var(--muted); }
 #clear-short:hover { color: var(--bright); text-decoration: underline; }
+/* The × that clears the recent charts, at the right edge and as high as the row. The row keeps that space free. */
+#recent { position: relative; padding-right: 48px; }
+#clear-recent { position: absolute; top: 0; right: 0; bottom: 0; width: 40px; text-align: center; font-size: calc(18px + var(--step)); line-height: 1; color: var(--text); }
+#clear-recent:hover { background: var(--hover); color: var(--bright); }
+#clear-recent:focus-visible { outline-offset: -2px; }
+/* What takes their place for a few seconds. As high as a chart in the row, so that the page does not move. */
+.cleared { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; color: var(--muted); }
+#undo-clear { min-height: 24px; padding: calc(2px + 2 * var(--step)) 6px; color: var(--link); text-decoration: underline; }
+#undo-clear:hover { color: var(--bright); }
 
 /* ==== Chart list ==== */
 main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }

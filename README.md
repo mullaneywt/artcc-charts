@@ -17,7 +17,7 @@ flying or air traffic control.
 
 - **Pins.** Pin a chart for 12 hours, or until you remove it. Pinned charts stay in a row at the
   top, whichever airport or ARTCC you are looking at.
-- **Recent charts.** The last eight charts you opened are one click away.
+- **Recent charts.** The last eight charts you opened are one click away. The × at the right end of the row clears them, and **Undo** brings them back for the next 10 seconds.
 - **Search.** Find any airport by its code, name or city, or a departure or arrival by its short
   code, such as BAYLR6 or DEN3. Results in the ARTCC you have open come first. Escape or the
   **×** clears the box.
