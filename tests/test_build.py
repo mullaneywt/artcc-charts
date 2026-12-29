@@ -226,6 +226,33 @@ class ParseTest(unittest.TestCase):
                 script.write("\n")
             self.assertNotEqual(changed, build("script-changed"))
 
+    def test_only_a_changed_picture_changes_the_flyer_code(self):
+        """The flyer shows again after a change to one of its pictures, and not after a new cycle or script."""
+        data = load(sample.write(self.folder))
+        shutil.copytree(Path(render.__file__).parent, self.folder / "package")
+        static = self.folder / "package" / "static"
+
+        def build(name):
+            """Write a site and return the flyer's code on its first page."""
+            render.write_site(data, self.folder / name)
+            page = (self.folder / name / "index.html").read_text(encoding="utf-8")
+            code = re.search(r'var FLYER_CODE = "([0-9a-f]{12})";', page).group(1)
+            self.assertIn(f'src="flyer.webp?v={code}"', page)
+            return code
+
+        with mock.patch.object(render, "HERE", self.folder / "package"):
+            first = build("site")
+            data.centers["ZDV"][0].charts[0].name += " CHANGED"
+            with open(static / "app.js", "a", encoding="utf-8") as script:
+                script.write("\n")
+            self.assertEqual(first, build("other-data"))
+            for picture in ("flyer.webp", "flyer-2.webp"):
+                with open(static / picture, "ab") as file:
+                    file.write(b"x")
+                changed = build(picture)
+                self.assertNotEqual(first, changed)
+                first = changed
+
     def test_missing_column_is_clear(self):
         """A column the FAA has removed is named in the error."""
         files = sample.write(self.folder)
