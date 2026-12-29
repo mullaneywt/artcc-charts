@@ -37,7 +37,7 @@ from .cycle import Cycle
 from .fetch import Connection, fetch_cycle, is_link, last_changed
 from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
-                    read_runway_headings,
+                    read_fixes, read_navaids, read_runway_headings,
                     sort_airports_into_centers)
 from .render import OTHER_PAGES, write_site
 
@@ -252,7 +252,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "index.html", *OTHER_PAGES}
+        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "data/map.js", "index.html", *OTHER_PAGES}
         if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
@@ -688,6 +688,20 @@ def read_headings(data: SiteData, path: Path) -> None:
             airport.headings = headings.get(airport.ident, {})
 
 
+def read_map_points(data: SiteData, navaids: Path | None, fixes: Path | None) -> None:
+    """Add the VORs and fixes to the data, for the map. The site also works without them, as in read_positions.
+
+    Without either, the map page says so.
+    """
+    for path, read, name in ((navaids, read_navaids, "navaids"), (fixes, read_fixes, "fixes")):
+        if not path:
+            continue
+        try:
+            setattr(data, name, read(path))
+        except RuntimeError as error:
+            print(f"Note: the map is built without {name}: {error}")
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -761,6 +775,7 @@ def main() -> int:
         data.aircraft = read_aircraft(ROOT / "aircraft.csv")
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
+        read_map_points(data, files.get("navaids"), files.get("fixes"))
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

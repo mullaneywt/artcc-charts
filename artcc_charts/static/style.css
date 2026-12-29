@@ -14,6 +14,7 @@
      Footer
      First page, About and Preferences, then a part for each of them
      The flyer
+     VOR and fix map        map.html. leaflet.css, not our own, has the rest
      Screen sizes           What changes on wide screens, phones and touch screens
 
    HOW TO READ IT
@@ -548,8 +549,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home p a, .facts li a { color: var(--link); }
 /* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
    are still there for the keyboard and for screen readers. */
-.home input[type="radio"], .home .centers input { position: absolute; opacity: 0; pointer-events: none; }
-.home input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
+.home input[type="radio"], .home .centers input, #layers input { position: absolute; opacity: 0; pointer-events: none; }
+.home input:focus-visible + span, #layers input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
 .note { color: var(--muted); font-size: calc(14px + var(--step)); }
 /* Buttons: normal, dangerous, and ones that look like links. */
 .action { padding: calc(6px + 2 * var(--step)) calc(13px + var(--step)); border: 1px solid var(--line); font-size: calc(15px + 2 * var(--step)); white-space: nowrap; }
@@ -653,6 +654,31 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 #flyer-close:hover { background: var(--hover); }
 #flyer form { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
 #flyer label { white-space: nowrap; }
+
+/* ==== VOR and fix map ====
+   map.html. The map fills the page below the search. Leaflet's own parts are white, so they get our colors here. */
+.map-page .menu { gap: 6px 12px; padding-bottom: calc(6px + 3 * var(--step)); }
+.map-page h1 { margin: 0; font-size: calc(17px + 2 * var(--step)); color: var(--bright); white-space: nowrap; }
+.map-page .search { flex: 1 1 240px; max-width: 420px; }
+.map-page #results b { color: var(--bright); font-family: var(--codes); }
+#layers { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; position: relative; }
+/* What was found: the code, and then everything known about it. */
+#found { gap: 2px 12px; min-height: calc(34px + 2 * var(--step)); padding-inline: 12px; background: var(--panel-background); border-top: 1px solid var(--hover); font-size: calc(15px + var(--step)); }
+#found b { font-family: var(--codes); font-size: calc(18px + var(--step)); color: var(--bright); }
+#found .hint, #found .also { margin: 0; padding: 0; color: var(--muted); }
+#found .shut { color: var(--warn); font-weight: 700; }
+#map { flex: 1; min-width: 0; background: var(--page); font: calc(13px + var(--step))/1.4 var(--words); z-index: 0; }
+#map-problem { position: absolute; left: 50%; top: 16px; z-index: 1; margin: 0; max-width: calc(100% - 120px); transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--line); background: var(--panel-background); color: var(--bright); }
+#map .leaflet-bar { border: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+#map .leaflet-bar a { border-radius: 0; border-color: var(--line); background: var(--bar-background); color: var(--text); }
+#map .leaflet-bar a:hover { background: var(--hover); color: var(--bright); }
+#map .leaflet-bar a.leaflet-disabled { color: var(--line); }
+#map .leaflet-control-attribution { background: var(--bar-background); color: var(--text); font-size: 12px; }
+#map .leaflet-control-attribution a { color: var(--link); }
+#map .leaflet-control-attribution .old { color: var(--warn); font-weight: 700; }
+#map .leaflet-control-scale-line { border-color: var(--text); background: var(--bar-background); color: var(--text); text-shadow: none; }
+#map .point-label { padding: 2px 8px; border: 2px solid #d4006a; border-radius: 0; background: #fff; color: #000; font: 700 15px var(--codes); box-shadow: none; }
+#map .point-label::before { display: none; }
 
 /* ==== Screen sizes ====
    These rules apply only on some screens, on top of everything above. */

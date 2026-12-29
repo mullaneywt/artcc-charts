@@ -75,15 +75,34 @@ RUNWAYS = """"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"
 """
 
 
+# Navaids: the VOT shares the identifier of the Denver VOR and must be left out, as must PLACELESS, which has no
+# position. AA is both an NDB and a VOR, and the FAA writes the frequency of the last without its zero.
+NAVAIDS = """"NAV_ID","NAV_TYPE","NAV_STATUS","NAME","CITY","STATE_CODE","LOW_ALT_ARTCC_ID","LAT_DECIMAL","LONG_DECIMAL","CHAN","FREQ"
+"DEN","VOT","OPERATIONAL IFR","DENVER","DENVER","CO","",39.870467,-104.65483177,"",110
+"DEN","VOR/DME","OPERATIONAL RESTRICTED","DENVER","DENVER","CO","ZDV",39.81251405,-104.66074008,"126X",117.9
+"AA","NDB","SHUTDOWN","KENIE","FARGO","ND","ZMP",47.00905216,-96.8151835,"",365
+"AA","VORTAC","OPERATIONAL IFR","ALPHA","AKRON","CO","ZDV",40.1,-103.1,"57X",112
+"PL","VOR","OPERATIONAL IFR","PLACELESS","","","","","","",113
+"""
+
+# Fixes: the last two have an identifier or a position that makes no sense.
+FIXES = """"FIX_ID","LAT_DECIMAL","LONG_DECIMAL","ARTCC_ID_LOW"
+"BAYLR",39.55333055,-105.61834444,"ZDV"
+"AAALL",42.12018888,-71.14176111,"ZBW"
+"</SCR",40,-100,"ZDV"
+"FARRR",140,-100,"ZDV"
+"""
+
+
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
-    """Write made-up versions of the four FAA files and return where each one is."""
+    """Write made-up versions of the six FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
         f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
-             "control": folder / "atc.zip"}
+             "control": folder / "atc.zip", "navaids": folder / "nav.zip", "fixes": folder / "fix.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
     # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
     rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
@@ -97,4 +116,8 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         archive.writestr("CLS_ARSP.csv", "\n".join(rows))
     with zipfile.ZipFile(files["control"], "w") as archive:
         archive.writestr("ATC_BASE.csv", CONTROLS)
+    with zipfile.ZipFile(files["navaids"], "w") as archive:
+        archive.writestr("NAV_BASE.csv", NAVAIDS)
+    with zipfile.ZipFile(files["fixes"], "w") as archive:
+        archive.writestr("FIX_BASE.csv", FIXES)
     return files

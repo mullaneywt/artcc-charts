@@ -23,7 +23,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 - Without `--force`, a build does nothing if `site/` already has the current cycle, even when the code changed.
 - With one center you get the single-center version (no center menu). Check changes to the menu, the
   first page or search in a full build too.
-- A build downloads about 10 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
+- A build downloads about 15 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
   the FAA to a minimum.
 - The tests hardly touch the browser code. After changing JavaScript, HTML or CSS, open `site/index.html`
   in a browser, use the affected feature, and look for errors in the console.
@@ -55,9 +55,11 @@ In the browser, a center page such as `ZDV.html` loads, in order, the script ins
 `data/site.js` (`window.SITE`), `data/ZDV.js` (`window.CHARTS.ZDV`), `shared.js`, `clock.js`, `tools.js` and `app.js`. These are
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
+`map.html` is a page of its own, the VOR and fix map, with `data/map.js`, `leaflet.js` (an unchanged copy of Leaflet, never edit it) and `map.js`.
+It is the only page that may load pictures from other websites (`MAP_LAYERS` in `config.py`).
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
 and the METARs in `app.js` (the wind beside an airport, and the runways that `Set up session` picks), which come
-from VATSIM and are left out when it does not answer.
+from VATSIM and are left out when it does not answer. `map.js` asks for the date of the FAA's maps in the same way.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -75,7 +77,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs, on `map.html` the maps, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in

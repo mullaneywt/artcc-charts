@@ -1,0 +1,47 @@
+{# The VOR and fix map: a search for a VOR or fix, and a map that shows where it is. static/map.js runs it,
+   and finds the elements by their id. The maps to choose from are MAP_LAYERS in config.py.
+   It is a page of its own because it loads pictures from other websites, which the other pages may not
+   (see _add_policy in render.py). map.html#BJC opens with BJC on the map. #}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOR and fix map · {{ site_name }}</title>
+{% include "head.html" %}
+{# Before style.css would be tidier, but head.html has that. The rules in style.css are more specific. #}
+<link rel="stylesheet" href="leaflet.css?v={{ version }}">
+</head>
+<body class="map-page">
+<header>
+  <div class="bar menu">
+    <a class="back" href="index.html">&lsaquo; Charts</a>
+    <h1>VOR and fix map</h1>
+    <div class="search">
+      <input id="search" type="search" placeholder="VOR name or code, or fix" aria-label="Find a VOR by name or code, or a fix by its code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="search-clear" class="clear" title="Clear the search" aria-label="Clear the search">×</button>
+      <div id="results" hidden></div>
+    </div>
+    {# map.js adds a button for each map. #}
+    <div class="choice-row" id="layers" role="radiogroup" aria-label="Map"></div>
+{% include "clock.html" %}
+  </div>
+  {# What was found. map.js fills it in. #}
+  <div class="bar" id="found" role="status"><span class="hint">Type a VOR or fix above, such as DEN, Mile High or BAYLR.</span></div>
+</header>
+<main>
+  <div id="map" role="region" aria-label="Map"></div>
+  {# Shown when the chosen map has no pictures of this place, or its server does not answer. #}
+  <p id="map-problem" role="alert" hidden></p>
+</main>
+{% include "footer.html" %}
+<noscript><p class="hint">This page needs JavaScript.</p></noscript>
+<script src="data/site.js?v={{ version }}"></script>
+<script>checkVersion();</script>
+<script src="data/map.js?v={{ version }}"></script>
+<script src="leaflet.js?v={{ version }}"></script>
+<script src="shared.js?v={{ version }}"></script>
+<script src="clock.js?v={{ version }}"></script>
+<script src="map.js?v={{ version }}"></script>
+</body>
+</html>
