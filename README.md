@@ -36,12 +36,13 @@ flying or air traffic control.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
 - **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
-  such as ZDV. The row of airports then shows in brackets how many VATSIM aircraft inside that center are flying to each
-  one, and airports without any are dimmer. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
+  such as ZDV, or one or more approach facilities, such as D01. The row of airports then shows in brackets how many VATSIM
+  aircraft inside the center are flying to each one, and airports without any are dimmer. Without the center in the session,
+  only the airports of your positions count, and the others are dimmer too. A tower alone is not enough. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
   row while they have an inbound. It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the
   row says when, and a click there checks again. Aircraft on the ground do not count. After a check finds that the last one landed or
   disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
-  The **−** button in the row hides the airports without any and the **ECHO** button, also airports with active runways, and then becomes a
+  The **−** button in the row hides the dimmer airports and the **ECHO** button, also airports with active runways, and then becomes a
   button such as **+17** that brings them back. It is the same setting as **Hide airports without inbound aircraft** in Preferences and
   **Set up session**, and it is kept. The airport you have open stays in the row, and so do the last 8 others you
   opened, for 10 minutes after you left each one. Search finds them all.

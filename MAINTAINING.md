@@ -68,7 +68,7 @@ The visitor's browser gets these itself, while the site is in use:
 | --- | --- | --- |
 | Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | `metar.vatsim.net`, VATSIM's METAR service | `askReports` in `static/app.js` |
-| Aircraft online, for the inbound aircraft in the airport row. Only while that is switched on (in Preferences or **Set up session**) and the session includes the center | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 5 minutes, when a page opens and when the visitor clicks the time, but at most every 15 seconds | "Inbound airports" in `static/app.js` |
+| Aircraft online, for the inbound aircraft in the airport row. Only while that is switched on (in Preferences or **Set up session**) and the session includes the center or an approach control | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 5 minutes, when a page opens and when the visitor clicks the time, but at most every 15 seconds | "Inbound airports" in `static/app.js` |
 | METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
 | Pictures of the map: World | `tile.openstreetmap.org`, [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). It must see the name of our site, and its credit must stay visible | `MAP_LAYERS` in `config.py`, `static/map.js` |
 | Pictures of the map: Satellite | `basemap.nationalmap.gov`, the US Geological Survey. The United States only when zoomed in | The same |

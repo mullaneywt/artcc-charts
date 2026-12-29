@@ -212,15 +212,15 @@ You added the tower of an airport that the open ARTCC does not have.
 
 ## Inbound airports
 
-### Inbound airports need the center
+### Inbound airports need more than a tower
 
-<img src="docs/warnings/inbound-needs-center.png" width="660" alt="The session window with a message under Inbound airports">
+<img src="docs/warnings/inbound-tower-only.png" width="660" alt="The session window with a message under Inbound airports">
 
-> Pick ZDV above too. Inbound aircraft show only while you work the center.
+> Pick ZDV or an approach facility above too. Inbound aircraft do not show for a tower alone.
 
-Inbound airports is switched on in **Set up session**, but the center is not one of the positions picked.
+Inbound airports is switched on in **Set up session**, but only towers are picked.
 
-**What to do:** Pick the center as well, or leave it. The session works without the inbound aircraft.
+**What to do:** Pick the center or an approach facility as well, or leave it. The session works without the inbound aircraft.
 
 ### VATSIM did not answer
 
