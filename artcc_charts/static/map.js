@@ -5,7 +5,7 @@
 // shared.js has make, store, announce and linkText.
 //
 // THE DATA is in data/map.js, written by render.py, with the parts read by position:
-//   MAP_LAYERS   the maps, as in config.py: [code, name, address, smallest zoom, largest zoom, zoom for a point, credit, page about it]
+//   MAP_LAYERS   the maps, as in config.py: [code, name, address, smallest zoom, largest zoom, zoom to start at, credit, page about it]
 //   NAVAIDS      VORs and the like: [code, type, name, signal, latitude, longitude, place, center, shut down]
 //   FIXES        [code, latitude, longitude, center]
 // Both cover the whole country, also on a site for one center.
@@ -139,7 +139,7 @@
     }
     L.tooltip({ permanent: true, direction: "right", offset: [16, 0], className: "point-label" })
       .setLatLng(point.at).setContent(make("b", "", point.id)).addTo(marks);
-    map.setView(point.at, layer.zoom, { animate: false });
+    map.setView(point.at, map.getZoom(), { animate: false }); // the zoom stays as the visitor left it
 
     const facts = [point.type, point.signal, point.place, point.center, placeText(point)].filter(Boolean).join(" · ");
     byId("found").replaceChildren(make("b", "", point.id), make("span", "", [point.name, facts].filter(Boolean).join(" · ")));
