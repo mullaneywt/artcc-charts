@@ -174,6 +174,7 @@ class SiteData:
     changed_pdfs: set[str]
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
     approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
+    boundaries: dict[str, dict] = field(default_factory=dict)  # the area of each center. See boundaries.py
     aircraft: list[list] = field(default_factory=list)  # for the tools, as read_aircraft in aircraft.py returns them
     photos: dict[str, str] = field(default_factory=dict)  # their photos, from read_photos there
     navaids: list[Navaid] = field(default_factory=list)  # of the whole country, whatever centers the site has
@@ -398,7 +399,7 @@ def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, st
 
 
 def _position(row: dict[str, str]) -> tuple[float, float] | None:
-    """Return the latitude and longitude of a navaid or fix, or None if the FAA gives none that makes sense."""
+    """Return the latitude and longitude of an airport, navaid or fix, or None if the FAA gives none that makes sense."""
     try:
         # Four decimals are about 11 meters, and keep the data file small.
         latitude, longitude = round(float(row["LAT_DECIMAL"]), 4), round(float(row["LONG_DECIMAL"]), 4)
@@ -406,6 +407,14 @@ def _position(row: dict[str, str]) -> tuple[float, float] | None:
         return None
     # A comparison with nan is always false, so this refuses that too.
     return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+def read_airport_places(zip_path: Path) -> dict[str, tuple[float, float]]:
+    """Return where each airport is, for boundaries.py and directions.py."""
+    rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
+    # As in read_airports, airports come last and so win over heliports with the same identifier.
+    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
+    return {row["ARPT_ID"]: place for row in rows if (place := _position(row))}
 
 
 def read_navaids(zip_path: Path) -> list[Navaid]:

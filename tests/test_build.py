@@ -176,7 +176,7 @@ class ParseTest(unittest.TestCase):
             # Only pages with the tools may load the photos of the aircraft lookup.
             if 'src="tools.js' in text:
                 tiles = " https://commons.wikimedia.org"
-            self.assertIn(f"connect-src 'self' https://metar.vatsim.net{tiles};", policy)
+            self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles};", policy)
             others = " https://tile.openstreetmap.org https://basemap.nationalmap.gov https://tiles.arcgis.com" if on_map else ""
             if 'src="tools.js' in text:
                 others = " https://upload.wikimedia.org https://thumb.wikimedia.org"
@@ -413,7 +413,8 @@ class CommandTest(unittest.TestCase):
                 """Give the files where the build looks for them, without downloading any."""
                 return {key: cache / cycle.id / name for key, name in
                         (("metafile", "metafile.xml"), ("airports", "apt.zip"), ("airspace", "cls_arsp.zip"), ("control", "atc.zip"),
-                         ("fixes", "fix.zip"), ("navaids", "nav.zip"), ("arrivals", "star.zip"), ("departures", "dp.zip"))}
+                         ("boundaries", "arb.zip"), ("fixes", "fix.zip"), ("navaids", "nav.zip"), ("arrivals", "star.zip"),
+                         ("departures", "dp.zip"))}
 
             argv = ["x", "--out", str(root / "site"), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
             with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
@@ -826,7 +827,7 @@ class FetchTest(unittest.TestCase):
 
     def test_error_page_is_not_kept(self):
         """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
-        for wrong in (None, "metafile", "airports", "airspace", "control", "fixes", "navaids", "arrivals", "departures"):
+        for wrong in (None, "metafile", "airports", "airspace", "control", "boundaries", "fixes", "navaids", "arrivals", "departures"):
             with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
                 if wrong:
@@ -840,8 +841,8 @@ class FetchTest(unittest.TestCase):
                 self.assertFalse(files[wrong].exists())
 
     def test_only_the_extras_may_be_missing(self):
-        """The site can be built without the approach controls, navaids, fixes or routes, but not without the other files."""
-        for gone in ("metafile", "airports", "airspace", "control", "navaids", "fixes", "arrivals", "departures"):
+        """The site can be built without the approach controls, boundaries, navaids, fixes or routes, but not without the other files."""
+        for gone in ("metafile", "airports", "airspace", "control", "boundaries", "navaids", "fixes", "arrivals", "departures"):
             with self.subTest(gone=gone), tempfile.TemporaryDirectory() as name:
                 files = sample.write(Path(name) / "2612")
 

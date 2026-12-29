@@ -27,7 +27,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from .parse import Fix, Navaid, SiteData, _position, _procedure_code, read_csv
+from .parse import Fix, Navaid, SiteData, _procedure_code, read_airport_places, read_csv
 
 # In nautical miles. The first circle decides the direction, and the second one only confirms it.
 CIRCLE, OUTER_CIRCLE = 40, 60
@@ -73,14 +73,6 @@ class Procedure:
 
 
 # ---- Reading the files ----
-
-def read_airport_places(zip_path: Path) -> dict[str, Place]:
-    """Return where each airport is."""
-    rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
-    # As in read_airports in parse.py, airports come last and so win over heliports with the same identifier.
-    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
-    return {row["ARPT_ID"]: place for row in rows if (place := _position(row))}
-
 
 def point_places(fixes: list[Fix], navaids: list[Navaid]) -> dict[Point, list[Place]]:
     """Return where each fix and navaid is. Several navaids can share a name, so each point has a list."""
