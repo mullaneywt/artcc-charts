@@ -1936,11 +1936,13 @@
   function readInbound() {
     let saved;
     try { saved = JSON.parse(store.get(INBOUND_KEY)); } catch { /* unreadable, so start again */ }
+    // A date cannot be later than 8.64e15, and the page would stop on one that is.
+    const isTime = (value) => Number.isFinite(value) && value >= 0 && value < 8e15;
     const airports = {};
     for (const [id, entry] of Object.entries(saved?.airports ?? {})) {
-      if (airportIn(CENTER, id) && Number.isInteger(entry?.count) && (entry.count > 0 || Number.isFinite(entry.gone))) airports[id] = entry;
+      if (airportIn(CENTER, id) && Number.isInteger(entry?.count) && (entry.count > 0 || isTime(entry.gone))) airports[id] = entry;
     }
-    const time = (value) => Number.isFinite(value) ? value : 0;
+    const time = (value) => isTime(value) ? value : 0;
     return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
   }
   // True if a moment is less than this long ago. Not if it is in the future, which means that the computer's clock changed.
