@@ -140,7 +140,7 @@ to merge. Then do step 1, so that `dev` has it too.
 
 | To change | Edit |
 | --- | --- |
-| A color | `static/style.css`, under "Color schemes". Check Blue, Dark and Light |
+| A color | `static/style.css`, under "Color schemes". Check Blue, Dark and Light. `--on` and `--on-text` are for buttons that are switched on: navy in Light, gray in the others |
 | A size or spacing | `static/style.css`. Change the first number in `calc(...)`, and check all three text sizes |
 | The words of a warning or message, or when it shows | The code that shows it, and `WARNINGS.md` with its picture in `docs/warnings/`, which explain it to visitors |
 | Text on the About page | `templates/about.html` |

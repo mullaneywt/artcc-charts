@@ -41,7 +41,8 @@
   --bar-background: #030712; /* the menu row, airport row and footer */
   --panel-background: #111827; /* the ECHO list, pin rows and panels */
   --page: #1f2937; /* the page itself */
-  --hover: #374151; /* under the mouse, and buttons that are switched on */
+  --hover: #374151; /* under the mouse */
+  --on: var(--hover); --on-text: var(--bright); /* buttons that are switched on, and their text */
 
   /* Lines and text. */
   --line: #4b5563; /* borders */
@@ -83,20 +84,22 @@
   --line: #525252; --text: #d4d4d4; --muted: #a3a3a3; --bright: #fafafa;
   --mark: #e5e5e5; --dau: #737373;
 }
-/* Light: the order is turned around, so --bar-background is the lightest and --bright is black. */
+/* Light: warm cream with navy text, because plain white glares in a dark room. The order is turned around, so
+   --bar-background is the lightest and --bright is the darkest. Whatever is switched on is navy with cream text. */
 [data-colors="light"] {
   color-scheme: light;
-  --bar-background: #ffffff; --panel-background: #f7f7f7; --page: #eeeeee; --hover: #dcdcdc;
-  --line: #a3a3a3; --text: #303030; --muted: #595959; --bright: #0a0a0a;
-  --mark: #404040; --link: #0369a1; --warn: #b91c1c;
-  --class-b: #c81e1e; --class-c: #0369a1; --class-d: #166534;
-  --procedure: #8f5f00;
+  --bar-background: #f6edd9; --panel-background: #f3e8d1; --page: #efe3c8; --hover: #dfd0ad;
+  --line: #a39473; --text: #2b3047; --muted: #5a5443; --bright: #141c38;
+  --mark: #141c38; --link: #0b527f; --warn: #a31919;
+  --on: #141c38; --on-text: #f6edd9;
+  --class-b: #b01c1c; --class-c: #075a8c; --class-d: #17603a;
+  --procedure: #754c00;
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
-  --chart: #cccccc; --chart-on: #b0b0b0; --chart-tint: 0%; --chart-text: #0a0a0a;
-  --chart-edge: 100%; --page-number: #e6e6e6; --page-number-text: #303030;
-  --switch-on: color-mix(in srgb, var(--iap) 28%, #ffffff);
-  --chart-shadow: 3px 3px 5px #00000066;
+  --chart: #dccca5; --chart-on: #c8b483; --chart-tint: 0%; --chart-text: #141c38;
+  --chart-edge: 100%; --page-number: #efe3c8; --page-number-text: #2b3047;
+  --switch-on: var(--on);
+  --chart-shadow: 3px 3px 5px #3d2f0f66;
 }
 /* ==== Text size ====
    Chosen on the Preferences page. Sizes below are for Normal, plus or minus some steps.
@@ -187,7 +190,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 /* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
-#codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+#codes button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
 /* The bars that say the charts have expired, and that pins could not be saved. */
 #expired, #not-saved { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
@@ -278,19 +281,19 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
   font-weight: 500; white-space: nowrap; text-decoration: none;
 }
 #filters button:hover, .switches button:hover, .runways-row button:hover, .title .pages a:hover { color: var(--bright); }
-#filters button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+#filters button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
 /* A line under the ones that are on, as under the open airport, because the colors alone differ little. */
 #filters button[aria-pressed="true"], .switches button[aria-pressed="true"], .runways-row button[aria-pressed="true"], #codes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--mark); }
 /* The kinds of approach (ILS, RNP...), at the right end of the Approaches heading. */
 .switches { margin-left: auto; }
-.switches button[aria-pressed="true"], .runways-row button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }
+.switches button[aria-pressed="true"], .runways-row button[aria-pressed="true"] { background: var(--switch-on); color: var(--on-text); }
 /* The wheel that opens the runway settings, at the very end of the Approaches heading. */
 .wheel { display: grid; place-items: center; align-self: stretch; min-width: 24px; min-height: 24px; margin-left: auto; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); }
 .switches + .wheel { margin-left: -4px; } /* as close as the switches are to each other */
 .wheel svg { width: 15px; height: 15px; fill: none; stroke: currentColor; }
 .wheel:hover, .wheel[aria-expanded="true"] { color: var(--bright); }
 .wheel[aria-expanded="true"] { background: var(--hover); }
-.wheel.some-off { background: var(--switch-on); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.wheel.some-off { background: var(--switch-on); color: var(--on-text); box-shadow: inset 0 -2px var(--mark); }
 /* Its panel, below the heading: a line with All and None, then the runways. */
 .runways { margin-bottom: calc(8px + 2 * var(--step)); padding: 5px 7px 7px; border: 1px solid var(--line); background: var(--panel-background); font-size: calc(13px + var(--step)); }
 .runways-top { display: flex; gap: 6px; margin-bottom: 4px; }
@@ -432,7 +435,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .wake-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; font-size: calc(13px + var(--step)); }
 .wake-tabs button { min-height: 26px; padding: 0 7px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); }
 .wake-tabs button:hover { color: var(--bright); }
-.wake-tabs button[aria-pressed="true"] { background: var(--hover); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.wake-tabs button[aria-pressed="true"] { background: var(--on); color: var(--on-text); box-shadow: inset 0 -2px var(--mark); }
 .wake-table caption { padding-bottom: 6px; text-align: left; font-family: var(--words); color: var(--muted); }
 .wake-table caption b { display: block; color: var(--bright); }
 .wake-table :is(td, th) { padding: 3px 2px; }
@@ -441,13 +444,13 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .wake-table th small { font-family: var(--words); color: var(--muted); }
 /* The row and column of the two aircraft picked, and the cell where they meet. */
 .wake-table .near { background: var(--page); }
-.wake-table .picked { background: var(--switch-on); color: var(--bright); font-weight: 700; }
+.wake-table .picked { background: var(--switch-on); color: var(--on-text); font-weight: 700; }
 
 /* ==== Session ====
    The button beside the search, and the window behind it. The active runways are in the airport row. */
 #session-button { height: calc(34px + 2 * var(--step)); margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); background: var(--page); white-space: nowrap; }
-#session-button:hover, #session-button.on { background: var(--hover); color: var(--bright); }
-#session-button.on { overflow: hidden; max-width: 320px; text-overflow: ellipsis; box-shadow: inset 0 -2px var(--mark); }
+#session-button:hover { background: var(--hover); color: var(--bright); }
+#session-button.on { background: var(--on); color: var(--on-text); overflow: hidden; max-width: 320px; text-overflow: ellipsis; box-shadow: inset 0 -2px var(--mark); }
 #session-button small { font-size: calc(13px + var(--step)); }
 #session-button b, .position b, .airport-line b, .direction { font-family: var(--codes); }
 /* The link to the window in the panel of the wheel. */
@@ -471,7 +474,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #session-towers:empty { display: none; }
 .position, #session-tower-form button { min-height: 30px; padding: 3px 10px; border: 1px solid var(--line); background: var(--bar-background); }
 .position:hover, #session-tower-form button:hover { background: var(--page); color: var(--bright); }
-.position[aria-pressed="true"] { background: var(--hover); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.position[aria-pressed="true"] { background: var(--on); color: var(--on-text); box-shadow: inset 0 -2px var(--mark); }
 #session-tower { width: 175px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 0; background: var(--page); }
 #session-tower::placeholder { color: var(--muted); opacity: 1; }
 #session-tower:placeholder-shown + button { display: none; } /* Add shows once something is typed */
@@ -500,7 +503,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .direction button:first-child { display: grid; place-items: center; min-width: 30px; margin-left: 0; background: var(--page); color: var(--text); }
 .direction svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .direction button:hover { background: var(--hover); color: var(--bright); }
-.direction button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
+.direction button[aria-pressed="true"] { background: var(--switch-on); color: var(--on-text); box-shadow: inset 0 -2px var(--mark); }
 .direction button:focus-visible { position: relative; z-index: 1; } /* keeps the outline above the next button */
 #session .off-note { margin: 10px 0 0; }
 #session .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; padding: 9px 16px; border-top: 1px solid var(--line); background: var(--bar-background); font-size: calc(13px + var(--step)); }
@@ -518,7 +521,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 /* The "Dark chart" button and the "Open at FAA" link, at the right end. */
 #dark-chart-button { margin-left: auto; padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
 #dark-chart-button:hover { color: var(--bright); }
-#dark-chart-button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+#dark-chart-button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
 #dark-chart-button[hidden] + .at-faa { margin-left: auto; }
 #viewer .title.missing .at-faa { margin-left: auto; }
 #viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
@@ -642,10 +645,11 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .choice-row { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); background: var(--bar-background); font-size: calc(15px + var(--step)); }
 .choice-row span { display: block; padding: calc(4px + var(--step)) calc(13px + var(--step)); color: var(--muted); cursor: pointer; white-space: nowrap; }
 .choice-row span:hover { color: var(--bright); }
-.choice-row input:checked + span { background: var(--hover); color: var(--bright); }
+.choice-row input:checked + span { background: var(--on); color: var(--on-text); }
 /* A choice that has no effect now, because another setting is off. */
 .choice-row:has(input:disabled) { opacity: 0.5; }
 .choice-row input:disabled + span { color: var(--muted); cursor: default; }
+[data-colors="light"] .choice-row input:disabled:checked + span { color: var(--on-text); } /* gray on navy would be hard to read */
 .choice-row.many { flex-wrap: wrap; max-width: 100%; }
 /* The tiles to pick the centers in the menu, and the kinds of approach. */
 .centers { display: grid; gap: calc(8px + 2 * var(--step)); grid-template-columns: repeat(auto-fill, minmax(calc(178px + 20 * var(--step)), 1fr)); }
