@@ -11,7 +11,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions of its runways, for the same window
-                              window.BOUNDARIES.ZDV: its area, for the row of inbound airports
+                              window.BOUNDARIES.ZDV: its area, for the inbound aircraft in the airport row
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)

@@ -41,14 +41,17 @@
 {% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
-{# Airports in Class B, C and D, then the ECHO button if there are others. #}
+{# Airports in Class B, C and D, then the ECHO button if there are others. app.js adds the active runways and the
+   inbound aircraft behind each code, and ECHO airports that are pinned, recent, in the session or have an inbound. #}
 {% for a in main_airports %}
     <button class="tab class-{{ a.airspace_class|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
-    <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports"></span>
+    <span id="echo-recent" role="group" aria-label="ECHO airports in use"></span>
     <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
 {% endif %}
+    {# When VATSIM last gave the numbers of inbound aircraft, while those are switched on. #}
+    <span id="inbound-note" hidden></span>
   </nav>
   {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
@@ -58,19 +61,6 @@
 {% for a in echo_airports %}
     <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
-  </div>
-  {# Shown while a session runs: the active runways of its airports. #}
-  <div class="bar" id="session-row" role="group" aria-label="Session" hidden>
-    <span><b id="session-name"></b> active:</span>
-    <span id="session-active"></span>
-    <button class="text-button" id="session-change">Change</button>
-    <button class="text-button" id="session-end">End session</button>
-  </div>
-  {# Shown while the session includes the center, if switched on in Preferences or the session window: airports with inbound aircraft. #}
-  <div class="bar" id="inbound-row" role="group" aria-label="Airports with inbound aircraft" hidden>
-    <span><b>{{ center }}</b> inbound:</span>
-    <span id="inbound-airports"></span>
-    <span id="inbound-note"></span>
   </div>
   <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
   <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
@@ -142,7 +132,7 @@
     <div class="split" id="session-inbound">
       <div>
         <h3 id="session-inbound-title">Inbound airports</h3>
-        <p class="hint">Lists the airports that VATSIM aircraft in {{ center }} are flying to, in a row at the top. When on, your browser asks VATSIM every 3 minutes. Also in Preferences.</p>
+        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport, in the airport row, and dims the airports without any. When on, your browser asks VATSIM every 3 minutes. Also in Preferences.</p>
         <p class="hint" id="session-inbound-note" role="status"></p>
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">
@@ -156,6 +146,7 @@
     <div id="session-airports"></div>
   </div>
   <div class="foot">
+    <button class="action" id="session-end" hidden>End session</button>
     <span>Kept for 12 hours. An airport with nothing picked shows every runway.</span>
     <button class="action" id="session-cancel">Cancel</button>
     <button class="action" id="session-start">Start session</button>

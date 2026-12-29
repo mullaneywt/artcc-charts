@@ -49,7 +49,7 @@ from .cycle import Cycle
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 # The files from faa_files() that a site can be built without. Charts matter more than positions, the map, directions
-# and the row of airports with inbound aircraft.
+# and the inbound aircraft in the airport row.
 OPTIONAL_FILES = {"control", "boundaries", "navaids", "fixes", "arrivals", "departures"}
 # No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
 MAX_BYTES = 200_000_000

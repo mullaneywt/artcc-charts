@@ -1,4 +1,4 @@
-"""The areas of the centers, for the row of airports with inbound aircraft."""
+"""The areas of the centers, for the inbound aircraft in the airport row."""
 
 import contextlib
 import io

@@ -30,14 +30,15 @@ flying or air traffic control.
   active runways of all their airports in one place. Clicking an arrow picks every runway in that
   direction. The runways that best match the wind in VATSIM's METAR are picked for you, with the wind
   shown, and you can change them before you start. With calm, light (under 5 knots) or variable wind, or
-  without a recent METAR, every runway stays on. So they do if the wind favors a runway without an approach. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
-  hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
+  without a recent METAR, every runway stays on. So they do if the wind favors a runway without an approach. The row of airports then shows the active runways behind each code, and no
+  runways where every one is on. A session lasts 12 hours. To change or end it, click the same button, which now has its name. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
 - **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
-  such as ZDV. A row at the top then lists the airports of that center that VATSIM aircraft inside it are flying to,
-  with how many there are. It is checked every 3 minutes. Aircraft on the ground do not count, and an airport leaves the row
-  5 minutes after its last one landed or disconnected. It goes by the destination in the flight plan.
+  such as ZDV. The row of airports then shows in brackets how many VATSIM aircraft inside that center are flying to each
+  one, and airports without any are dimmer. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
+  row while they have an inbound. It is checked every 3 minutes. Aircraft on the ground do not count, and the number goes
+  5 minutes after the last one landed or disconnected. It goes by the destination in the flight plan.
 - **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
   comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector

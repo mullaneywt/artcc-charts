@@ -152,7 +152,7 @@ def check_metars() -> list[str]:
 
 
 def check_feed() -> list[str]:
-    """Look for what the row of inbound airports reads about each aircraft online."""
+    """Look for what the inbound aircraft in the airport row need from each aircraft online."""
     headers, content = ask(FEED_URL)
     found = [] if is_readable(headers) else ["no longer lets other websites read it"]
     try:
