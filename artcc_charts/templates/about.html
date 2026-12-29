@@ -27,17 +27,20 @@
 <div><h2>Single-ARTCC sites</h2><p>{% for center in extra_sites %}<a href="{{ center|lower }}/">{{ center }} {{ centers[center] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p></div>
 {% endif %}
 <div><h2>Charts</h2><p>The charts are the FAA's own, {{ 'saved in this offline copy from' if offline else 'opened from' }} the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. Do not use the charts for real-world flying or air traffic control.</p></div>
+<div><h2>Tools</h2><p>The <a href="map.html">VOR and fix map</a> shows where a VOR or fix is, on satellite, world, VFR sectional and IFR enroute maps.</p></div>
 {# Where everything on the site comes from. README.md has the same list for visitors, and MAINTAINING.md
    one with the addresses. Change all three together. #}
 <div><h2>Data sources</h2><ul>
 <li><b>Airports, ARTCCs, airspace classes, approach controls and runway directions:</b> the FAA's <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">chart index</a> and <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/">airport data (NASR)</a>, with a few changes made by hand.</li>
 <li><b>Wind and altimeter beside the airport name, and the wind in Set up session:</b> <a href="https://vatsim.net/">VATSIM</a>'s METAR service.</li>
 <li><b>METAR and TAF behind the windsock:</b> the National Weather Service's <a href="https://aviationweather.gov/">Aviation Weather Center</a>.</li>
+<li><b>VORs and fixes on the map:</b> the same FAA airport data.</li>
+<li><b>Maps:</b> the FAA's sectional and enroute charts, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (World) and the US Geological Survey's <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">National Map</a> (Satellite). Drawn with <a href="https://leafletjs.com/">Leaflet</a>.</li>
 <li><b>Zulu clock:</b> {{ "your device's own clock in this offline copy" if offline else "the web server this site is on" }}.</li>
 </ul></div>
 <div><h2>Your settings</h2><p>Pins, recent charts and preferences are saved only in your own browser. Change or clear them in <a href="preferences.html">Preferences</a>.</p></div>
 {% if not offline %}
-<div><h2>Privacy</h2><p>This site has no accounts, cookies, ads or visitor counting. Your browser loads the pages from GitHub and each chart you open from the FAA, so both can see your network address, and the FAA which charts you open. The windsock beside an airport opens its weather from <a href="https://aviationweather.gov/">aviationweather.gov</a>, which then sees the same. The wind and altimeter come from VATSIM, which can see your network address and which airports you open or set up a session for.</p></div>
+<div><h2>Privacy</h2><p>This site has no accounts, cookies, ads or visitor counting. Your browser loads the pages from GitHub and each chart you open from the FAA, so both can see your network address, and the FAA which charts you open. The windsock beside an airport opens its weather from <a href="https://aviationweather.gov/">aviationweather.gov</a>, which then sees the same. The wind and altimeter come from VATSIM, which can see your network address and which airports you open or set up a session for. The VOR and fix map loads its pictures from the owner of the map you choose: OpenStreetMap, the US Geological Survey, or the FAA through ArcGIS. They can see your network address and the area you look at.</p></div>
 {% endif %}
 <div><h2>Credits</h2><p>Inspired by the <a href="https://charts.oakartcc.org/">Oakland ARTCC charts site</a>, which is built with the <a href="https://github.com/vzoa/charts-site-generator">charts site generator</a> created by Ken Greim. {{ site_name }} is a separate project. It is not affiliated with or endorsed by its author or Oakland ARTCC.</p></div>
 <div><h2>Contact</h2><p><a href="https://github.com/mullaneywt/artcc-charts/issues">Report a problem on GitHub</a></p></div>

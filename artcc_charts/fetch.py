@@ -1,11 +1,15 @@
 """Download FAA files, keeping copies so that a repeat run only asks whether they changed.
 
-fetch_cycle() is the way in for a normal build. It gets four files:
+fetch_cycle() is the way in for a normal build. It gets six files:
 
     metafile.xml   The chart index: every airport, its charts and their PDF names
     apt.zip        Airport facts. We use the responsible center, the kind of tower and the direction of runways
     cls_arsp.zip   Which airports are in Class B, C or D airspace
-    atc.zip        Which approach control works each airport. The site can do without this one
+    atc.zip        Which approach control works each airport
+    nav.zip        VORs and other navaids, for the map
+    fix.zip        Fixes, for the map
+
+The site can do without the last three.
 
 How a repeat download is avoided: each saved file is given the date the FAA last changed it. The
 next request sends that date back as If-Modified-Since, and the FAA answers 304 (not modified),
@@ -41,8 +45,8 @@ from .cycle import Cycle
 # How the script names itself to the FAA, and how often it tries a failed download.
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
-# The files from faa_files() that a site can be built without. Charts matter more than the list of positions.
-OPTIONAL_FILES = {"control"}
+# The files from faa_files() that a site can be built without. Charts matter more than positions and the map.
+OPTIONAL_FILES = {"control", "navaids", "fixes"}
 # No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
 MAX_BYTES = 200_000_000
 MAX_DRAIN_BYTES = 1_000_000
@@ -441,7 +445,7 @@ def reject_wrong_file(path: Path) -> None:
 
 
 def faa_files(cycle: Cycle, cache: Path) -> dict[str, tuple[str, Path]]:
-    """Return the address of each of a cycle's four FAA files, and where its copy is kept."""
+    """Return the address of each of a cycle's six FAA files, and where its copy is kept."""
     folder = cache / cycle.id
     # The airport files are named after the first day of the cycle, such as 26_Nov_2026.
     date = f"{cycle.start:%d_%b_%Y}"
@@ -450,6 +454,8 @@ def faa_files(cycle: Cycle, cache: Path) -> dict[str, tuple[str, Path]]:
         "airports": (NASR_URL.format(date=date, group="APT"), folder / "apt.zip"),
         "airspace": (NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
         "control": (NASR_URL.format(date=date, group="ATC"), folder / "atc.zip"),
+        "navaids": (NASR_URL.format(date=date, group="NAV"), folder / "nav.zip"),
+        "fixes": (NASR_URL.format(date=date, group="FIX"), folder / "fix.zip"),
     }
 
 

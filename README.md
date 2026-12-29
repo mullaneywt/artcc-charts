@@ -68,6 +68,9 @@ A few more things:
   <https://mullaneywt.github.io/artcc-charts/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
+- The [VOR and fix map](https://mullaneywt.github.io/artcc-charts/map.html) finds a VOR by its name or code, or a fix by
+  its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
+  chart. Add one to the address to open with it, such as `map.html#BAYLR`.
 - **Preferences**, at the bottom of every page, has the colors, the text size, the airport
   codes, the charts to show first and the ARTCC menu.
 
@@ -84,6 +87,8 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
 | Each airport's ARTCC, airspace class, approach control and runway directions | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
+| VORs and fixes on the map | The same FAA airport data |
+| The maps | The FAA's sectional and enroute charts, [OpenStreetMap](https://www.openstreetmap.org/copyright) (World) and the US Geological Survey's [National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) (Satellite) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
 | Zulu clock | The web server the site is on |
 
