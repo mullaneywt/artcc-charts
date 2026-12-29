@@ -139,6 +139,7 @@ def _add_policy(page: str, maps: bool = False) -> str:
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
     faa = _origin(CHART_BASE)
+    old_address = f" {_origin(MOVER_URL)}" if MOVER_URL else ""
     # dict.fromkeys leaves out repeats and keeps the order.
     pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
     # The aircraft lookup shows photos from Wikimedia Commons.
@@ -157,8 +158,8 @@ def _add_policy(page: str, maps: bool = False) -> str:
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
         # for the wind and altimeter (askWind in static/app.js) and for the aircraft online (askInbound there).
         # The aircraft lookup asks Wikimedia Commons who took a photo. The last one is the old address of this site,
-        # which head.html asks once for what was saved there.
-        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts} {_origin(MOVER_URL)}",
+        # which head.html asks once for what was saved there, if MOVER_URL is set.
+        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts}{old_address}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",

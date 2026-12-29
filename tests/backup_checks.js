@@ -200,6 +200,16 @@ const TESTS = {
     for (const wrong of ["", "[]", "null", "{oops"]) assert.equal(site.bringOver(wrong, []), false);
     assert.equal(site.localStorage["artcc.colors"], "blue");
   },
+  "pins and recent charts of both addresses are put together"() {
+    const site = open({ "artcc.pins": JSON.stringify([pin({ airport: "COS" })]), "artcc.echo.ZDV": '["9V5"]', "artcc.colors": "blue", "artcc.recent": "{oops" });
+    const text = JSON.stringify({ pins: JSON.stringify([pin()]), "echo.ZDV": '["LMO"]', colors: "light", recent: JSON.stringify([pin({ opened: 5, added: 4 })]) });
+    assert.equal(site.bringOver(text, ["pins", "echo.ZDV", "colors", "recent"]), true);
+    const saved = (name) => JSON.parse(site.localStorage[`artcc.${name}`]);
+    assert.deepEqual(saved("pins").map((each) => each.airport), ["DEN", "COS"]);
+    assert.deepEqual(saved("echo.ZDV"), ["9V5", "LMO"]);
+    assert.equal(saved("recent").length, 1); // the damaged one here does not stand in the way
+    assert.equal(site.localStorage["artcc.colors"], "blue");
+  },
   "nothing saved gives no backup"() {
     assert.equal(open(LEFT_ALONE).make(), undefined);
   },

@@ -238,15 +238,24 @@ const setUpBackups = (choices, kinds) => {
 
   // ---- Moving from the old address ----
   // Saves what the old address of the site had, given as { name: stored text } in JSON. Names in "kept" were saved here
-  // before, and stay as they are. The text is checked like a backup, but one damaged value does not stop the others.
-  // True if it worked.
+  // before the visitor came back from there. Those settings stay as they are, but pins and recent charts of both
+  // places are put together. app.js counts one that is there twice once. The text is checked like a backup, but one
+  // damaged value does not stop the others. True if it worked.
   function bringOver(text, kept) {
     let old;
     try { old = JSON.parse(text); } catch { return false; }
     if (!isObject(old)) return false;
     const values = new Map(clean(Object.entries(old).filter(([name, stored]) => typeof stored === "string" && ruleFor(name)))
       .map(([name, value]) => [name, ruleFor(name).json ? JSON.stringify(value) : value]));
-    for (const [name, stored] of savedNow()) if (kept.includes(name)) values.set(name, stored);
+    const now = savedNow();
+    for (const [name, value] of clean([...now])) {
+      if (!kept.includes(name)) continue;
+      const isBoth = values.has(name) && /^(pins$|recent$|echo\.|echo-pins\.)/.test(name);
+      if (!isBoth) { values.set(name, now.get(name)); continue; }
+      const before = JSON.parse(values.get(name));
+      // The last pins count, and the first of the others.
+      values.set(name, JSON.stringify(name === "pins" ? [...before, ...value] : [...value, ...before]));
+    }
     return restore(values);
   }
 

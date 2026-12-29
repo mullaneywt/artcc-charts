@@ -4,7 +4,7 @@ import re
 import unittest
 
 from artcc_charts import render
-from artcc_charts.config import MOVER_URL, SITE_URL
+from artcc_charts.config import SITE_URL
 
 STATIC = render.HERE / "static"
 
@@ -70,7 +70,6 @@ class MoveTest(unittest.TestCase):
         """The old page sends data only to the site's own address, and pages ask for it only there."""
         old = (render.HERE.parent / "old-address" / "index.html").read_text(encoding="utf-8")
         self.assertIn(f'NEW_SITE = "{SITE_URL}"', old)
-        self.assertIn(f"stays at the site's old address, {MOVER_URL}.", old)
         self.assertIn('"preferences.html#moved=" + asked[4] + "."', old)
         self.assertIn(r"/^#moved=([0-9a-f]{32})\.", (STATIC / "preferences.js").read_text(encoding="utf-8"))
 

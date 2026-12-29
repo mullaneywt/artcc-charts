@@ -213,7 +213,7 @@ class ParseTest(unittest.TestCase):
             # Only pages with the tools may load the photos of the aircraft lookup.
             if 'src="tools.js' in text:
                 tiles = " https://commons.wikimedia.org"
-            self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles} https://mullaneywt.github.io;", policy)
+            self.assertIn(f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{tiles};", policy)
             others = " https://tile.openstreetmap.org https://basemap.nationalmap.gov https://tiles.arcgis.com" if on_map else ""
             if 'src="tools.js' in text:
                 others = " https://upload.wikimedia.org https://thumb.wikimedia.org"
@@ -228,6 +228,19 @@ class ParseTest(unittest.TestCase):
                 self.assertIn(f"'sha256-{b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", policy, page.name)
             # Nothing in a page may need a policy that it does not have.
             self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
+
+    def test_old_address_is_asked_only_when_switched_on(self):
+        """Pages ask the old address for saved data only if config.py names the page there, and then all say so."""
+        data = load(sample.write(self.folder))
+        for number, address in enumerate(("", "https://old.example/move/")):
+            with mock.patch.object(render, "MOVER_URL", address):
+                render.write_site(data, self.folder / f"site{number}")
+            for page in sorted((self.folder / f"site{number}").rglob("*.html")):
+                text = page.read_text(encoding="utf-8")
+                self.assertEqual(f'fetch("{address}"' in text, bool(address), page.name)
+                self.assertEqual(" https://old.example;" in text, bool(address), page.name)
+            about = (self.folder / f"site{number}" / "about.html").read_text(encoding="utf-8")
+            self.assertEqual("old address, mullaneywt.github.io" in about, bool(address))
 
     def test_pages_and_files_carry_the_same_version(self):
         """A page asks for its files by the build's version, which changes with the data and the scripts."""

@@ -61,7 +61,7 @@ function checkVersion() {
   } catch (e) { return; }
   location.reload();
 }
-{% if not offline %}
+{% if mover_url and not offline %}
 // The site was at mullaneywt.github.io/artcc-charts/ until it got its own address, and what a browser saved there
 // can only be read by a page there. So the first visit to the new address goes there and back once, in a moment:
 //   1. This script asks whether the page at the old address (old-address/index.html) answers. If not, nothing happens.
@@ -73,7 +73,7 @@ function checkVersion() {
   var names;
   try {
     if (localStorage.getItem(STORAGE_PREFIX + "moved") || sessionStorage.getItem(STORAGE_PREFIX + "moving")) return;
-    // What was saved here before this page saved anything itself. The old data does not replace it.
+    // What was saved here before this page saved anything itself. The old data does not replace it (bringOver in backup.js).
     names = Object.keys(localStorage).filter(function (key) { return key.indexOf(STORAGE_PREFIX) === 0; })
       .map(function (key) { return key.slice(STORAGE_PREFIX.length); });
   } catch (e) { return; }
