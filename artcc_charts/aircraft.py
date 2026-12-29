@@ -1,7 +1,8 @@
-"""Read aircraft.csv, the list behind the aircraft lookup and the wake separation tool.
+"""Read aircraft.csv, the list behind the aircraft lookup and the wake separation tool, and aircraft-photos.csv.
 
 aircraft.csv is our own file, made from two FAA publications and kept by hand, because the FAA changes them
-about once a year and one is only a PDF. MAINTAINING.md says how to update it.
+about once a year and one is only a PDF. MAINTAINING.md says how to update it. aircraft-photos.csv, also ours,
+names the photo of each common aircraft on Wikimedia Commons.
 """
 
 from __future__ import annotations
@@ -58,3 +59,28 @@ def read_aircraft(path: Path) -> list[list]:
                 raise RuntimeError(f"{where}: {aircraft[0]} is listed twice")
             found[aircraft[0]] = aircraft
     return list(found.values())
+
+
+def read_photos(path: Path, codes: set[str]) -> dict[str, str]:
+    """Read which photo on Wikimedia Commons shows each aircraft: {"B738": "Boeing 737-800.jpg", ...}.
+
+    The site has only the names. The visitor's browser gets the photo and its credit from Commons. See photoOf
+    in static/aircraft.js. "codes" are the aircraft we have, because a photo of another one is a typing mistake.
+    """
+    with path.open(encoding="utf-8", newline="") as file:
+        reader = csv.reader(file)
+        if next(reader, None) != ["code", "file"]:
+            raise RuntimeError(f"{path.name}: the first line must be code,file")
+        found: dict[str, str] = {}
+        for row in reader:
+            where = f"{path.name}, line {reader.line_num}"
+            if len(row) != 2:
+                raise RuntimeError(f"{where}: needs 2 parts, with quotes around a file name that has commas")
+            code, name = row
+            if code not in codes or code in found:
+                raise RuntimeError(f"{where}: {code!r} is not in aircraft.csv, or is listed twice")
+            # Commons does not allow these signs in a name. "|" would also ask for a second file.
+            if not re.fullmatch(r"[^|#<>\[\]{}\x00-\x1f]+\.(jpe?g|png)", name, re.IGNORECASE):
+                raise RuntimeError(f"{where}: {name!r} is not the name of a photo, such as Example.jpg")
+            found[code] = name
+    return found

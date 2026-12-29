@@ -16,7 +16,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
     python -m unittest                                    # all tests, no network needed
     python -m unittest tests.test_build                   # one file
     python -m unittest tests.test_build.CycleTest.test_known_cycles
-    python -m artcc_charts.check_formats                  # do the FAA's files still look as expected? Needs network
+    python -m artcc_charts.check_formats                  # do the site's sources still look as expected? Needs network
     python -m artcc_charts --centers ZDV --force          # quick build of one center, into site/
     python -m artcc_charts --force                        # all centers, plus the ZDV site in site/zdv/
 
@@ -49,6 +49,7 @@ it, and the publish workflow reads it from the live site.
 `boundaries.py` adds the area of each center, for the row of inbound airports. A build works without it.
 `directions.py` adds which side of the airport each arrival and departure serves (NE). A build works without it.
 
+`aircraft-photos.csv` names photos on Wikimedia Commons. `aircraft.js` asks for one, with its credit, when an aircraft is opened.
 `aircraft.csv` and `WAKE_TABLES` in `static/wake.js` hold FAA data that does not follow the cycle. They are
 updated by hand (see MAINTAINING.md). `tools.js` loads the tools' files only when a tool is opened.
 
@@ -59,12 +60,13 @@ In the browser, a center page such as `ZDV.html` loads, in order, the script ins
 plain scripts that share globals, not modules. Data comes as script files, and `fetch()` is not used,
 because the site must also work opened from a folder.
 `map.html` is a page of its own, the VOR and fix map, with `data/map.js`, `leaflet.js` (an unchanged copy of Leaflet, never edit it) and `map.js`.
-It is the only page that may load pictures from other websites (`MAP_LAYERS` in `config.py`).
+Only this page may load maps from other websites (`MAP_LAYERS` in `config.py`).
 The exceptions are `clock.js`, which asks our own server for the time and falls back to the computer's clock,
 and VATSIM's data in `app.js`: the METARs (the wind beside an airport, and the runways that `Set up session` picks),
 which are left out when it does not answer, and the aircraft online (the row of inbound airports), which must not be
 asked for unless the preference is on and the session includes the center.
-`map.js` asks for the date of the FAA's maps in the same way.
+`map.js` asks for the date of the FAA's maps in the same way,
+and `aircraft.js` asks Wikimedia Commons for a photo.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
 function rebuilds that part of the page from scratch.
@@ -83,7 +85,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`.
 - **Data files are read by position**, such as `[type, name, pdf]`, or `[type, name, pdf, "NE"]` for an arrival or departure with a direction. Change `render.py` and the JavaScript together.
 - **Approach kinds** are repeated in `app.js`, `preferences.js` and `preferences.html`, and must agree.
-- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs and data feed, on `map.html` the maps, and
+- **Content-Security-Policy.** `_add_policy` in `render.py` allows only our own files, FAA charts, the weather page, VATSIM's METARs and data feed, on `map.html` the maps, on pages with the tools the photos of Wikimedia Commons, and
   scripts inside the templates, by hash. It finds only plain `<script>` tags without attributes. Inline
   handlers such as `onclick="..."` are blocked, and a new outside source must be added there.
 - **Script files load early.** Chrome stops looking ahead in a page at the policy tag, so `_add_preloads` in
@@ -91,7 +93,8 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   written exactly like that. Without the lines the scripts load one after another, about three times slower.
 - **The FAA changes its formats.** `check_formats.py` lists what we rely on in its files, and runs daily on
   GitHub. When the site starts to use another file, column or pattern in a chart name, add it there. Its
-  name patterns are copies of those in `app.js`, and a test compares them.
+  name patterns are copies of those in `app.js`, and a test compares them. `check_others.py` does the same
+  for every other source (VATSIM, the weather page, the maps, Wikimedia Commons, the FAA's orders). Add a new one to `SOURCES`.
 - **FAA text is untrusted.** `parse.py` cleans it, Jinja escapes it, and the JavaScript adds it with
   `make()` or `textContent`, never `innerHTML`.
 - **Failed checks.** Find out what changed in the FAA's data before loosening a limit in `config.py`.

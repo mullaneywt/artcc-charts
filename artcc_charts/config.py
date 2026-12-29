@@ -96,6 +96,11 @@ CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
 
+# Wikimedia Commons, which has the photos of the aircraft lookup (aircraft-photos.csv). The pages ask the first address
+# about a photo (fetchPhoto in static/aircraft.js), and get the picture itself from one of the others.
+COMMONS_URL = "https://commons.wikimedia.org/w/api.php"
+PHOTO_HOSTS = ["https://upload.wikimedia.org", "https://thumb.wikimedia.org"]
+
 # The FAA's own chart tiles, which the FAA replaces when a new edition of the charts comes out, every 56 days.
 FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"
 # The maps to choose from on the VOR and fix map (map.html), in the order of the buttons. Each line has:
@@ -107,7 +112,7 @@ FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/service
 #      350 miles wide, and 9 about 170. After that, the map stays at the zoom the visitor picked.
 #   6. Whose map it is, and a page about it. This must stay visible on the map.
 # None needs a key or an account. OpenStreetMap's rules are at https://operations.osmfoundation.org/policies/tiles/.
-# render.py lets map.html load pictures from these servers, and check_formats.py tries the FAA's every day.
+# render.py lets map.html load pictures from these servers, and check_others.py tries each one daily or weekly.
 MAP_LAYERS = [
     ("street", "World", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 2, 19, 8,
      "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),

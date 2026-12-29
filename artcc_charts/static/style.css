@@ -383,6 +383,11 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .matches small { color: var(--muted); white-space: nowrap; }
 .matches b, #tool-body h3 b, .wake-line b, .wake-table { font-family: var(--codes); }
 /* The facts of an aircraft: names on the left, values on the right. */
+/* The photo of an aircraft: beside the facts, or above them when the window is narrow. */
+.aircraft-photo { float: right; width: min(300px, 45%); margin: 0 0 10px 18px; }
+.aircraft-photo img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+.aircraft-photo figcaption { padding-top: 4px; color: var(--muted); font-size: calc(12px + var(--step)); overflow-wrap: anywhere; }
+@media (max-width: 700px) { .aircraft-photo { float: none; width: 100%; max-width: 420px; margin-left: 0; } }
 #tool-body dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 18px; margin: 0; }
 #tool-body dt, #tool-body dd { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--hover); }
 #tool-body dt { color: var(--muted); }
