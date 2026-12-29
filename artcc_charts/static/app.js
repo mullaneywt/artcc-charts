@@ -1375,6 +1375,7 @@
   //   runways    by airport, the runways that the visitor picked: { DEN: ["16L", "16R"] }. None means that all are on
   //   winds      by airport, what the wind says, from readWind. Empty until VATSIM has answered
   //   kept       airports whose runways the wind leaves alone, because the session that is running has them
+  //   inbound    "on" or "off" once the visitor picked one for the row of inbound airports. Until then, what is stored counts
   let draft = { positions: [], runways: {}, winds: {}, kept: [] };
 
   const towerOf = (position) => position.endsWith(TOWER) ? position.slice(0, -TOWER.length) : undefined;
@@ -1612,7 +1613,20 @@
     askSessionWinds(withChoice);
     // Nobody can start before seeing which runways the wind picked.
     byId("session-start").disabled = !draft.positions.length || isAskingWind();
+    drawInboundChoice();
     if (focus) sessionWindow.querySelector(focus)?.focus(options);
+  }
+
+  // The switch for the row of inbound airports, the same setting as on the Preferences page. The row needs the center
+  // itself, so the window says so when it is switched on without it.
+  function drawInboundChoice() {
+    const choice = draft.inbound ?? inboundSetting();
+    for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) input.checked = input.value === choice;
+    byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !draft.positions.includes(CENTER)
+      ? `Pick ${CENTER} above too. The row shows only while you work the center.` : "";
+  }
+  for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) {
+    input.onchange = () => { draft.inbound = input.value; drawInboundChoice(); };
   }
 
   // Adds the tower typed in the box, by its FAA or ICAO code. False if the center has no such airport.
@@ -1654,6 +1668,7 @@
       storeRunwaysOff(airport, off, expires);
     }
     store.set(SESSION_KEY, JSON.stringify({ positions: draft.positions, expires }));
+    if (draft.inbound) store.set(INBOUND_ON_KEY, draft.inbound);
     closeSession();
     drawCharts();
     drawSessionRow();
@@ -1731,7 +1746,8 @@
 
   // ---- Inbound airports ----
   // While the session includes the center itself, a row lists the airports of this center that aircraft on
-  // VATSIM are flying to, with how many there are. It is off until someone switches it on in Preferences.
+  // VATSIM are flying to, with how many there are. It is off until someone switches it on, in Preferences or in the
+  // session window.
   //
   // VATSIM is asked for the list of everyone online every 3 minutes, and only while the preference is on, the
   // center is in the session and the page is seen. An aircraft counts if it is flying, inside the center,
@@ -1741,9 +1757,9 @@
   // VATSIM again: { asked, checked, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
   // "asked" is when VATSIM was asked last, "checked" when it last answered, and "gone" when an airport's last
   // aircraft was found to have landed or left.
-  const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page
+  const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page or the session window
   const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
-  const INBOUND_AGAIN_MS = 3 * 60 * 1000; // how often to ask. The Preferences and About pages also say 3 minutes
+  const INBOUND_AGAIN_MS = 3 * 60 * 1000; // how often to ask. The session window and the Preferences and About pages also say 3 minutes
   const INBOUND_GONE_MS = 5 * 60 * 1000; // how long an airport stays after its last aircraft. A tooltip also says 5 minutes
   const INBOUND_OLD_MS = 15 * 60 * 1000; // without an answer for this long, the numbers are no longer shown
   const FLYING_KNOTS = 40; // slower than this over the ground is parked, taxiing or landed
@@ -1751,7 +1767,8 @@
   // The area of this center, from artcc_charts/boundaries.py: { areas, outside }. Missing if the FAA's file was.
   const boundary = window.BOUNDARIES?.[CENTER];
 
-  const isInboundOn = () => store.get(INBOUND_ON_KEY) === "on" && Boolean(savedSession()?.positions.includes(CENTER));
+  const inboundSetting = () => store.get(INBOUND_ON_KEY) === "on" ? "on" : "off";
+  const isInboundOn = () => inboundSetting() === "on" && Boolean(savedSession()?.positions.includes(CENTER));
 
   // What is stored, without anything that the page cannot use.
   function readInbound() {

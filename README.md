@@ -34,7 +34,7 @@ flying or air traffic control.
   hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
-- **Inbound airports.** Switch this on in Preferences, and set up a session that includes the center,
+- **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
   such as ZDV. A row at the top then lists the airports of that center that VATSIM aircraft inside it are flying to,
   with how many there are. It is checked every 3 minutes. Aircraft on the ground do not count, and an airport leaves the row
   5 minutes after its last one landed or disconnected. It goes by the destination in the flight plan.

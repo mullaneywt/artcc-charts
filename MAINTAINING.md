@@ -66,7 +66,7 @@ The visitor's browser gets these itself, while the site is in use:
 | --- | --- | --- |
 | Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | `metar.vatsim.net`, VATSIM's METAR service | `askReports` in `static/app.js` |
-| Aircraft online, for the row of airports with inbound aircraft. Only while that is on in Preferences and the session includes the center | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 3 minutes | "Inbound airports" in `static/app.js` |
+| Aircraft online, for the row of airports with inbound aircraft. Only while that is switched on (in Preferences or **Set up session**) and the session includes the center | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 3 minutes | "Inbound airports" in `static/app.js` |
 | METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
 | Pictures of the map: World | `tile.openstreetmap.org`, [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). It must see the name of our site, and its credit must stay visible | `MAP_LAYERS` in `config.py`, `static/map.js` |
 | Pictures of the map: Satellite | `basemap.nationalmap.gov`, the US Geological Survey. The United States only when zoomed in | The same |
@@ -156,7 +156,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
 | How the wind picks runways in **Set up session**, or the 5 knots below which it does not | `readWind` and `CALM_KNOTS` in `static/app.js`, and the text in `README.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
-| The row of inbound airports: how often VATSIM is asked, how long an airport stays after its last aircraft, or the speed below which one counts as landed | The numbers under "Inbound airports" in `static/app.js`, and the texts that say "3 minutes" and "5 minutes" there, in `templates/preferences.html`, `templates/about.html` and `README.md` |
+| The row of inbound airports: how often VATSIM is asked, how long an airport stays after its last aircraft, or the speed below which one counts as landed | The numbers under "Inbound airports" in `static/app.js`, and the texts that say "3 minutes" and "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html` and `README.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | When an arrival or departure shows a direction, such as NE | The numbers at the top of `directions.py`. For how it looks, `.compass` in `static/style.css` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
@@ -227,7 +227,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
-| `artcc.inbound` | `on` or `off`: the row of airports with inbound aircraft. Off when nothing is saved |
+| `artcc.inbound` | `on` or `off`: the row of airports with inbound aircraft. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
 | `artcc.inbound-airports.ZDV` | The numbers in that row, for each center: when VATSIM was asked and when it answered, and for each airport how many aircraft are inbound, or when the last one was gone. Never who is flying |
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |

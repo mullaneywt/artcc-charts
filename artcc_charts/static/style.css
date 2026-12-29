@@ -468,6 +468,12 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .airport-line .who { min-width: 0; }
 .airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
 #session-wind { margin: 4px 0 0; }
+/* The switch for the row of inbound airports, between the positions and the runways. */
+#session-inbound { margin-bottom: 18px; }
+#session-inbound .hint { margin: 2px 0 0; padding: 0; font-size: calc(13px + var(--step)); }
+#session-inbound .choice-row { font-size: calc(14px + var(--step)); }
+#session-inbound-note:empty { display: none; }
+#session #session-inbound-note { color: var(--warn); }
 .airport-line b { display: inline-block; min-width: 42px; font-size: calc(15px + var(--step)); }
 .airport-line .state { justify-self: end; min-height: 24px; line-height: 24px; font-size: calc(13px + var(--step)); }
 .airport-line span.state { color: var(--muted); }
@@ -556,8 +562,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home p a, .facts li a { color: var(--link); }
 /* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
    are still there for the keyboard and for screen readers. */
-.home input[type="radio"], .home .centers input, #layers input { position: absolute; opacity: 0; pointer-events: none; }
-.home input:focus-visible + span, #layers input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
+.home input[type="radio"], .home .centers input, #layers input, #session-inbound input { position: absolute; opacity: 0; pointer-events: none; }
+.home input:focus-visible + span, #layers input:focus-visible + span, #session-inbound input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
 .note { color: var(--muted); font-size: calc(14px + var(--step)); }
 /* Buttons: normal, dangerous, and ones that look like links. */
 .action { padding: calc(6px + 2 * var(--step)) calc(13px + var(--step)); border: 1px solid var(--line); font-size: calc(15px + 2 * var(--step)); white-space: nowrap; }
@@ -756,6 +762,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   /* Easier to hit with a finger. 16px keeps iPhones from zooming in on the box. */
   .direction button { min-width: 38px; height: 38px; }
   .position, #session-tower-form button { min-height: 38px; }
+  #session-inbound .choice-row span { padding-block: 9px; }
   #session-tower { height: 38px; font-size: 16px; }
   .active-airport { min-height: 34px; }
   .chart .set-pin { opacity: 1; right: 0; top: 0; bottom: 0; width: 30px; height: auto; background: none !important; }
