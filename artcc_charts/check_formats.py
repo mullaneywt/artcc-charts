@@ -1,11 +1,14 @@
-"""Check that the FAA's files still look the way this site expects.
+"""Check that the FAA's files, and the site's other sources, still look the way this site expects.
 
     python -m artcc_charts.check_formats
 
 It gets one of each kind of file the site uses (the chart index, the airport, airspace, approach control,
-boundary, navaid, fix and route files, a chart PDF of each type, and a picture of each FAA map) and compares them with the lists below. It takes the coming cycle's files
+boundary, navaid, fix and route files, and a chart PDF of each type) and compares them with the lists below. It takes the coming cycle's files
 where the FAA has posted them, so a change is found before the site needs them, and otherwise the
 current ones. Nothing is built or published.
+
+check_others.py does the same for everything else the site relies on: VATSIM, the weather page, the maps and
+the FAA's orders. This command runs it too.
 
 A normal build has checks of its own (checks.py), which stop it when the data is unusable. This one
 also finds quieter changes, which would leave the site up but with something missing: chart names
@@ -20,7 +23,6 @@ a file in faa_files() in fetch.py, and what it must hold in the lists below.
 from __future__ import annotations
 
 import argparse
-import math
 import re
 import sys
 import urllib.error
@@ -33,7 +35,8 @@ from urllib.parse import urlsplit
 
 from .boundaries import is_inside, read_boundaries
 from .cache_cleanup import prune_old_cycles
-from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS
+from .check_others import NotReached, check_others, read_state, refuses_frames, saved_problems, write_state
+from .config import CENTERS, CHART_BASE, CHART_TYPES
 from .cycle import Cycle
 from .directions import NAVAID_TYPES, direction_of, point_places, read_procedures
 from .fetch import NotAtFAA, _open, download, faa_files, reject_wrong_file
@@ -202,12 +205,10 @@ LATEST_POSTING = timedelta(days=5)
 PDFS_TO_TRY = 3  # of each type. The FAA lists a few charts that it has not posted
 MAX_EXAMPLES = 5  # how many odd values one message shows
 
+FAA_FILES = "The FAA's files"  # what the last result is saved under, beside those of the sources in check_others.py
+
 # How the command ends. Python itself ends with 1 after a crash, which must not pass for "all well".
 FINE, CHANGED, NOT_REACHED = 0, 1, 3
-
-
-class NotReached(RuntimeError):
-    """The FAA's server did not answer, which says nothing about its files."""
 
 
 def _examples(values) -> str:
@@ -497,37 +498,6 @@ def check_fixes(path: Path) -> list[str]:
     return found
 
 
-# ---- The FAA's maps ----
-
-def tile_address(url: str, zoom: int, place: tuple[float, float]) -> str:
-    """Return the address of the picture of a map that shows a place, at a zoom."""
-    latitude, longitude = place
-    size = 2 ** zoom  # the world is this many pictures wide and high
-    x = int((longitude + 180) / 360 * size)
-    y = int((1 - math.asinh(math.tan(math.radians(latitude))) / math.pi) / 2 * size)
-    return url.format(z=zoom, x=x, y=y)
-
-
-def check_maps() -> list[str]:
-    """Open one picture of Denver from each FAA map, and return what is wrong."""
-    found = []
-    for _, name, url, _, _, zoom, *_ in MAP_LAYERS:
-        if not url.startswith(FAA_TILES):
-            continue  # the others are not the FAA's, and their rules ask for no needless requests
-        address = tile_address(url, zoom, KNOWN_NAVAID_PLACE)
-        try:
-            with _open(address) as response:
-                if not response.headers.get("Content-Type", "").lower().startswith("image/"):
-                    found.append(f"the map {name!r} sends something other than pictures: {address}")
-        except urllib.error.HTTPError as error:
-            if error.code >= 500:
-                raise NotReached(f"{address}: {error}") from error
-            found.append(f"the map {name!r} has no picture of Denver: {address}: {error}")
-        except (OSError, HTTPException) as error:
-            raise NotReached(f"{address}: {error}") from error
-    return found
-
-
 # ---- The chart PDFs ----
 
 def check_pdf(url: str) -> str:
@@ -549,7 +519,7 @@ def check_pdf(url: str) -> str:
     if urlsplit(address).netloc != urlsplit(url).netloc:
         return f"was moved to {urlsplit(address).netloc}, from which the pages may not load anything"
     # With any of these, a browser refuses to show the chart inside a page, or saves it as a file.
-    if headers.get("X-Frame-Options") or "frame-ancestors" in headers.get("Content-Security-Policy", "").lower():
+    if refuses_frames(headers):
         return "may no longer be shown inside a page of another website"
     if headers.get("Content-Disposition", "").lower().startswith("attachment"):
         return "is sent as a download, so a page cannot show it"
@@ -579,7 +549,7 @@ def check_pdfs(path: Path, cycle: Cycle) -> list[str]:
 # ---- All of it ----
 
 def check_all(now: datetime, cache: Path) -> list[str]:
-    """Check every kind of file and list what changed. Raises NotReached if the FAA does not answer."""
+    """Check every kind of FAA file and list what changed. Raises NotReached if the FAA does not answer."""
     files, found = get_files(now, cache)
     for name, (cycle, path) in files.items():
         print(f"Checking {path.name} of cycle {cycle.id}")
@@ -619,7 +589,6 @@ def check_all(now: datetime, cache: Path) -> list[str]:
         if with_charts:
             cycle, path = files["metafile"]
             found += check_pdfs(path, cycle)
-        found += check_maps()
     except NotReached:
         if not found:
             raise
@@ -629,29 +598,42 @@ def check_all(now: datetime, cache: Path) -> list[str]:
 def main() -> int:
     """Run the check, print what changed, and return FINE, CHANGED or NOT_REACHED."""
     parser = argparse.ArgumentParser(prog="artcc_charts.check_formats",
-                                     description="Check that the FAA's files still look the way this site expects.")
+                                     description="Check that the FAA's files and the other sources still look the way this site expects.")
     parser.add_argument("--cache", type=Path, default=ROOT / "cache", help="where to keep FAA files")
     parser.add_argument("--report", type=Path, help="also write what changed to this file, one line each")
     args = parser.parse_args()
-    now = datetime.now(timezone.utc)
+    now, cache = datetime.now(timezone.utc), args.cache.resolve()
+    state = read_state(cache)
+    not_reached = ""
     try:
-        found = check_all(now, args.cache.resolve())
+        found = check_all(now, cache)
     except NotReached as error:
         # Usually over by the next day. Shortly before a new cycle there may be no next day, and a
         # server that moved for good would also end up here.
-        if not is_late(now):
-            print(f"NOT CHECKED. The FAA's server could not be reached: {clean(str(error))}", file=sys.stderr)
-            return NOT_REACHED
-        found = [f"the FAA's server could not be reached, and a new cycle starts {Cycle.at(now).end:%Y-%m-%d}: {error}"]
-    prune_old_cycles(args.cache.resolve(), {Cycle.at(now).id, Cycle.at(now).next.id})
-    # Some of this is FAA text, so each message is kept to one printable line.
+        if is_late(now):
+            found = [f"the FAA's server could not be reached, and a new cycle starts {Cycle.at(now).end:%Y-%m-%d}: {error}"]
+        else:
+            not_reached = clean(str(error))
+            # What was wrong before still counts, so that an issue about it stays as it is.
+            found = saved_problems(state.get(FAA_FILES, {}))
+    if not not_reached:
+        state[FAA_FILES] = {"found": found}
+        prune_old_cycles(cache, {Cycle.at(now).id, Cycle.at(now).next.id})
+    # Not +=, which would also change the list in state.
+    found = found + check_others(now, state)
+    write_state(cache, state)
+    # Some of this is text from other websites, so each message is kept to one printable line.
     found = [" ".join("".join(c if c.isprintable() else " " for c in text).split()) for text in found]
     if args.report:
         args.report.write_text("".join(f"{text}\n" for text in found), encoding="utf-8")
+    if not_reached:
+        print(f"NOT CHECKED. The FAA's server could not be reached: {not_reached}", file=sys.stderr)
     if found:
-        print("CHANGED. The FAA's files are not as expected:", *found, sep="\n  ", file=sys.stderr)
+        print("CHANGED. The site's sources are not as expected:", *found, sep="\n  ", file=sys.stderr)
         return CHANGED
-    print("Fine. The FAA's files have everything the site expects.")
+    if not_reached:
+        return NOT_REACHED
+    print("Fine. The sources that answered have everything the site expects.")
     return FINE
 
 

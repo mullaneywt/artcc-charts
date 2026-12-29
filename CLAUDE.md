@@ -16,7 +16,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
     python -m unittest                                    # all tests, no network needed
     python -m unittest tests.test_build                   # one file
     python -m unittest tests.test_build.CycleTest.test_known_cycles
-    python -m artcc_charts.check_formats                  # do the FAA's files still look as expected? Needs network
+    python -m artcc_charts.check_formats                  # do the site's sources still look as expected? Needs network
     python -m artcc_charts --centers ZDV --force          # quick build of one center, into site/
     python -m artcc_charts --force                        # all centers, plus the ZDV site in site/zdv/
 
@@ -90,7 +90,8 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   written exactly like that. Without the lines the scripts load one after another, about three times slower.
 - **The FAA changes its formats.** `check_formats.py` lists what we rely on in its files, and runs daily on
   GitHub. When the site starts to use another file, column or pattern in a chart name, add it there. Its
-  name patterns are copies of those in `app.js`, and a test compares them.
+  name patterns are copies of those in `app.js`, and a test compares them. `check_others.py` does the same
+  for every other source (VATSIM, the weather page, the maps, the FAA's orders). Add a new one to `SOURCES`.
 - **FAA text is untrusted.** `parse.py` cleans it, Jinja escapes it, and the JavaScript adds it with
   `make()` or `textContent`, never `innerHTML`.
 - **Failed checks.** Find out what changed in the FAA's data before loosening a limit in `config.py`.
