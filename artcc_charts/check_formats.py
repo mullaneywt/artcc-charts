@@ -125,6 +125,8 @@ CSV_FILES = {
         "SITE_TYPE_CODE": "[ABCGHU]",
         "RWY_END_ID": ".+",  # 07 and 16L, but also H1 for a helipad and 04W for a water runway
         "TRUE_ALIGNMENT": "[0-9]{0,3}",  # true degrees, or empty
+        "LAT_DECIMAL": r"(-?[0-9]{1,2}(\.[0-9]+)?)?",  # where the runway starts, or empty
+        "LONG_DECIMAL": r"(-?[0-9]{1,3}(\.[0-9]+)?)?",
     }),
     "airspace": ("CLS_ARSP.csv", {
         "ARPT_ID": IDENT.pattern,
@@ -400,8 +402,11 @@ def check_runway_headings(path: Path) -> list[str]:
     if len(headings) < MIN_WITH_HEADINGS:
         found.append(f"only {len(headings)} airports have runway directions, expected at least {MIN_WITH_HEADINGS}")
     # Within a few degrees, because the FAA measures runways again now and then.
-    if abs(headings.get(KNOWN_AIRPORT, {}).get(KNOWN_RUNWAY, 0) - KNOWN_HEADING) > 3:
+    if abs(headings.get(KNOWN_AIRPORT, {}).get(KNOWN_RUNWAY, [0])[0] - KNOWN_HEADING) > 3:
         found.append(f"the airport file does not have runway {KNOWN_RUNWAY} at {KNOWN_AIRPORT} pointing to {KNOWN_HEADING} degrees")
+    # The first runway listed is the origin, so every place is 0, 0 or missing if positions can no longer be read.
+    if not any(any(place) for runways in headings.values() for _, *place in runways.values()):
+        found.append("the airport file has no positions of runways that can be read")
     return found
 
 

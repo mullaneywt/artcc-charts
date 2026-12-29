@@ -24,6 +24,7 @@ import csv
 import io
 import lzma
 import os
+import math
 import re
 import stat
 import xml.etree.ElementTree as ET
@@ -57,6 +58,7 @@ APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
 # What follows the place in the name of a TRACON: DENVER TRACON, SEATTLE-TACOMA APPROACH CONTROL.
 TRACON_WORDS = re.compile(r"( LARGE| CONSOLIDATED)? (TRACON|APPROACH CONTROL)$")
 # A runway as chart names write it: 07 or 16L. The FAA also lists water and grass ones, such as 04W.
+DECIMAL = re.compile(r"-?[0-9]{1,3}(\.[0-9]+)?")  # degrees of latitude or longitude, such as -104.68680550
 RUNWAY = re.compile(r"\d\d[LCR]?", re.ASCII)
 # The identifier of a navaid or fix: DEN or BAYLR. A few are shorter or longer.
 POINT_IDENT = re.compile(r"[A-Z0-9]{1,12}")
@@ -120,7 +122,8 @@ class Airport:
     charts: list[Chart] = field(default_factory=list)
     airspace_class: str = "E"  # decides the color, and the row: E goes under the ECHO button
     approach: str = ""  # its approach control, such as "D01", or empty if its center does that itself
-    headings: dict[str, int] = field(default_factory=dict)  # true, not magnetic: {"16L": 181}. See read_runway_headings
+    # Each runway's true direction, and where it starts: {"16L": [181, 340, 625]}. See read_runway_headings.
+    headings: dict[str, list[int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -343,18 +346,30 @@ def read_airports(zip_path: Path) -> tuple[dict[str, str], set[str]]:
     return {row["ARPT_ID"]: row["RESP_ARTCC_ID"] for row in rows}, towered
 
 
-def read_runway_headings(zip_path: Path) -> dict[str, dict[str, int]]:
-    """Return the true direction of each runway, in degrees, such as {"DEN": {"07": 90, "16L": 181}}.
+def read_runway_headings(zip_path: Path) -> dict[str, dict[str, list[int]]]:
+    """Return the true direction of each runway in degrees, and where it starts, by airport and runway.
+
+    For example, {"DEN": {"07": [90, 0, 0], "16L": [181, 340, 625]}}. The second and third numbers say how far
+    the runway starts to the east and north of the first one listed there, in tens of meters. They put
+    parallel runways in the order in which they lie, and are left out if the FAA gives no position.
 
     METARs give the wind in true degrees too, but runway numbers are magnetic, which is 16 degrees off at ANC.
     Airports with a single runway are left out, because the site has nothing to choose there. The FAA does
     not list the direction of every runway.
     """
-    headings: dict[str, dict[str, int]] = {}
-    for row in read_csv(zip_path, "APT_RWY_END.csv", ["ARPT_ID", "SITE_TYPE_CODE", "RWY_END_ID", "TRUE_ALIGNMENT"]):
+    headings: dict[str, dict[str, list[int]]] = {}
+    origins: dict[str, tuple[float, float]] = {}  # where the first runway of each airport starts
+    for row in read_csv(zip_path, "APT_RWY_END.csv", ["ARPT_ID", "SITE_TYPE_CODE", "RWY_END_ID", "TRUE_ALIGNMENT",
+                                                          "LAT_DECIMAL", "LONG_DECIMAL"]):
         runway, degrees = row["RWY_END_ID"], row["TRUE_ALIGNMENT"]
         if row["SITE_TYPE_CODE"] == "A" and RUNWAY.fullmatch(runway) and re.fullmatch("[0-9]{1,3}", degrees):
-            headings.setdefault(row["ARPT_ID"], {})[runway] = int(degrees)
+            found = [int(degrees)]
+            if DECIMAL.fullmatch(row["LAT_DECIMAL"]) and DECIMAL.fullmatch(row["LONG_DECIMAL"]):
+                latitude, longitude = float(row["LAT_DECIMAL"]), float(row["LONG_DECIMAL"])
+                south, west = origins.setdefault(row["ARPT_ID"], (latitude, longitude))
+                # A degree of latitude is 111.32 km, and one of longitude gets shorter toward the poles.
+                found += [round((longitude - west) * 11132 * math.cos(math.radians(south))), round((latitude - south) * 11132)]
+            headings.setdefault(row["ARPT_ID"], {})[runway] = found
     return {ident: runways for ident, runways in headings.items() if len(runways) > 2}
 
 

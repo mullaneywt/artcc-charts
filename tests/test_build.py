@@ -300,9 +300,9 @@ class ParseTest(unittest.TestCase):
                 parse.read_approach_overrides(moves)
 
     def test_runway_headings(self):
-        """Airports with a choice of runways get their true directions, and a center's data file has them."""
+        """Airports with a choice of runways get their true directions and places, and a center's data file has them."""
         files = sample.write(self.folder)
-        expected = {"DEN": {"07": 90, "25": 271, "16R": 181, "34L": 1}}
+        expected = {"DEN": {"07": [90, 0, 0], "25": [271, 365, -3], "16R": [181, 261, 611], "34L": [1]}}
         self.assertEqual(parse.read_runway_headings(files["airports"]), expected)
         data = load(files)
         cli.read_headings(data, files["airports"])

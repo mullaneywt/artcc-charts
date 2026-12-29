@@ -46,8 +46,8 @@ BOUNDARIES = '"LOCATION_ID","ALTITUDE","TYPE","POINT_SEQ","LAT_DECIMAL","LONG_DE
     for number, (lat, lon) in enumerate([(41, west), (41, west + 5), (37, west + 5), (37, west)]))
 CONTROL = ('"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"\n'
            '"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"\n"D01","","TRACON","DENVER TRACON","DENVER","",""\n')
-RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"\n'
-           '"DEN","A","16R","181"\n"DEN","A","34L","1"\n"DEN","A","07","90"\n"DEN","A","H1",""\n')
+RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT","LAT_DECIMAL","LONG_DECIMAL"\n'
+           '"DEN","A","16R","181","39.89","-104.69"\n"DEN","A","34L","1","39.85","-104.69"\n"DEN","A","07","90","",""\n"DEN","A","H1","","",""\n')
 AIRSPACE = ('"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"\n'
             '"DEN","Y","",""\n"COS","","Y",""\n"FNL","","","Y"\n')
 
@@ -194,6 +194,9 @@ class CheckFormatsTest(unittest.TestCase):
                       self.csv("runways", RUNWAYS.replace('"181"', '"181T"'))[0][0])
         _, path = self.csv("runways", RUNWAYS.replace('"181"', '"1"'))
         self.assertIn("does not have runway 16R at DEN pointing to 181 degrees", "".join(check_formats.check_runway_headings(path)))
+        found, path = self.csv("runways", RUNWAYS.replace("39.8", "N39.8"))
+        self.assertIn("new values in LAT_DECIMAL", found[0])
+        self.assertIn("no positions of runways", check_formats.check_runway_headings(path)[0])
         _, path = self.csv("runways", RUNWAYS.replace("16R", "16").replace('"07"', '"7"'))
         self.assertIn("only 0 airports have runway directions", check_formats.check_runway_headings(path)[0])
 
