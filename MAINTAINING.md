@@ -153,6 +153,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" there |
 | How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
+| How long **Undo** shows after the recent charts are cleared | `UNDO_MS` in `static/app.js`, and the text that says "10 seconds" in `README.md` |
 | What the airport row shows behind a code, or which airports without inbound aircraft are dimmed or hidden | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound`, `#quiet-toggle` and `.tab.quiet` in `static/style.css` |
 | How long and how many opened airports stay in the airport row while others are hidden | `OPENED_MS` and `OPENED_SHOWN` in `static/app.js`, and the texts that say "10 minutes" in `templates/preferences.html`, `templates/center.html` and `README.md` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
@@ -221,7 +222,8 @@ saved: add a new name instead of changing a format, or convert the old data.
 
 On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`, **Clear pins** removes
 `pins` and `echo-pins.`, and **Clear all stored data** removes every name of that site. The lists are in
-`CLEARS` in `preferences.js`.
+`CLEARS` in `preferences.js`. The × in the row of recent charts removes only the entries of `recent` that belong to the
+open center.
 
 | Name | Holds |
 | --- | --- |
