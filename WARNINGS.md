@@ -113,7 +113,7 @@ Nothing has that code, name or city. The ZDV site covers only ZDV, and says so:
 
 <img src="docs/warnings/search-no-match-zdv-site.png" width="720" alt="The same message on the ZDV site">
 
-**What to do:** Check the spelling. On the ZDV site, use the [full site](https://mullaneywt.github.io/artcc-charts/) for other airports.
+**What to do:** Check the spelling. On the ZDV site, use the [full site](https://artcc-charts.com/) for other airports.
 
 ### The search did not load
 
@@ -312,4 +312,4 @@ The browser does not run scripts, so nothing on the page works. The Preferences 
 
 You are on the copy where changes are tried first. Things may not work there, and it keeps its own pins and settings.
 
-**What to do:** Use the [live site](https://mullaneywt.github.io/artcc-charts/) for a session.
+**What to do:** Use the [live site](https://artcc-charts.com/) for a session.

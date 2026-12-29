@@ -36,7 +36,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
+from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, MOVER_URL, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import Airport, Chart, SiteData, code_from_name
 
 # This package's folder, which holds the templates and static files.
@@ -156,8 +156,9 @@ def _add_policy(page: str, maps: bool = False) -> str:
         f"img-src 'self' file: data:{pictures}{photos}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
         # for the wind and altimeter (askWind in static/app.js) and for the aircraft online (askInbound there).
-        # The aircraft lookup asks Wikimedia Commons who took a photo.
-        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts}",
+        # The aircraft lookup asks Wikimedia Commons who took a photo. The last one is the old address of this site,
+        # which head.html asks once for what was saved there.
+        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts} {_origin(MOVER_URL)}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -261,6 +262,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                       trim_blocks=True, lstrip_blocks=True)
     # What every template can use. A name added here works as {{ name }} in all of them.
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
+              "site_origin": _origin(SITE_URL), "mover_url": MOVER_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
               "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
               "version": version, "flyer_code": _flyer_code()}

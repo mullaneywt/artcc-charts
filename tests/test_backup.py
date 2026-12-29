@@ -28,8 +28,8 @@ class BackupTest(unittest.TestCase):
         rules = set(re.findall(r'^    "?([a-z-]+\.?)"?: \{ ', BACKUP[BACKUP.index("const RULES"):], re.MULTILINE))
         script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         settings = set(re.findall(r"\{ key: `\$\{STORAGE_PREFIX\}([\w-]+)`", script))
-        # The last two: the first name of the code switch (see head.html), and one that lasts only until the tab closes.
-        left_out = {"expired-closed", "inbound-airports.", "opened-airports.", "codes", "reloaded"}
+        # "moved" and "moving" are about the move from the old address (see head.html). The last two: the first name of the code switch (see head.html), and one that lasts only until the tab closes.
+        left_out = {"expired-closed", "inbound-airports.", "opened-airports.", "moved", "moving", "codes", "reloaded"}
         used = set()
         for file in [*STATIC.glob("*.js"), *(render.HERE / "templates").glob("*.html")]:
             text = file.read_text(encoding="utf-8")
