@@ -73,8 +73,8 @@ On GitHub, `.github/workflows/publish.yml` does all of this, trying every hour a
 publish from GitHub Actions. To see which cycle is online, it reads `build.json` from the site
 itself, so it never commits anything.
 
-`.github/workflows/check-formats.yml` checks every day that the FAA's files still look as expected, and
-opens an issue if not. To run that check yourself: `python -m artcc_charts.check_formats`.
+`.github/workflows/check-formats.yml` checks every day that the FAA's files and the site's
+other sources still look as expected, and opens an issue if not. To run that check yourself: `python -m artcc_charts.check_formats`.
 [MAINTAINING.md](MAINTAINING.md) explains it.
 
 `.github/dependabot.yml` has GitHub open a pull request against `dev`, once a month, when Jinja

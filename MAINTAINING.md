@@ -31,7 +31,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/static/tools.js` | The wrench, its menu and the window of the tools. `aircraft.js` and `wake.js` are the tools, loaded when first opened | JavaScript |
 | `aircraft.csv` | Every aircraft type, for the tools. `artcc_charts/aircraft.py` reads it, and `update_aircraft.py` makes it from the FAA's files | CSV |
-| `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
+| `artcc_charts/check_formats.py`, `check_others.py` | What the FAA's files and the other sources must look like, checked every day. See "If a data source changes" | Python |
 | `tests/` | Tests of the Python code | Python |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
@@ -171,6 +171,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
+| Use another website or publication as a source | Also add it to `SOURCES` in `artcc_charts/check_others.py`, and to the three lists of sources: "Where the data comes from" above, `README.md` and `templates/about.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
@@ -259,32 +260,52 @@ Do not edit them: our own looks are under "VOR and fix map" in `style.css`. Noth
 table above, and try every map, the search and the scale in the corner (`NauticalScale` in `map.js` uses
 inner parts of Leaflet).
 
-## If the FAA changes its files
+## If a data source changes
 
 The FAA changes its files from time to time. For example, arrivals had the chart type `STAR`, and now have
-`STR`. This command checks that they still look the way the site expects:
+`STR`. This command checks that they, and everything else the site relies on, still look the way the site expects:
 
     python -m artcc_charts.check_formats
 
-It gets one of every kind of file the site uses: the chart index, the airport, airspace, approach
-control, boundary, navaid, fix and route files, a chart of each type, and a picture of each FAA map. It checks that the parts we read are there, that codes and names are
-written as before, that Denver still has the right facts, and that a page may still show the charts. It
-uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
-is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
-downloads about 16 MB the first time, and after that only what the FAA changed.
+It is not part of `python -m unittest`, which needs no network, and it changes nothing on the site.
 
-GitHub runs it every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
-issue "The FAA's data format may have changed", with a list. The issue is updated when the list
-changes, and closes by itself once nothing is wrong. If the FAA's server does not answer, that
-waits for the next day, except in the last five days before a new cycle.
+**The FAA's files** (`check_formats.py`). It gets one of every kind of file the site uses: the chart index, the
+airport, airspace, approach control, boundary, navaid, fix and route files, and a chart of each type. It checks
+that the parts we read are there, that codes and names are written as before, that Denver still has the right
+facts, and that a page may still show the charts. It uses the coming cycle's files if the FAA has posted them, so
+there is usually a week or more to act. It downloads about 16 MB the first time, and after that only what the
+FAA changed.
+
+**The other sources** (`check_others.py`). Each gets one request:
+
+| Source | How often | What is checked |
+| --- | --- | --- |
+| VATSIM's METAR service and data feed | Daily | The parts we read are there, and VATSIM still lets other websites read them |
+| The weather page behind the windsock | Daily | It is there, and may still be shown inside our page |
+| The FAA's maps | Daily | A picture of Denver, and the date of the charts |
+| The OpenStreetMap and USGS maps | Weekly | A picture of Denver |
+| FAA orders 7360.1 and 7110.65, and the Aircraft Characteristics Database | Weekly | No new edition, and no new file for the orders. Also no new notice about 7360.1 |
+
+It cannot see everything. It does not run the weather page's scripts, or notice when a source refuses only
+visitors of our website. Notices about 7110.65 are not reported, because there are several a year and hardly any
+are about wake separation.
+
+GitHub runs the command every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
+issue "A data source of the site may have changed", with a list. The issue is updated when the list
+changes, and closes by itself once nothing is wrong. A server that does not answer is tried again the next day.
+The FAA's files are then reported only in the last five days before a new cycle, and another source only after
+three days. `cache/other-sources.json` keeps when each source was last fine. Delete it to have all of them
+asked again.
 
 What to do about an issue:
 
-1. Run the command, and look at the file it names, in the `cache/` folder.
-2. If the FAA renamed or rewrote something, change the code that reads it: `parse.py` or `config.py` for
-   the files, `static/app.js` for patterns in chart names. Where possible, accept the old form too,
+1. Run the command, and look at the file it names, in the `cache/` folder. For another source, open its page
+   in a browser first: it may refuse only programs.
+2. If something was renamed or rewritten, change the code that reads it: `parse.py` or `config.py` for
+   the FAA's files, `static/app.js` for patterns in chart names. Where possible, accept the old form too,
    because the coming cycle's files may differ from the current ones.
-3. If it is harmless, such as a new kind of tower, add it to the lists at the top of `check_formats.py`.
+3. If it is harmless, such as a new kind of tower, add it to the lists at the top of `check_formats.py`
+   or `check_others.py`.
 4. Run the command again. The issue closes after the change is released to `main`.
 
 | Message | Where to look |
@@ -299,13 +320,19 @@ What to do about an issue:
 | `boundary`, `boundary file` | `boundaries.py`. Until it is fixed, the row of inbound airports says that it is not available |
 | `have a route`, `points in the routes`, `has the direction`, `does not say where` | `directions.py`. Until it is fixed, directions may be missing from the arrival and departure buttons. A known procedure that the FAA moved for good needs its new direction in `KNOWN_DIRECTIONS` in `check_formats.py` |
 | `navaid`, `fix` | `read_navaids` and `read_fixes` in `parse.py`. Until it is fixed, the map finds only the others |
-| `the map ...` | `MAP_LAYERS` in `config.py`. The FAA may have moved its maps |
+| `The map ...` | `MAP_LAYERS` in `config.py`. Its owner may have moved it. For the date of the charts, `showEdition` in `static/map.js` |
+| `VATSIM's METAR service` | `fetchReports` and `readReport` in `static/app.js`. Until it is fixed, the wind and altimeter may be missing, and **Set up session** may not pick runways by the wind |
+| `VATSIM's data feed` | `askInbound` and `countInbound` in `static/app.js`. Until it is fixed, the row of inbound airports may be empty |
+| `The weather page` | `drawWeather` and `fillWeather` in `static/app.js`. The window's link to a new tab may still work |
+| `has a new edition`, `has a new file`, `has a new notice` | "Update the aircraft and the wake minimums" below. If it changes nothing for this site, add the file or notice to the lists in `check_others.py` |
+| `can no longer be found` | The FAA rebuilt that page. `check_order` or `check_database` in `check_others.py` |
+| `has not answered since` | Open it in a browser. If it works there, it may refuse only programs, and the site is fine |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
 ## Update the aircraft and the wake minimums
 
-Nothing checks these by itself, so look at the FAA's pages about twice a year. An edition's letter goes up
-when it is new: 7360.1K is followed by 7360.1L.
+The daily check opens an issue when the FAA has a new edition of one of these. See "If a data source changes".
+An edition's letter goes up when it is new: 7360.1K is followed by 7360.1L.
 
 **Aircraft.** The list comes from [Order JO 7360.1](https://www.faa.gov/regulations_policies/orders_notices/index.cfm/go/document.current/documentNumber/7360.1),
 which has every type code, and the [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database),
@@ -323,7 +350,8 @@ aircraft, it is easier to add a line to `aircraft.csv` by hand.
 with `WAKE_TABLES` in `static/wake.js`, where each table names its paragraph: 5-5-4 (miles), 3-9-6 and 3-9-7
 (departures) and 6-1-5 (arrivals). Then change `ORDER` there.
 
-For both, also change the edition in `README.md`, `templates/about.html` and "Where the data comes from" above.
+For both, also change the edition in `README.md`, `templates/about.html`, "Where the data comes from" above and
+the top of `check_others.py`. A test fails while these differ.
 
 ## If a build fails
 

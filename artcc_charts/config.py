@@ -107,7 +107,7 @@ FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/service
 #      350 miles wide, and 9 about 170. After that, the map stays at the zoom the visitor picked.
 #   6. Whose map it is, and a page about it. This must stay visible on the map.
 # None needs a key or an account. OpenStreetMap's rules are at https://operations.osmfoundation.org/policies/tiles/.
-# render.py lets map.html load pictures from these servers, and check_formats.py tries the FAA's every day.
+# render.py lets map.html load pictures from these servers, and check_others.py tries each one daily or weekly.
 MAP_LAYERS = [
     ("street", "World", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 2, 19, 8,
      "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
