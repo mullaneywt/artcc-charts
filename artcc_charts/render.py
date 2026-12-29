@@ -2,10 +2,11 @@
 
 What write_site() puts in the site folder, with ZDV as the example center:
 
-    index.html, about.html, preferences.html   From the templates of the same names
+    index.html, about.html, preferences.html, map.html   From the templates of the same names
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
+    data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions of its runways, for the same window
@@ -33,7 +34,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
+from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import Airport, SiteData
 
 # This package's folder, which holds the templates and static files.
@@ -46,7 +47,8 @@ PRELOAD_MARK = "@@preloads@@"
 SCRIPT_FILE = re.compile(r'<script src="([^"]+)"></script>')
 # The pages beside index.html and the center pages. To add one, put its template in templates/ and its
 # name here. __main__.py uses this too, to recognize a site that stopped partway.
-OTHER_PAGES = ("about.html", "preferences.html")
+OTHER_PAGES = ("about.html", "map.html", "preferences.html")
+MAP_PAGE = "map.html"  # the only page that may load pictures from the map servers
 INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
@@ -94,25 +96,34 @@ def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
     return [[code, names.get(code, code), idents] for code, idents in ordered]
 
 
-def _add_policy(page: str) -> str:
+def _origin(url: str) -> str:
+    """Return the start of an address, such as https://aeronav.faa.gov."""
+    return "{0.scheme}://{0.netloc}".format(urlsplit(url))
+
+
+def _add_policy(page: str, maps: bool = False) -> str:
     """Fill in a page's Content-Security-Policy, which tells the browser what the page may load and run.
 
     Only our own files, the scripts written inside this page (each named by its hash), charts from
     the FAA and the weather page are allowed. If text from the FAA or from storage ever reached the page as HTML, the
     browser would refuse to run it. A script changed in a template gets its new hash by itself.
+    With maps, the page may also load the pictures of the maps in MAP_LAYERS, and ask how old the FAA's are.
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
-    faa = "{0.scheme}://{0.netloc}".format(urlsplit(CHART_BASE))
+    faa = _origin(CHART_BASE)
+    # dict.fromkeys leaves out repeats and keeps the order.
+    pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
+    editions = f" {_origin(FAA_TILES)}" if maps else ""  # showEdition in static/map.js
     policy = "; ".join([
         "default-src 'none'",
         # file: is for a build opened from its folder, where browsers do not agree on what 'self' is.
         # On the web it allows nothing, because a web page may not load files from a computer.
         "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
-        "img-src 'self' file: data:",
+        f"img-src 'self' file: data:{pictures}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
         # for the wind and altimeter (askWind in static/app.js).
-        "connect-src 'self' https://metar.vatsim.net",
+        f"connect-src 'self' https://metar.vatsim.net{editions}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -189,12 +200,18 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
     # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
+    # For the map. The browser reads these by position too. See static/map.js.
+    navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
+               for n in data.navaids]
+    fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings)
+    version = _version(site, airport_list, charts, approaches, headings, MAP_LAYERS, navaids, fixes)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
+    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
+    written.add("data/map.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is
@@ -230,7 +247,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
     written.add("index.html")
     for name in OTHER_PAGES:
-        (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
+        (out / name).write_text(_add_policy(env.get_template(name).render(**shared), maps=name == MAP_PAGE), encoding="utf-8")
         written.add(name)
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

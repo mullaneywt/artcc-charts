@@ -91,10 +91,34 @@ CHART_TYPES = [
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
 # The parts in braces are filled in when used: {cycle} is a cycle such as 2612, {date} is its
 # first day such as 26_Nov_2026, and {group} is APT (airports), CLS_ARSP (airspace
-# classes) or ATC (approach controls).
+# classes), ATC (approach controls), NAV (VORs and other navaids) or FIX (fixes).
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
+
+# The FAA's own chart tiles, which the FAA replaces when a new edition of the charts comes out, every 56 days.
+FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"
+# The maps to choose from on the VOR and fix map (map.html), in the order of the buttons. Each line has:
+#   1. Our own code. Visitors' browsers save it, so do not rename one.
+#   2. The name on the button.
+#   3. The address of its pictures (tiles). The browser fills in z (zoom), y and x.
+#   4. The smallest and the largest zoom that it has pictures for.
+#   5. The zoom to show a VOR or fix at.
+#   6. Whose map it is, and a page about it. This must stay visible on the map.
+# None needs a key or an account. OpenStreetMap's rules are at https://operations.osmfoundation.org/policies/tiles/.
+# render.py lets map.html load pictures from these servers, and check_formats.py tries the FAA's every day.
+MAP_LAYERS = [
+    ("street", "World", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 2, 19, 10,
+     "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
+    ("satellite", "Satellite", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+     2, 16, 12, "USGS The National Map", "https://www.usgs.gov/programs/national-geospatial-program/national-map"),
+    ("vfr", "VFR sectional", FAA_TILES + "VFR_Sectional/MapServer/tile/{z}/{y}/{x}", 8, 12, 11,
+     "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"),
+    ("low", "IFR low", FAA_TILES + "IFR_AreaLow/MapServer/tile/{z}/{y}/{x}", 7, 12, 10,
+     "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
+    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 5, 9, 9,
+     "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
+]
 
 # Checks that must pass before a new build replaces the old one. When one fails, the build says
 # which, and the existing site stays up. Look at the FAA's data before loosening a limit.

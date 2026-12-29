@@ -10,6 +10,8 @@ The steps, as main() in __main__.py calls them:
     read_approach_controls()       atc.zip       -> the approach control of each airport, and their names
     read_approach_overrides()      approach-overrides.csv -> airports whose approach control we change by hand
     add_approach_controls()        puts the last two into SiteData
+    read_navaids()                 nav.zip       -> VORs and other navaids, for the map
+    read_fixes()                   fix.zip       -> fixes, for the map
     sort_airports_into_centers()   all of these  -> SiteData, which the pages are written from
 
 "Ident" always means the FAA identifier (DEN), and "icao" the ICAO code (KDEN), which small
@@ -56,6 +58,10 @@ APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
 TRACON_WORDS = re.compile(r"( LARGE| CONSOLIDATED)? (TRACON|APPROACH CONTROL)$")
 # A runway as chart names write it: 07 or 16L. The FAA also lists water and grass ones, such as 04W.
 RUNWAY = re.compile(r"\d\d[LCR]?", re.ASCII)
+# The identifier of a navaid or fix: DEN or BAYLR. A few are shorter or longer.
+POINT_IDENT = re.compile(r"[A-Z0-9]{1,12}")
+# Navaids that nobody navigates to: VOTs only test receivers, and some share the identifier of a real VOR nearby.
+LEFT_OUT_NAVAIDS = {"VOT", "FAN MARKER"}
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 50_000_000  # the FAA's airport file is about 10 MB
 MAX_CSV_ROWS = 200_000  # the airport file has about 20,000 rows
@@ -117,6 +123,31 @@ class Airport:
 
 
 @dataclass
+class Navaid:
+    """A VOR, VORTAC, TACAN, DME or NDB, for the map."""
+
+    ident: str  # such as "BJC". Not unique: some NDBs and VORs share one
+    type: str  # as the FAA writes it, such as "VOR/DME"
+    name: str  # such as "JEFFCO"
+    signal: str  # such as "115.4 CH 101X"
+    latitude: float  # degrees, north is positive
+    longitude: float  # degrees, east is positive
+    place: str  # such as "DENVER, CO"
+    center: str  # the ARTCC, such as "ZDV". Sometimes a foreign one, or empty
+    shut_down: bool = False
+
+
+@dataclass
+class Fix:
+    """A fix, waypoint or intersection, for the map."""
+
+    ident: str  # such as "BAYLR"
+    latitude: float
+    longitude: float
+    center: str  # as for a navaid
+
+
+@dataclass
 class ChartIndex:
     """Everything read from the FAA's XML chart index."""
 
@@ -142,6 +173,8 @@ class SiteData:
     changed_pdfs: set[str]
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
     approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
+    navaids: list[Navaid] = field(default_factory=list)  # of the whole country, whatever centers the site has
+    fixes: list[Fix] = field(default_factory=list)
     index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970
 
 
@@ -359,6 +392,50 @@ def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, st
         name = TRACON_WORDS.sub("", unit["FACILITY_NAME"]) if unit["FACILITY_TYPE"] == "TRACON" else unit["CITY"]
         names[code] = name.title()
     return controls, names
+
+
+def _position(row: dict[str, str]) -> tuple[float, float] | None:
+    """Return the latitude and longitude of a navaid or fix, or None if the FAA gives none that makes sense."""
+    try:
+        # Four decimals are about 11 meters, and keep the data file small.
+        latitude, longitude = round(float(row["LAT_DECIMAL"]), 4), round(float(row["LONG_DECIMAL"]), 4)
+    except ValueError:
+        return None
+    # A comparison with nan is always false, so this refuses that too.
+    return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+def read_navaids(zip_path: Path) -> list[Navaid]:
+    """Return the VORs and other navaids, by identifier. VORs come before NDBs that share theirs."""
+    navaids = []
+    for row in read_csv(zip_path, "NAV_BASE.csv", ["NAV_ID", "NAV_TYPE", "NAV_STATUS", "NAME", "CITY", "STATE_CODE",
+                                                   "LOW_ALT_ARTCC_ID", "LAT_DECIMAL", "LONG_DECIMAL", "CHAN", "FREQ"]):
+        position = _position(row)
+        if row["NAV_TYPE"] in LEFT_OUT_NAVAIDS or not position or not POINT_IDENT.fullmatch(row["NAV_ID"]):
+            continue
+        frequency = row["FREQ"]
+        if frequency and "NDB" in row["NAV_TYPE"]:
+            frequency += " kHz"
+        elif frequency and "." not in frequency:
+            frequency += ".0"  # the FAA writes 113 for 113.0
+        signal = " ".join(filter(None, [frequency, row["CHAN"] and f"CH {row['CHAN']}"]))
+        place = ", ".join(filter(None, [row["CITY"], row["STATE_CODE"]]))
+        navaids.append(Navaid(row["NAV_ID"], row["NAV_TYPE"], row["NAME"], signal, *position, place,
+                              row["LOW_ALT_ARTCC_ID"], row["NAV_STATUS"] == "SHUTDOWN"))
+    # False sorts before True. The rest of the order only keeps it the same in every build.
+    navaids.sort(key=lambda n: (n.ident, "VOR" not in n.type, n.shut_down, n.name, n.type))
+    return navaids
+
+
+def read_fixes(zip_path: Path) -> list[Fix]:
+    """Return the fixes, waypoints and intersections, by identifier."""
+    fixes = []
+    for row in read_csv(zip_path, "FIX_BASE.csv", ["FIX_ID", "LAT_DECIMAL", "LONG_DECIMAL", "ARTCC_ID_LOW"]):
+        position = _position(row)
+        if position and POINT_IDENT.fullmatch(row["FIX_ID"]):
+            fixes.append(Fix(row["FIX_ID"], *position, row["ARTCC_ID_LOW"]))
+    fixes.sort(key=lambda fix: (fix.ident, fix.center))
+    return fixes
 
 
 def _read_pairs(path: Path, example: str) -> dict[str, str]:

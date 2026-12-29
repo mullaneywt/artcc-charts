@@ -135,6 +135,24 @@ No chart of the open airport has those words in its name.
 
 **What to do:** Press the **×** in the box to see all charts again.
 
+### The map finds or shows nothing
+
+> No VOR or fix matches.
+
+> There is no VOR or fix ABCDE in this cycle.
+
+The FAA lists no navaid or fix with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR.
+
+> The IFR low map has nothing here, or could not load. Try another map.
+
+The FAA's charts cover only the United States and a little around it, and the satellite pictures are for the United States too. The owner of the map may also be out of reach for a moment.
+
+> updated 2026-12-23
+
+In the corner of the map, this is the day the FAA last replaced its charts there. It turns red when a newer edition should have come.
+
+**What to do:** Check the spelling, or choose another map above it.
+
 ## Some charts are hidden
 
 ### Runways or kinds of approach are off

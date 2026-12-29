@@ -24,6 +24,8 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `artcc_charts/static/map.js` | The VOR and fix map, `map.html` | JavaScript |
+| `artcc_charts/static/leaflet.js`, `leaflet.css` | [Leaflet](https://leafletjs.com/) 1.9.4, which draws the map. Not our code: see "Leaflet" below | JavaScript, CSS |
 | `artcc_charts/static/clock.js` | The Zulu clock, and the time for the warning about expired charts and the age of weather reports. It takes the time from our web server's answers, not from the visitor's computer | JavaScript |
 | `artcc_charts/check_formats.py` | What the FAA's files must look like, checked every day. See "If the FAA changes its files" | Python |
 | `tests/` | Tests of the Python code | Python |
@@ -42,6 +44,7 @@ The build gets these once per cycle, and they become part of the site:
 | The true direction of each runway, to match with the wind | The same file (`APT`) | `read_runway_headings` in `parse.py` |
 | Airspace classes | The same (`CLS_ARSP`) | `read_airspace_classes` in `parse.py` |
 | Approach controls | The same (`ATC`) | `read_approach_controls` in `parse.py` |
+| VORs and other navaids, and fixes, for the map | The same (`NAV` and `FIX`) | `read_navaids` and `read_fixes` in `parse.py` |
 | Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
 
 The visitor's browser gets these itself, while the site is in use:
@@ -51,6 +54,9 @@ The visitor's browser gets these itself, while the site is in use:
 | Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | `metar.vatsim.net`, VATSIM's METAR service | `askReports` in `static/app.js` |
 | METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
+| Pictures of the map: World | `tile.openstreetmap.org`, [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). It must see the name of our site, and its credit must stay visible | `MAP_LAYERS` in `config.py`, `static/map.js` |
+| Pictures of the map: Satellite | `basemap.nationalmap.gov`, the US Geological Survey. The United States only when zoomed in | The same |
+| Pictures of the map: VFR sectional, IFR low, IFR high, and the date of these charts | `tiles.arcgis.com`, where the FAA publishes them. The FAA replaces them every 56 days, so the site has nothing to update | The same, and `showEdition` in `static/map.js` |
 | Time for the Zulu clock | Our own web server, from the `Date` header of its answers | `static/clock.js` |
 
 Runways, kinds of approach and page numbers have no source of their own: `static/app.js` reads them from
@@ -66,7 +72,7 @@ When a source is added or changed, update this list, the shorter ones in `README
 3. Run `python -m unittest`. The tests use made-up data and need no network. GitHub also runs
    them on every pull request.
 4. Build one center: `python -m artcc_charts --centers ZDV --force`. The first build of a
-   cycle downloads about 10 MB from the FAA.
+   cycle downloads about 15 MB from the FAA.
 5. Open `site/index.html` in a browser. Build and reload after each edit. With one center you see
    the ZDV version of the site. Leave out `--centers ZDV` to see the full one.
 6. Commit, and open a pull request against `dev`.
@@ -141,6 +147,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | What a page may load and run, such as a new script or another website | `_add_policy` in `render.py`. Scripts written inside a template are allowed by themselves |
 | A new script file for a page | Add `<script src="..."></script>` at the bottom of its template, written exactly like the others. `_add_preloads` in `render.py` then adds the line at the top of the page that loads it early |
+| The maps to choose from, on the VOR and fix map | `MAP_LAYERS` in `config.py`. Read the rules of a new map's owner first |
 | How often the clock checks the time, or how it looks | The numbers at the top of `static/clock.js`, and `#clock` in `static/style.css` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
@@ -201,6 +208,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
+| `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
@@ -222,6 +230,14 @@ page with an old script, or the other way round, and the page would not work. Tw
 - `data/site.js` names its build too. Each page compares that with its own (`checkVersion` in
   `templates/head.html`), and an old page that was sent new files loads itself again, once.
 
+## Leaflet
+
+`static/leaflet.js` and `static/leaflet.css` are exact copies from the npm package `leaflet` 1.9.4, `dist` folder.
+Do not edit them: our own looks are under "VOR and fix map" in `style.css`. Nothing reports a new version, so look at
+<https://leafletjs.com/> now and then. To update, replace both files, change the version here and in the
+table above, and try every map, the search and the scale in the corner (`NauticalScale` in `map.js` uses
+inner parts of Leaflet).
+
 ## If the FAA changes its files
 
 The FAA changes its files from time to time. For example, arrivals had the chart type `STAR`, and now have
@@ -229,12 +245,12 @@ The FAA changes its files from time to time. For example, arrivals had the chart
 
     python -m artcc_charts.check_formats
 
-It gets one of every kind of file the site uses: the chart index, the airport, airspace and approach
-control files, and a chart of each type. It checks that the parts we read are there, that codes and names are
+It gets one of every kind of file the site uses: the chart index, the airport, airspace, approach
+control, navaid and fix files, a chart of each type, and a picture of each FAA map. It checks that the parts we read are there, that codes and names are
 written as before, that Denver still has the right facts, and that a page may still show the charts. It
 uses the coming cycle's files if the FAA has posted them, so there is usually a week or more to act. It
 is not part of `python -m unittest`, which needs no network, and it changes nothing on the site. It
-downloads about 10 MB the first time, and after that only what the FAA changed.
+downloads about 15 MB the first time, and after that only what the FAA changed.
 
 GitHub runs it every day (`.github/workflows/check-formats.yml`). If something changed, it opens the
 issue "The FAA's data format may have changed", with a list. The issue is updated when the list
@@ -259,6 +275,8 @@ What to do about an issue:
 | `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
 | `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
 | `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
+| `navaid`, `fix` | `read_navaids` and `read_fixes` in `parse.py`. Until it is fixed, the map finds only the others |
+| `the map ...` | `MAP_LAYERS` in `config.py`. The FAA may have moved its maps |
 | `has not posted`, `is gone` | `METAFILE_URL` and `NASR_URL` in `config.py` |
 
 ## If a build fails
@@ -284,6 +302,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |
+| `Note: the map is built without ...` | Not a failure. The VOR and fix map does not find the navaids or fixes until the code reads the FAA's new form |
 | `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `now contains files this script did not write`, `... changed while ...`, `... changed during ...` | A file was added or moved in the output folder during the build. The old site was kept. Look at what was added, then run it again |
