@@ -1289,8 +1289,8 @@
   // Everything in the row of airports that changes while the page is open. Behind the code of an airport are, in
   // this order, its active runways while a session covers it, and in brackets the aircraft inbound to it:
   // DEN 16R 17L 17R (2). An airport without runways there has all of them on.
-  // While the inbound aircraft are known, the airports without any are dimmer. Or, if the visitor chose that, they
-  // are hidden, and so is the ECHO button. The button at the end, − or such as +17, switches that setting too.
+  // While the inbound aircraft are known, the airports without any are dimmer, and so are those outside the session.
+  // Or, if the visitor chose that, they are hidden, and so is the ECHO button. The button at the end, − or such as +17, switches that setting too.
   // The open airport always shows, and so does the one whose chart is in the viewer. The last ones opened stay for a
   // while after the visitor left them.
   const HIDE_QUIET_KEY = `${STORAGE_PREFIX}hide-quiet`; // "on" or "off", from that button, the Preferences page or the session window
@@ -1353,12 +1353,13 @@
         count === 0 ? "The last inbound aircraft landed or left. Shown for 5 minutes" : count && `${count} inbound`,
       ].filter(Boolean).join(". ");
     }
-    drawQuietToggle(quiet, hides, Boolean(inbound));
+    drawQuietToggle(quiet, hides, Boolean(inbound), positions.includes(CENTER));
     drawInboundNote();
   }
   // The button that hides the airports without inbound aircraft and the ECHO button (−) or brings them back (+17). It
-  // is there while those aircraft are known. Its tooltip lists the airports.
-  function drawQuietToggle(quiet, hides, isKnown) {
+  // is there while those aircraft are known. Its tooltip lists the airports, which
+  // without the center in the session are also those that the session is not about.
+  function drawQuietToggle(quiet, hides, isKnown, hasCenter) {
     const toggle = byId("quiet-toggle");
     const echo = byId("echo-toggle"); // null at a center without ECHO airports
     // As with the airports, not under a keyboard user, nor while its list is open.
@@ -1366,7 +1367,7 @@
     toggle.hidden = !isKnown || !(quiet.length || echo);
     toggle.textContent = hides ? `+${quiet.length || ""}` : "−";
     toggle.setAttribute("aria-pressed", String(hides));
-    toggle.title = `${hides ? "Show" : "Hide"} the airports without inbound aircraft: ${[...quiet, ...(echo ? ["ECHO"] : [])].join(", ")}`;
+    toggle.title = `${hides ? "Show" : "Hide"} the airports without inbound aircraft${hasCenter ? "" : " or outside your session"}: ${[...quiet, ...(echo ? ["ECHO"] : [])].join(", ")}`;
   }
   // Saves the setting. Hiding also closes the list of ECHO airports, and forgets the airports opened the last time.
   function setHideQuiet(value) {
@@ -1514,7 +1515,8 @@
   const SESSION_KEY = `${STORAGE_PREFIX}session.${CENTER}`;
   const SESSION_MS = RUNWAYS_OFF_MS; // as long as the runways, because they go together
   const TOWER = "_TWR"; // the end of a tower's code
-  // Each approach control of this center as [code, name, airports], with the largest first.
+  // Each approach control of this center as [code, name, airports, ECHO airports], with the largest first. The ECHO
+  // airports are not in the session window, and count only for the inbound aircraft.
   const approaches = window.APPROACHES?.[CENTER] ?? [];
   const sessionWindow = byId("session");
   // What is picked in the open window. Nothing is stored until Start session.
@@ -1548,6 +1550,8 @@
     const inRow = [...document.querySelectorAll("nav > [data-airport]")].map((tab) => tab.dataset.airport);
     return [...new Set([...inRow.filter((id) => positions.includes(CENTER) || covered.has(id)), ...covered])];
   }
+  // True if some positions are enough for the inbound aircraft: the center, or an approach control. A tower alone is not.
+  const canShowInbound = (positions) => positions.includes(CENTER) || approaches.some(([code]) => positions.includes(code));
 
   // The runways of an airport that approaches go to. FIELD stays with the wheel, because no runway goes with it.
   const landingRunways = (airport) =>
@@ -1784,12 +1788,12 @@
   }
 
   // The switch for the inbound airports, the same setting as on the Preferences page. They need the center
-  // itself, so the window says so when it is switched on without it.
+  // or an approach control, so the window says so when it is switched on with towers alone.
   function drawInboundChoice() {
     const choice = draft.inbound ?? inboundSetting();
     for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) input.checked = input.value === choice;
-    byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !draft.positions.includes(CENTER)
-      ? `Pick ${CENTER} above too. Inbound aircraft show only while you work the center.` : "";
+    byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !canShowInbound(draft.positions)
+      ? `Pick ${CENTER}${approaches.length ? " or an approach facility" : ""} above too. Inbound aircraft do not show for a tower alone.` : "";
     for (const input of sessionWindow.querySelectorAll('[name="hide-quiet"]')) {
       input.checked = input.value === (draft.hideQuiet ?? hideQuietSetting());
       input.disabled = choice === "off"; // without the inbound aircraft there is nothing to go by
@@ -1896,17 +1900,19 @@
   }
 
   // ---- Inbound airports ----
-  // While the session includes the center itself, the airport row shows how many aircraft on VATSIM are flying to
-  // each airport of this center, and dims the airports without any. ECHO airports join the row while they have some.
+  // While the session includes the center or an approach control, the airport row shows how many aircraft on VATSIM are
+  // flying to each airport of the session, and dims the others. With the center, that is every airport it has. ECHO
+  // airports join the row while they have some.
   // It is off until someone switches it on, in Preferences or in the session window.
   //
   // VATSIM is asked for the list of everyone online every 5 minutes, at 0500Z, 0505Z and so on, when the page opens or
   // is reloaded, and when the visitor clicks the time at the end of the row. That is only while the preference is on,
-  // the center is in the session and the page is seen, and never twice within 15 seconds. An aircraft counts if it is flying, inside the center,
-  // and its flight plan ends at an airport of the center. The number of an airport goes 5 minutes after its last one.
+  // such a session runs and the page is seen, and never twice within 15 seconds. An aircraft counts if it is flying, inside
+  // the center, also when only an approach control is in the session, and its flight plan ends at one of the airports.
+  // The number of an airport goes 5 minutes after its last one.
   //
-  // Only the numbers are kept, never who is flying. They are stored, so that all tabs share
-  // them: { asked, checked, failed, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
+  // Only the numbers are kept, never who is flying. They are stored for the whole center, so that a change of session
+  // needs no new ones, and all tabs share them: { asked, checked, failed, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
   // "asked" is when VATSIM was asked last, "checked" when it last answered, "failed" is there if it did not answer the
   // last time, and "gone" is when an airport's last aircraft was found to have landed or left.
   const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page or the session window
@@ -1924,7 +1930,7 @@
   const boundary = window.BOUNDARIES?.[CENTER];
 
   const inboundSetting = () => store.get(INBOUND_ON_KEY) === "on" ? "on" : "off";
-  const isInboundOn = () => inboundSetting() === "on" && Boolean(savedSession()?.positions.includes(CENTER));
+  const isInboundOn = () => inboundSetting() === "on" && canShowInbound(savedSession()?.positions ?? []);
 
   // What is stored, without anything that the page cannot use.
   function readInbound() {
@@ -2044,12 +2050,18 @@
   }
   document.addEventListener("visibilitychange", updateInbound);
 
+  // True if the session is about this airport. With approach controls alone, the rest of the center is not.
+  function isInSession(id, positions) {
+    return positions.includes(CENTER) || airportsOf(positions).includes(id)
+      || approaches.some(([code, , , echo]) => positions.includes(code) && echo.includes(id));
+  }
   // The numbers for the airport row, such as { DEN: 2, ASE: 0 }, where 0 means that the last one landed or left a moment
   // ago. Undefined if they are switched off, unknown or too old, so that no airport looks quiet without a reason.
   function inboundCounts() {
     const { checked, airports } = readInbound();
     if (!isInboundOn() || !boundary || !isWithin(checked, INBOUND_OLD_MS)) return undefined;
-    return Object.fromEntries(Object.entries(airports)
+    const { positions } = savedSession();
+    return Object.fromEntries(Object.entries(airports).filter(([id]) => isInSession(id, positions))
       .filter(([, { count, gone }]) => count || isWithin(gone, INBOUND_GONE_MS)).map(([id, { count }]) => [id, count]));
   }
   // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong. It is a
@@ -2075,7 +2087,7 @@
     note.textContent = !boundary ? "Inbound aircraft not available. The FAA's center boundaries are missing"
       : isAsking ? "Asking VATSIM" : failed ? `VATSIM did not answer${counts ? `. From ${time}` : ""}`
       : !counts ? "Asking VATSIM" : Object.keys(counts).length ? `(inbound) ${time}` : `No inbound ${time}`;
-    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to one of its airports. Checked every 5 minutes. Click to check now" : "";
+    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to an airport of your session. Checked every 5 minutes. Click to check now" : "";
     if (saysInbound && !isAsking) { saysInbound = false; announce(note.textContent); }
   }
 

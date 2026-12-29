@@ -9,3 +9,7 @@
 # D01 stays the code of the Denver sector.
 GJT,GJT,Grand Junction
 PUB,PUB,Pueblo
+
+# An ECHO airport is not in that window, but its inbound aircraft count with its approach control. The FAA has Canon
+# City under D01, and it is 30 miles west of Pueblo, so it goes with that sector.
+1V6,PUB,Pueblo

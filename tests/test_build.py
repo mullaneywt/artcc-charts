@@ -337,12 +337,12 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(parse.TRACON_WORDS.sub("", name), expected)
 
     def test_approach_controls_in_the_data_file(self):
-        """A center's data file lists its approach controls, with the ECHO airports (9V5) left out."""
+        """A center's data file lists its approach controls, with the ECHO airports (9V5) apart from the others."""
         files = sample.write(self.folder)
         data = load(files)
         self.assertEqual(parse.add_approach_controls(data, *parse.read_approach_controls(files["control"]), ({}, {})), [])
         render.write_site(data, self.folder / "site")
-        for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"]], ["COS", "Colorado Springs", ["COS"]]]), ("ZOB", [])):
+        for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"], ["9V5"]], ["COS", "Colorado Springs", ["COS"], []]]), ("ZOB", [])):
             line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[1]
             self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), expected)
 

@@ -109,16 +109,18 @@ def _procedures(airport: Airport) -> list[list[str]]:
 
 
 def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
-    """List a center's approach controls, as [code, name, airports], with the one with the most airports first.
+    """List a center's approach controls, as [code, name, airports, ECHO airports], with the one with the most airports first.
 
-    Only airports in the row at the top of the page count: Class B, C and D, and those with a tower.
+    Only the airports in the row at the top of the page are in the session window: Class B, C and D, and those with
+    a tower. An approach control without any is left out. The ECHO airports are for the inbound aircraft.
     """
     by_code: dict[str, list[str]] = {}
+    echo: dict[str, list[str]] = {}
     for airport in airports:
-        if airport.approach and airport.airspace_class != "E":
-            by_code.setdefault(airport.approach, []).append(airport.ident)
+        if airport.approach:
+            (echo if airport.airspace_class == "E" else by_code).setdefault(airport.approach, []).append(airport.ident)
     ordered = sorted(by_code.items(), key=lambda item: (-len(item[1]), item[0]))
-    return [[code, names.get(code, code), idents] for code, idents in ordered]
+    return [[code, names.get(code, code), idents, echo.get(code, [])] for code, idents in ordered]
 
 
 def _origin(url: str) -> str:
@@ -229,7 +231,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                  for a in airports}
         for center, airports in data.centers.items()
     }
-    # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
+    # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...], ["LMO", ...]], ...]
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
     # Each center's part of window.HEADINGS: {"DEN": {"07": [90, 0, 0], ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
