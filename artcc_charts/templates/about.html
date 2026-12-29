@@ -18,7 +18,11 @@
     <p>Every FAA chart for {% if single %}{{ single }} {{ centers[single] }}{% else %}all {{ centers|length }} ARTCCs{% endif %}, built for VATSIM controllers.</p>
     <p>Open, pin and switch between procedures during a controlling session.</p>
   </div>
-  <a class="flyer-link" href="flyer.webp" target="_blank"><img src="flyer.webp" alt=""><span>See everything it can do</span></a>
+  {# The two pages of the flyer, as in flyer-image.html. #}
+  <div class="flyer-link">
+    <a href="flyer.webp" target="_blank"><img src="flyer.webp" alt=""><span>See everything it can do</span></a>
+    <a href="flyer-2.webp" target="_blank"><span>Page 2: sessions and tools</span></a>
+  </div>
 </div>
 <div class="facts">
 {% if single %}

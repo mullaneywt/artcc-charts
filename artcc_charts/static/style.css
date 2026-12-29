@@ -666,10 +666,12 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* The introduction, with the flyer at its right. */
 .lead { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; margin-bottom: calc(18px + 4 * var(--step)); font-size: calc(16px + var(--step)); }
 .lead p:first-child { margin-bottom: calc(6px + 2 * var(--step)); font-size: calc(22px + 2 * var(--step)); line-height: 1.4; color: var(--bright); }
-.flyer-link { border: 1px solid var(--hover); background: var(--panel-background); color: var(--link); font-size: calc(14px + var(--step)); text-decoration: none; }
+.flyer-link { border: 1px solid var(--hover); background: var(--panel-background); font-size: calc(14px + var(--step)); }
+.flyer-link a { display: block; color: var(--link); text-decoration: none; }
+.flyer-link a + a { border-top: 1px solid var(--hover); }
 .flyer-link img { display: block; width: 100%; height: 120px; object-fit: cover; object-position: top; }
 .flyer-link span { display: block; padding: 5px 12px; }
-.flyer-link:hover span { text-decoration: underline; }
+.flyer-link a:hover span { text-decoration: underline; }
 /* The list below it, with each heading on the left. */
 .facts > div { display: grid; grid-template-columns: 170px 1fr; gap: 4px 20px; padding: calc(12px + 3 * var(--step)) 0; border-top: 1px solid var(--hover); font-size: calc(16px + var(--step)); }
 .facts ul { list-style: none; margin: 0; padding: 0; }
@@ -681,7 +683,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 #flyer[open] { display: flex; flex-direction: column; }
 #flyer::backdrop { background: #000000b3; }
 #flyer .page { min-height: 0; overflow-y: auto; }
-#flyer img { display: block; width: 100%; height: auto; }
+#flyer img { display: block; width: 100%; height: auto; aspect-ratio: 1640 / 2122; } /* keeps the room of a page that is not loaded yet */
+#flyer .page a + a img { margin-top: 12px; } /* a gap between the two pages */
 #flyer-close { align-self: flex-end; width: 44px; height: 36px; font-size: 22px; line-height: 1; text-align: center; }
 #flyer-close:focus-visible { outline-offset: -3px; }
 #flyer-close:hover { background: var(--hover); }
