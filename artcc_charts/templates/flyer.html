@@ -24,6 +24,13 @@ if (showFlyer) {
   flyer.onclick = function (event) { if (event.target === flyer) flyer.close(); }; // a click outside it
   flyer.onclose = openCharts;
   flyer.showModal();
+  // Downloads the second page once it is less than 100 pixels below what can be seen. See flyer-image.html.
+  new IntersectionObserver(function (entries, observer) {
+    if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+    observer.disconnect();
+    var second = flyer.querySelector("[data-src]");
+    second.src = second.dataset.src;
+  }, { root: flyer.querySelector(".page"), rootMargin: "100px" }).observe(flyer.querySelector("[data-src]"));
   try { sessionStorage.setItem(STORAGE_PREFIX + "flyer", "seen"); } catch (e) {}
 }
 </script>

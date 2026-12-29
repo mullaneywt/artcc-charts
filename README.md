@@ -11,6 +11,7 @@ For flight simulation only. This is not an FAA product. Do not use the charts fo
 flying or air traffic control.
 
 <a href="artcc_charts/static/flyer.webp"><img src="artcc_charts/static/flyer.webp" width="420" alt="Flyer that shows what the site can do"></a>
+<a href="artcc_charts/static/flyer-2.webp"><img src="artcc_charts/static/flyer-2.webp" width="420" alt="Page 2 of the flyer: setting up a session, and the tools"></a>
 
 ## What it does
 

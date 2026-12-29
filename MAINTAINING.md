@@ -176,14 +176,14 @@ to merge. Then do step 1, so that `dev` has it too.
 | One aircraft | Its line in `aircraft.csv`. The first line names the parts. Several names have `;` between them |
 | The photo of an aircraft | Its line in `aircraft-photos.csv`. See "Choose a photo of an aircraft" |
 | Add a color scheme | `static/style.css`, `templates/preferences.html` and `applyLook` in `templates/head.html` |
-| The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
+| The flyer | `static/flyer.webp` (page 1), `static/flyer-2.webp` (page 2) and `templates/flyer-image.html` |
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
 | Use another website or publication as a source | Also add it to `SOURCES` in `artcc_charts/check_others.py`, and to the three lists of sources: "Where the data comes from" above, `README.md` and `templates/about.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
 Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
-The flyer picture also shows some of these numbers, such as the 12 hours and the eight recent charts.
+The flyer pictures also show some of these numbers, such as the 12 hours and the eight recent charts.
 
 ## Be careful with
 
