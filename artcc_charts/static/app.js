@@ -1435,7 +1435,7 @@
   // The runways that are on at an airport, or undefined if all of them are.
   function activeRunways(airport) {
     const off = savedRunwaysOff(airport);
-    const all = landingRunways(airport);
+    const all = directionsAt(airport).flat();
     const on = all.filter((runway) => !off.includes(runway));
     return on.length < all.length ? on : undefined;
   }
@@ -1453,12 +1453,29 @@
   // The way to land on such a group, in true degrees, for its arrow. The runway numbers are magnetic, which is 8
   // degrees off at DEN, so they only stand in where the FAA lists no direction for any runway of the group.
   function landingHeading(airport, runways) {
-    const listed = runways.map((runway) => headings[airport]?.[runway]).filter((degrees) => degrees !== undefined);
+    const listed = runways.map((runway) => headings[airport]?.[runway]?.[0]).filter((degrees) => degrees !== undefined);
     const all = listed.length ? listed : runways.map((runway) => parseInt(runway, 10) * 10);
     // The average, counted from the first one, so that 359 and 1 give 0 and not 180.
     const [first] = all;
     return first + all.reduce((sum, degrees) => sum + (degrees - first + 540) % 360 - 180, 0) / all.length;
   }
+  // An airport's runways by direction, each direction from left to right as it lies on a map with north up. So the
+  // runways that point north go L, C, R, and those that point south go R, C, L: 16R 16L 17R 17L at DEN. North is
+  // 271 through 090 and south the rest, so those that point exactly east or west go from the north to the south.
+  // The numbers alone do not say it: 18R lies west of 17R at DFW. They stand in where the FAA gives no places.
+  const directionsAt = (airport) => directionsOf(landingRunways(airport)).map((runways) => {
+    const heading = Math.round(landingHeading(airport, runways) + 360) % 360;
+    const isSouth = heading > 90 && heading <= 270;
+    const known = runways.every((runway) => headings[airport]?.[runway]?.length === 3);
+    // How far a runway lies to the right of the others, for someone landing that way.
+    const toRight = (runway) => {
+      const [, east, north] = headings[airport][runway];
+      return east * Math.cos(heading * Math.PI / 180) - north * Math.sin(heading * Math.PI / 180);
+    };
+    const side = (runway) => "LCR".indexOf(runway.at(-1));
+    return [...runways].sort((a, b) => known ? (toRight(a) - toRight(b)) * (isSouth ? -1 : 1)
+      : isSouth && parseInt(a, 10) === parseInt(b, 10) ? side(b) - side(a) : 0); // 0 leaves them by number
+  });
   const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
   const ARROW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2M3 7l5-5 5 5"/></svg>';
 
@@ -1473,7 +1490,7 @@
   const CALM_KNOTS = 5;
   const CLEARLY_CLOSER = 20; // degrees. Parallel runways differ by a few
   const SESSION_WIND_MS = 4000; // how long the window waits for VATSIM. Start session has to wait as well
-  const headings = window.HEADINGS?.[CENTER] ?? {}; // true degrees, as the wind is: { DEN: { "16L": 181 } }
+  const headings = window.HEADINGS?.[CENTER] ?? {}; // by runway: true degrees, as the wind is, and its place: { DEN: { "16L": [181, 340, 625] } }
 
   // What the wind says about an airport's runways: { picks, note, metar }. No picks if it does not favor any,
   // and then the note says why. Wrong picks would hide charts, so all stay on whenever there is a doubt.
@@ -1491,7 +1508,7 @@
     if (!runways.every((runway) => headings[airport]?.[runway] !== undefined)) return none(`${wind}, runway directions unknown`);
     // How far each direction is from the wind: 0 is straight into it, and over 90 is a tailwind.
     const from = parseInt(wind.slice(0, 3), 10);
-    const awayBy = (runway) => Math.abs((headings[airport][runway] - from + 540) % 360 - 180);
+    const awayBy = (runway) => Math.abs((headings[airport][runway][0] - from + 540) % 360 - 180);
     const directions = directionsOf(runways).map((group) => ({ group, away: Math.min(...group.map(awayBy)) }))
       .sort((a, b) => a.away - b.away || b.group.length - a.group.length); // the same: the one with more runways
     // If a runway without an approach fits the wind clearly better, that one is probably in use, and the ones
@@ -1565,7 +1582,7 @@
     const picks = picksOf(airport);
     // Stores a new choice in the draft, in the order of the runways.
     const pick = (runways, focus) => {
-      draft.runways[airport] = landingRunways(airport).filter((runway) => runways.includes(runway));
+      draft.runways[airport] = directionsAt(airport).flat().filter((runway) => runways.includes(runway));
       drawSession(focus);
     };
     const line = make("div", "airport-line");
@@ -1575,7 +1592,7 @@
     name.append(coloredCode(airport), ` ${airportIn(CENTER, airport).name}`);
     name.title = airportIn(CENTER, airport).name; // long names are cut off
     const directions = make("div", "directions");
-    directions.append(...directionsOf(landingRunways(airport)).map((runways) => {
+    directions.append(...directionsAt(airport).map((runways) => {
       const box = make("span", "direction");
       const allOn = runways.every((runway) => picks.includes(runway));
       const heading = landingHeading(airport, runways);

@@ -10,7 +10,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
-                              window.HEADINGS.ZDV: the true directions of its runways, for the same window
+                              window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
                               window.BOUNDARIES.ZDV: its area, for the inbound aircraft in the airport row
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
@@ -209,7 +209,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     }
     # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
-    # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
+    # Each center's part of window.HEADINGS: {"DEN": {"07": [90, 0, 0], ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
     # Each center's part of window.BOUNDARIES. See boundaries.py. null without the FAA's file, and the row then says so.
     boundaries = {center: data.boundaries.get(center) for center in data.centers}

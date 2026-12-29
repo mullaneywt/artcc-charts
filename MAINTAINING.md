@@ -47,7 +47,7 @@ The build gets these once per cycle, and they become part of the site:
 | --- | --- | --- |
 | Chart index: airports, their names, cities and codes, and the name and PDF of each chart | `aeronav.faa.gov`, the FAA's d-TPP metafile | `METAFILE_URL` in `config.py`, `read_index` in `parse.py` |
 | Each airport's ARTCC, and which airports have a tower | `nfdc.faa.gov`, the FAA's NASR files (`APT`) | `NASR_URL` in `config.py`, `read_airports` in `parse.py` |
-| The true direction of each runway, to match with the wind | The same file (`APT`) | `read_runway_headings` in `parse.py` |
+| The true direction of each runway, to match with the wind, and where it starts, to list parallel ones in order | The same file (`APT`) | `read_runway_headings` in `parse.py` |
 | Airspace classes | The same (`CLS_ARSP`) | `read_airspace_classes` in `parse.py` |
 | Approach controls | The same (`ATC`) | `read_approach_controls` in `parse.py` |
 | The boundaries of the centers | The same (`ARB`), and `APT` for where the airports are | `boundaries.py` |
@@ -335,6 +335,7 @@ What to do about an issue:
 | `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
 | `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
 | `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
+| `no positions of runways` | The same function. Until it is fixed, parallel runways are listed by number |
 | `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
 | `boundary`, `boundary file` | `boundaries.py`. Until it is fixed, the airport row says that inbound aircraft are not available |
 | `have a route`, `points in the routes`, `has the direction`, `does not say where` | `directions.py`. Until it is fixed, directions may be missing from the arrival and departure buttons. A known procedure that the FAA moved for good needs its new direction in `KNOWN_DIRECTIONS` in `check_formats.py` |
