@@ -84,6 +84,7 @@ APPROACH_KINDS = [r"CONVERGING", r"CAT I", r"\(RNP\)", r"^(HI-)?(RNAV \(GPS\)|GP
 NAME_PATTERNS = [
     ("iap", "a runway, such as RWY 16L", RUNWAY, 0.85),  # 0.94. The others are circling, such as VOR-A
     ("iap", "a kind of approach that the site knows", "|".join(APPROACH_KINDS), 0.95),  # 0.99
+    # parse.py reads the revision too, to form codes such as DEN3 (PROCEDURE_NAME).
     ("star", "a revision number, such as FOUR", REVISION, 0.95),  # 1.00
     ("dp", "a revision number, such as FOUR", REVISION, 0.95),  # 0.99
     ("star", "a page number, such as CONT.1", LATER_PAGE, 0.20),  # 0.35

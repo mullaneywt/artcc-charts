@@ -37,7 +37,7 @@ from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_
 from .cycle import Cycle
 from .directions import add_directions
 from .fetch import Connection, fetch_cycle, is_link, last_changed
-from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
+from .parse import (PDF_NAME, SiteData, add_approach_controls, add_missing_codes, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
                     read_fixes, read_navaids, read_runway_headings,
                     sort_airports_into_centers)
@@ -811,6 +811,7 @@ def main() -> int:
         read_areas(data, files.get("boundaries"), files["airports"])
         read_map_points(data, files.get("navaids"), files.get("fixes"))
         read_directions(data, files)
+        add_missing_codes([airport for airports in data.centers.values() for airport in airports])
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

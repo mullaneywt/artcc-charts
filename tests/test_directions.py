@@ -98,8 +98,9 @@ class FilesTest(unittest.TestCase):
         render.write_site(self.data, self.folder / "site")
         line = (self.folder / "site" / "data" / "ZDV.js").read_text(encoding="utf-8").splitlines()[0]
         charts = json.loads(line.partition(".ZDV=")[2].rstrip(";"))["DEN"]["charts"]
-        self.assertEqual({chart[1]: chart[3] for chart in charts if len(chart) == 4}, expected)
-        self.assertTrue(all(len(chart) in (3, 4) for chart in charts))
+        self.assertEqual({chart[1]: chart[3] for chart in charts if len(chart) > 3 and chart[3]}, expected)
+        self.assertEqual({chart[1]: chart[4] for chart in charts if len(chart) > 4}, {"PLAINS TWO": "PLAIN2"})
+        self.assertTrue(all(len(chart) in (3, 4, 5) for chart in charts))
 
     def test_routes_of_other_airports_do_not_count(self):
         """A body that serves other airports is left out."""

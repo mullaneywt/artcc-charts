@@ -19,7 +19,7 @@ flying or air traffic control.
   top, whichever airport or ARTCC you are looking at.
 - **Recent charts.** The last eight charts you opened are one click away.
 - **Search.** Find any airport by its code, name or city, or a departure or arrival by its short
-  code, such as BAYLR6. Results in the ARTCC you have open come first. Escape or the
+  code, such as BAYLR6 or DEN3. Results in the ARTCC you have open come first. Escape or the
   **×** clears the box.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
@@ -49,8 +49,11 @@ flying or air traffic control.
   comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
   departure. You can hide them in Preferences.
-- **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
-  **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
+- **Short codes.** An arrival or departure shows its short code below its name if you could not guess it,
+  such as JNC1 for GRAND JUNCTION ONE. Where the FAA has no code, the site forms one from the name or
+  the airport, such as DEN3 for DENVER THREE. A few procedures have none.
+- **Find a chart.** At airports with many charts, type part of a name or a short code, such as 16R, ILS 16 or DEN3,
+  in the **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
 - **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.

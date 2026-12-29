@@ -103,7 +103,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
   and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`. `loadScript` adds it by itself.
 - **Data files are read by position**, such as `[type, name, pdf]`, with a fourth part like `"NE"` for an arrival
-  or departure with a direction. Change `render.py` and the JavaScript together.
+  or departure with a direction, and a fifth like `"DEN3"` for a short code that its name does not give away. Change `render.py` and the JavaScript together.
 - **Repeated values.** Approach kinds are in `app.js`, `preferences.js` and `preferences.html`, and the 12 hours of
   pins, runways and sessions in `app.js`, `backup.js` and many texts. They must agree. Tests catch only some of it.
 - **Content-Security-Policy.** `_add_policy` in `render.py` lists every website a page may use, so a new outside

@@ -37,7 +37,7 @@ from jinja2 import Environment, FileSystemLoader
 from . import offline
 from .checks import summarize
 from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
-from .parse import Airport, SiteData
+from .parse import Airport, Chart, SiteData, code_from_name
 
 # This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
@@ -90,6 +90,17 @@ def _flyer_code() -> str:
     for picture in sorted((HERE / "static").glob("flyer*.webp")):
         digest.update(picture.read_bytes())
     return digest.hexdigest()[:12]
+
+
+def _chart_parts(chart: Chart) -> list[str]:
+    """Return one chart as the data files hold it: [type, name, PDF, direction, code], without empty parts at the end.
+
+    The code is there only if its name does not give it away: PLAIN2 for PLAINS TWO, but none for BAYLR SIX.
+    """
+    parts = [chart.type, chart.name, chart.pdf, chart.direction, chart.code if chart.code != code_from_name(chart.name) else ""]
+    while not parts[-1]:
+        parts.pop()
+    return parts
 
 
 def _procedures(airport: Airport) -> list[list[str]]:
@@ -212,10 +223,9 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     ]
     # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):
     # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
-    # An arrival or departure with a clear direction has it as a fourth part, such as "NE".
+    # Arrivals and departures can have two more parts: a direction, such as "NE", and a short code. See _chart_parts.
     charts = {
-        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf, *([c.direction] if c.direction else [])]
-                                                                          for c in a.charts]}
+        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [_chart_parts(c) for c in a.charts]}
                  for a in airports}
         for center, airports in data.centers.items()
     }
