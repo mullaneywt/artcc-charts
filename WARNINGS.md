@@ -230,7 +230,7 @@ Inbound airports is switched on in **Set up session**, but the center is not one
 
 The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Inbound aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
 
-**What to do:** Nothing. The site tries again every 3 minutes.
+**What to do:** Nothing, because the site tries again every 5 minutes. To try sooner, click the message.
 
 ## Questions before something is deleted
 

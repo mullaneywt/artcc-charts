@@ -50,8 +50,8 @@
     <span id="echo-recent" role="group" aria-label="ECHO airports in use"></span>
     <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
 {% endif %}
-    {# When VATSIM last gave the numbers of inbound aircraft, while those are switched on. #}
-    <span id="inbound-note" hidden></span>
+    {# When VATSIM last gave the numbers of inbound aircraft, while those are switched on. A click asks again. #}
+    <button class="text-button" id="inbound-note" hidden></button>
   </nav>
   {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
@@ -132,7 +132,7 @@
     <div class="split" id="session-inbound">
       <div>
         <h3 id="session-inbound-title">Inbound airports</h3>
-        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport, in the airport row, and dims the airports without any. When on, your browser asks VATSIM every 3 minutes. Also in Preferences.</p>
+        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport, in the airport row, and dims the airports without any. When on, your browser asks VATSIM every 5 minutes. Also in Preferences.</p>
         <p class="hint" id="session-inbound-note" role="status"></p>
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">

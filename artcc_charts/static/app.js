@@ -1754,17 +1754,22 @@
   // each airport of this center, and dims the airports without any. ECHO airports join the row while they have some.
   // It is off until someone switches it on, in Preferences or in the session window.
   //
-  // VATSIM is asked for the list of everyone online every 3 minutes, and only while the preference is on, the
-  // center is in the session and the page is seen. An aircraft counts if it is flying, inside the center,
+  // VATSIM is asked for the list of everyone online every 5 minutes, at 0500Z, 0505Z and so on, when the page opens or
+  // is reloaded, and when the visitor clicks the time at the end of the row. That is only while the preference is on,
+  // the center is in the session and the page is seen, and never twice within 15 seconds. An aircraft counts if it is flying, inside the center,
   // and its flight plan ends at an airport of the center. The number of an airport goes 5 minutes after its last one.
   //
-  // Only the numbers are kept, never who is flying. They are stored, so that a reload or a second tab does not ask
-  // VATSIM again: { asked, checked, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
-  // "asked" is when VATSIM was asked last, "checked" when it last answered, and "gone" when an airport's last
-  // aircraft was found to have landed or left.
+  // Only the numbers are kept, never who is flying. They are stored, so that all tabs share
+  // them: { asked, checked, failed, airports: { DEN: { count: 7 }, ASE: { count: 0, gone: 1766620800000 } } }.
+  // "asked" is when VATSIM was asked last, "checked" when it last answered, "failed" is there if it did not answer the
+  // last time, and "gone" is when an airport's last aircraft was found to have landed or left.
   const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page or the session window
   const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
-  const INBOUND_AGAIN_MS = 3 * 60 * 1000; // how often to ask. The session window and the Preferences and About pages also say 3 minutes
+  const INBOUND_AGAIN_MS = 5 * 60 * 1000; // how often to ask. The session window and the Preferences and About pages also say 5 minutes
+  // Each page asks up to this long after the full 5 minutes, so that not every visitor asks VATSIM at the same moment.
+  const INBOUND_SPREAD_MS = 10 * 1000;
+  const INBOUND_LEAST_MS = 15 * 1000; // never ask sooner after the last time. VATSIM's data is not renewed more often
+  const INBOUND_WAIT_MS = 20 * 1000; // how long to wait for an answer
   const INBOUND_GONE_MS = 5 * 60 * 1000; // how long an airport stays after its last aircraft. A tooltip also says 5 minutes
   const INBOUND_OLD_MS = 15 * 60 * 1000; // without an answer for this long, the numbers are no longer shown
   const FLYING_KNOTS = 40; // slower than this over the ground is parked, taxiing or landed
@@ -1784,7 +1789,7 @@
       if (airportIn(CENTER, id) && Number.isInteger(entry?.count) && (entry.count > 0 || Number.isFinite(entry.gone))) airports[id] = entry;
     }
     const time = (value) => Number.isFinite(value) ? value : 0;
-    return { asked: time(saved?.asked), checked: time(saved?.checked), airports };
+    return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
   }
   // True if a moment is less than this long ago. Not if it is in the future, which means that the computer's clock changed.
   const isWithin = (moment, ms) => Date.now() - moment >= 0 && Date.now() - moment < ms;
@@ -1831,10 +1836,11 @@
   let isAskingInbound = false;
   async function askInbound() {
     isAskingInbound = true;
+    wantsInbound = false;
     // Stored before asking, so that nothing else asks meanwhile.
-    store.set(INBOUND_KEY, JSON.stringify({ ...readInbound(), asked: Date.now() }));
+    store.set(INBOUND_KEY, JSON.stringify({ ...readInbound(), asked: Date.now(), failed: false }));
     try {
-      const answer = await fetch("https://data.vatsim.net/v3/vatsim-data.json", { signal: AbortSignal.timeout(20000) });
+      const answer = await fetch("https://data.vatsim.net/v3/vatsim-data.json", { signal: AbortSignal.timeout(INBOUND_WAIT_MS) });
       if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
       const { pilots } = await answer.json();
       if (!Array.isArray(pilots)) throw new Error("VATSIM sent something else");
@@ -1849,9 +1855,22 @@
         if (!airports[id] && isWithin(since, INBOUND_GONE_MS)) airports[id] = { count: 0, gone: since };
       }
       store.set(INBOUND_KEY, JSON.stringify({ asked, checked: now, airports }));
-    } catch { /* no answer: the last numbers stay, the row says so, and the next check tries again */ }
+    } catch {
+      // No answer: the last numbers stay, the row says so, and the next check tries again.
+      store.set(INBOUND_KEY, JSON.stringify({ ...readInbound(), failed: true }));
+    }
     isAskingInbound = false;
     updateInbound();
+  }
+
+  // True once the page wants new numbers without waiting for the next 5 minutes: when it opens, and after a click on the time.
+  let wantsInbound = true;
+  let saysInbound = false; // true after a click, until the result was read out to screen readers
+  const inboundDelay = Math.random() * INBOUND_SPREAD_MS;
+  // The last full 5 minutes, such as 0505Z, that this page has reached, by the same clock as the one at the top.
+  function lastInboundMark() {
+    const wrongBy = rightNow() - Date.now(); // of the computer's clock
+    return Math.floor((rightNow() - inboundDelay) / INBOUND_AGAIN_MS) * INBOUND_AGAIN_MS - wrongBy;
   }
 
   // Draws the row, asks VATSIM if it is time, and comes back when something is due. Called whenever
@@ -1861,12 +1880,17 @@
   function updateInbound() {
     clearTimeout(inboundTimer);
     if (isInboundOn() && boundary && !document.hidden) {
-      if (!isWithin(readInbound().asked, INBOUND_AGAIN_MS)) askInbound();
+      const last = readInbound();
+      // An answer from a moment ago, perhaps to another tab, is as new as a new one would be.
+      if (last.checked >= last.asked && isWithin(last.asked, INBOUND_LEAST_MS)) wantsInbound = false;
+      const mark = lastInboundMark();
+      const isDue = wantsInbound || last.asked < mark || last.asked > Date.now();
+      if (isDue && !isAskingInbound && !isWithin(last.asked, INBOUND_LEAST_MS)) askInbound();
       const { asked, airports } = readInbound();
-      const due = [asked + INBOUND_AGAIN_MS, ...Object.values(airports).filter(({ gone }) => gone).map(({ gone }) => gone + INBOUND_GONE_MS)]
+      const due = [mark + INBOUND_AGAIN_MS + inboundDelay, asked + INBOUND_LEAST_MS, asked + INBOUND_WAIT_MS, ...Object.values(airports).filter(({ gone }) => gone).map(({ gone }) => gone + INBOUND_GONE_MS)]
         .filter((moment) => moment > Date.now());
-      // Up to a second late, so that two tabs do not ask at the same moment.
-      inboundTimer = setTimeout(updateInbound, Math.min(...due) - Date.now() + 50 + Math.random() * 1000);
+      // A little late, because timers can go off a little early.
+      inboundTimer = setTimeout(updateInbound, Math.min(...due) - Date.now() + 50);
     }
     drawAirportRow();
   }
@@ -1880,21 +1904,31 @@
     return Object.fromEntries(Object.entries(airports)
       .filter(([, { count, gone }]) => count || isWithin(gone, INBOUND_GONE_MS)).map(([id, { count }]) => [id, count]));
   }
-  // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong.
+  // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong. It is a
+  // button that asks VATSIM again.
+  byId("inbound-note").onclick = () => {
+    saysInbound = true;
+    if (!isAskingInbound) wantsInbound = true;
+    updateInbound();
+  };
   function drawInboundNote() {
     const note = byId("inbound-note");
     note.hidden = !isInboundOn();
     if (note.hidden) return;
-    const { asked, checked } = readInbound();
+    const { asked, checked, failed: saidNo } = readInbound();
     const counts = inboundCounts();
-    const failed = asked > checked && !isAskingInbound;
+    // Another tab may be the one that asks. If it was closed meanwhile, no answer comes.
+    const isAsking = isAskingInbound || wantsInbound || (asked > checked && !saidNo && isWithin(asked, INBOUND_WAIT_MS));
+    const failed = asked > checked && !isAsking;
     // When VATSIM last answered, by the same clock as the one at the top.
     const time = `${new Date(checked + rightNow() - Date.now()).toISOString().slice(11, 16).replace(":", "")}Z`;
-    note.className = !boundary || failed ? "old" : "";
+    note.classList.toggle("old", !boundary || failed);
+    note.disabled = !boundary;
     note.textContent = !boundary ? "Inbound aircraft not available. The FAA's center boundaries are missing"
-      : failed ? `VATSIM did not answer${counts ? `. From ${time}` : ""}`
+      : isAsking ? "Asking VATSIM" : failed ? `VATSIM did not answer${counts ? `. From ${time}` : ""}`
       : !counts ? "Asking VATSIM" : Object.keys(counts).length ? `(inbound) ${time}` : `No inbound ${time}`;
-    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to one of its airports. Checked every 3 minutes" : "";
+    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to one of its airports. Checked every 5 minutes. Click to check now" : "";
+    if (saysInbound && !isAsking) { saysInbound = false; announce(note.textContent); }
   }
 
   // ---- Links and page start ----
@@ -1986,7 +2020,7 @@
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawSessionButton(); updateInbound(); }, 5 * 60 * 1000);
 
   // The server was asked for the time (static/clock.js).
-  document.addEventListener("zulutime", () => { checkExpiry(); drawWind(); });
+  document.addEventListener("zulutime", () => { checkExpiry(); drawWind(); updateInbound(); });
 
   // What runs when the page opens. The first page uses the stored center next time.
   store.set(`${STORAGE_PREFIX}center`, CENTER);
