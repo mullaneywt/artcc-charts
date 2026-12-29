@@ -156,9 +156,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab.quiet.class-d { --dim: var(--class-d); }
 .tab.quiet:not(.active, :hover, :focus-visible) { color: color-mix(in srgb, var(--dim) 65%, var(--bar-background)); }
 .tab.quiet:not(.active, :hover, :focus-visible) span { color: var(--muted); }
-/* The end of the row: when the numbers of inbound aircraft are from, or what went wrong. */
-#inbound-note { margin-left: auto; padding: 0 6px 0 12px; font-size: calc(13px + var(--step)); color: var(--muted); }
+/* The end of the row: when the numbers of inbound aircraft are from, or what went wrong. A button, in the color of links. */
+#inbound-note { align-self: stretch; min-height: 24px; margin-left: auto; padding: 0 6px; font-size: calc(13px + var(--step)); }
 #inbound-note.old { color: var(--warn); }
+#inbound-note:disabled { text-decoration: none; cursor: default; white-space: normal; }
 /* The color of an airport code, here and in the heading and search results. */
 .class-b { color: var(--class-b); }
 .class-c { color: var(--class-c); }

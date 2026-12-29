@@ -37,8 +37,9 @@ flying or air traffic control.
 - **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
   such as ZDV. The row of airports then shows in brackets how many VATSIM aircraft inside that center are flying to each
   one, and airports without any are dimmer. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
-  row while they have an inbound. It is checked every 3 minutes. Aircraft on the ground do not count, and the number goes
-  5 minutes after the last one landed or disconnected. It goes by the destination in the flight plan.
+  row while they have an inbound. It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the
+  row says when, and a click there checks again. Aircraft on the ground do not count. After a check finds that the last one landed or
+  disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
 - **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
   comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
