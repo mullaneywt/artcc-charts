@@ -2,13 +2,16 @@
 
 What write_site() puts in the site folder, with ZDV as the example center:
 
-    index.html, about.html, preferences.html   From the templates of the same names
+    index.html, about.html, preferences.html, map.html   From the templates of the same names
     ZDV.html                  The chart page of one center, from templates/center.html
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
+    data/aircraft.js          window.AIRCRAFT: every aircraft type, and AIRCRAFT_PHOTOS, for the tools
+    data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
-                              window.HEADINGS.ZDV: the true directions of its runways, for the same window
+                              window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
+                              window.BOUNDARIES.ZDV: its area, for the inbound aircraft in the airport row
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -33,8 +36,8 @@ from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
-from .parse import Airport, SiteData
+from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
+from .parse import Airport, Chart, SiteData, code_from_name
 
 # This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
@@ -46,7 +49,8 @@ PRELOAD_MARK = "@@preloads@@"
 SCRIPT_FILE = re.compile(r'<script src="([^"]+)"></script>')
 # The pages beside index.html and the center pages. To add one, put its template in templates/ and its
 # name here. __main__.py uses this too, to recognize a site that stopped partway.
-OTHER_PAGES = ("about.html", "preferences.html")
+OTHER_PAGES = ("about.html", "map.html", "preferences.html")
+MAP_PAGE = "map.html"  # the only page that may load pictures from the map servers
 INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
@@ -76,6 +80,29 @@ def _version(*data) -> str:
     return digest.hexdigest()[:12]
 
 
+def _flyer_code() -> str:
+    """Return a short code that changes only when a picture of the flyer does (flyer.webp, flyer-2.webp).
+
+    The first page saves it for a visitor who ticks "Don't show again". When a build has another code, the
+    flyer shows again. A new cycle or any other change of the site keeps the code, so that it stays away.
+    """
+    digest = hashlib.sha256()
+    for picture in sorted((HERE / "static").glob("flyer*.webp")):
+        digest.update(picture.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+def _chart_parts(chart: Chart) -> list[str]:
+    """Return one chart as the data files hold it: [type, name, PDF, direction, code], without empty parts at the end.
+
+    The code is there only if its name does not give it away: PLAIN2 for PLAINS TWO, but none for BAYLR SIX.
+    """
+    parts = [chart.type, chart.name, chart.pdf, chart.direction, chart.code if chart.code != code_from_name(chart.name) else ""]
+    while not parts[-1]:
+        parts.pop()
+    return parts
+
+
 def _procedures(airport: Airport) -> list[list[str]]:
     """List an airport's procedures for the search, as [type, code, name]: first pages that have a code."""
     return [[c.type, c.code, c.name] for c in airport.charts if c.code and ", CONT." not in c.name]
@@ -94,25 +121,41 @@ def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
     return [[code, names.get(code, code), idents] for code, idents in ordered]
 
 
-def _add_policy(page: str) -> str:
+def _origin(url: str) -> str:
+    """Return the start of an address, such as https://aeronav.faa.gov."""
+    return "{0.scheme}://{0.netloc}".format(urlsplit(url))
+
+
+def _add_policy(page: str, maps: bool = False) -> str:
     """Fill in a page's Content-Security-Policy, which tells the browser what the page may load and run.
 
     Only our own files, the scripts written inside this page (each named by its hash), charts from
     the FAA and the weather page are allowed. If text from the FAA or from storage ever reached the page as HTML, the
     browser would refuse to run it. A script changed in a template gets its new hash by itself.
+    A page with the tools may also load photos of aircraft from Wikimedia Commons.
+    With maps, the page may also load the pictures of the maps in MAP_LAYERS, and ask how old the FAA's are.
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
-    faa = "{0.scheme}://{0.netloc}".format(urlsplit(CHART_BASE))
+    faa = _origin(CHART_BASE)
+    # dict.fromkeys leaves out repeats and keeps the order.
+    pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
+    # The aircraft lookup shows photos from Wikimedia Commons.
+    if 'src="tools.js' in page:
+        photos, photo_facts = "".join(f" {host}" for host in PHOTO_HOSTS), f" {_origin(COMMONS_URL)}"
+    else:
+        photos = photo_facts = ""
+    editions = f" {_origin(FAA_TILES)}" if maps else ""  # showEdition in static/map.js
     policy = "; ".join([
         "default-src 'none'",
         # file: is for a build opened from its folder, where browsers do not agree on what 'self' is.
         # On the web it allows nothing, because a web page may not load files from a computer.
         "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
         "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
-        "img-src 'self' file: data:",
+        f"img-src 'self' file: data:{pictures}{photos}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
-        # for the wind and altimeter (askWind in static/app.js).
-        "connect-src 'self' https://metar.vatsim.net",
+        # for the wind and altimeter (askWind in static/app.js) and for the aircraft online (askInbound there).
+        # The aircraft lookup asks Wikimedia Commons who took a photo.
+        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -180,21 +223,34 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     ]
     # Each center's part of window.CHARTS, because a page may load several (for pins elsewhere):
     # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
+    # Arrivals and departures can have two more parts: a direction, such as "NE", and a short code. See _chart_parts.
     charts = {
-        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+        center: {a.ident: {"name": a.name, "icao": a.icao, "charts": [_chart_parts(c) for c in a.charts]}
                  for a in airports}
         for center, airports in data.centers.items()
     }
     # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
-    # Each center's part of window.HEADINGS: {"DEN": {"07": 90, "16L": 181, ...}, ...}
+    # Each center's part of window.HEADINGS: {"DEN": {"07": [90, 0, 0], ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
+    # Each center's part of window.BOUNDARIES. See boundaries.py. null without the FAA's file, and the row then says so.
+    boundaries = {center: data.boundaries.get(center) for center in data.centers}
+    # For the map. The browser reads these by position too. See static/map.js.
+    navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
+               for n in data.navaids]
+    fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
-    version = _version(site, airport_list, charts, approaches, headings)
+    version = _version(site, airport_list, charts, approaches, headings, boundaries, data.aircraft, data.photos,
+                       MAP_LAYERS, navaids, fixes)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
     written.add("data/airports.js")
+    # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
+    _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft), ("window.AIRCRAFT_PHOTOS=", data.photos))
+    written.add("data/aircraft.js")
+    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
+    written.add("data/map.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is
@@ -205,14 +261,16 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
               "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
-              "version": version}
+              "version": version, "flyer_code": _flyer_code()}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, and leaves the centers that are there already.
-        # The same for its approach controls, in window.APPROACHES, and its runways, in window.HEADINGS.
+        # The same for its approach controls, in window.APPROACHES, its runways, in
+        # window.HEADINGS, and its area, in window.BOUNDARIES.
         _script(out / "data" / f"{center}.js",
                 (f"(window.CHARTS=window.CHARTS||{{}}).{center}=", charts[center]),
                 (f"(window.APPROACHES=window.APPROACHES||{{}}).{center}=", approaches[center]),
-                (f"(window.HEADINGS=window.HEADINGS||{{}}).{center}=", headings[center]))
+                (f"(window.HEADINGS=window.HEADINGS||{{}}).{center}=", headings[center]),
+                (f"(window.BOUNDARIES=window.BOUNDARIES||{{}}).{center}=", boundaries[center]))
         written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
@@ -230,7 +288,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
     written.add("index.html")
     for name in OTHER_PAGES:
-        (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
+        (out / name).write_text(_add_policy(env.get_template(name).render(**shared), maps=name == MAP_PAGE), encoding="utf-8")
         written.add(name)
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

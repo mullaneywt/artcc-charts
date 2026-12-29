@@ -10,7 +10,10 @@ The steps, as main() in __main__.py calls them:
     read_approach_controls()       atc.zip       -> the approach control of each airport, and their names
     read_approach_overrides()      approach-overrides.csv -> airports whose approach control we change by hand
     add_approach_controls()        puts the last two into SiteData
+    read_navaids()                 nav.zip       -> VORs and other navaids, for the map
+    read_fixes()                   fix.zip       -> fixes, for the map
     sort_airports_into_centers()   all of these  -> SiteData, which the pages are written from
+    add_missing_codes()            forms a short code for procedures without one, such as DEN3. After directions.py
 
 "Ident" always means the FAA identifier (DEN), and "icao" the ICAO code (KDEN), which small
 airports do not have.
@@ -22,6 +25,7 @@ import csv
 import io
 import lzma
 import os
+import math
 import re
 import stat
 import xml.etree.ElementTree as ET
@@ -50,12 +54,21 @@ IDENT = re.compile(r"[A-Z0-9]{2,5}")
 UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 # The short code of a procedure, such as BAYLR6: up to six letters or digits, and the revision number.
 PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
+# The revision number that ends a procedure's name, as a word or a digit: DENVER THREE, or DEVLN 1.
+NUMBER_WORDS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE")
+# A procedure's name and its revision, without what may follow: BAYLR SIX (RNAV), CONT.1 gives BAYLR and SIX.
+PROCEDURE_NAME = re.compile(rf"(.+?) ({'|'.join(NUMBER_WORDS)}|[1-9])(?=[ ,]|$)")
 # The code of an approach control: D01 for a TRACON, or COS for one in the tower of that airport.
 APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
 # What follows the place in the name of a TRACON: DENVER TRACON, SEATTLE-TACOMA APPROACH CONTROL.
 TRACON_WORDS = re.compile(r"( LARGE| CONSOLIDATED)? (TRACON|APPROACH CONTROL)$")
 # A runway as chart names write it: 07 or 16L. The FAA also lists water and grass ones, such as 04W.
+DECIMAL = re.compile(r"-?[0-9]{1,3}(\.[0-9]+)?")  # degrees of latitude or longitude, such as -104.68680550
 RUNWAY = re.compile(r"\d\d[LCR]?", re.ASCII)
+# The identifier of a navaid or fix: DEN or BAYLR. A few are shorter or longer.
+POINT_IDENT = re.compile(r"[A-Z0-9]{1,12}")
+# Navaids that nobody navigates to: VOTs only test receivers, and some share the identifier of a real VOR nearby.
+LEFT_OUT_NAVAIDS = {"VOT", "FAN MARKER"}
 MAX_TEXT = 200  # characters. The longest name in the index is under half of this
 MAX_CSV_BYTES = 50_000_000  # the FAA's airport file is about 10 MB
 MAX_CSV_ROWS = 200_000  # the airport file has about 20,000 rows
@@ -99,6 +112,7 @@ class Chart:
     name: str  # as the FAA writes it, such as "ILS OR LOC RWY 16L"
     pdf: str  # such as "09077IL16L.PDF"
     code: str = ""  # such as "BAYLR6" for BAYLR SIX. Only departures and arrivals have one, and not all of them
+    direction: str = ""  # such as "NE": where an arrival comes from, or a departure goes. See directions.py
 
 
 @dataclass
@@ -113,7 +127,33 @@ class Airport:
     charts: list[Chart] = field(default_factory=list)
     airspace_class: str = "E"  # decides the color, and the row: E goes under the ECHO button
     approach: str = ""  # its approach control, such as "D01", or empty if its center does that itself
-    headings: dict[str, int] = field(default_factory=dict)  # true, not magnetic: {"16L": 181}. See read_runway_headings
+    # Each runway's true direction, and where it starts: {"16L": [181, 340, 625]}. See read_runway_headings.
+    headings: dict[str, list[int]] = field(default_factory=dict)
+
+
+@dataclass
+class Navaid:
+    """A VOR, VORTAC, TACAN, DME or NDB, for the map."""
+
+    ident: str  # such as "BJC". Not unique: some NDBs and VORs share one
+    type: str  # as the FAA writes it, such as "VOR/DME"
+    name: str  # such as "JEFFCO"
+    signal: str  # such as "115.4 CH 101X"
+    latitude: float  # degrees, north is positive
+    longitude: float  # degrees, east is positive
+    place: str  # such as "DENVER, CO"
+    center: str  # the ARTCC, such as "ZDV". Sometimes a foreign one, or empty
+    shut_down: bool = False
+
+
+@dataclass
+class Fix:
+    """A fix, waypoint or intersection, for the map."""
+
+    ident: str  # such as "BAYLR"
+    latitude: float
+    longitude: float
+    center: str  # as for a navaid
 
 
 @dataclass
@@ -142,6 +182,11 @@ class SiteData:
     changed_pdfs: set[str]
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
     approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
+    boundaries: dict[str, dict] = field(default_factory=dict)  # the area of each center. See boundaries.py
+    aircraft: list[list] = field(default_factory=list)  # for the tools, as read_aircraft in aircraft.py returns them
+    photos: dict[str, str] = field(default_factory=dict)  # their photos, from read_photos there
+    navaids: list[Navaid] = field(default_factory=list)  # of the whole country, whatever centers the site has
+    fixes: list[Fix] = field(default_factory=list)
     index_changed: int | None = None  # when the FAA last changed its chart index, in seconds since 1970
 
 
@@ -253,10 +298,80 @@ def _procedure_code(chart_type: str, filed: str) -> str:
     """Return the short code of a departure or arrival, such as BAYLR6, or an empty string if it has none."""
     # The FAA writes the code and a fix with a dot between them, in the order they are flown:
     # BAYLR6.BAYLR for a departure, and AALLE.AALLE4 for an arrival. Charts print it the same way.
-    # Some procedures, such as DENVER THREE, have none, on the printed chart either.
+    # Some procedures, such as DENVER THREE, have none, on the printed chart either. See add_missing_codes.
     first, _, last = filed.partition(".")
     code = {"dp": first, "star": last}.get(chart_type, "")
     return code if PROCEDURE_CODE.fullmatch(code) else ""
+
+
+def _plain(text: str) -> str:
+    """Return a name as words of letters and digits only, so that O'HARE and OHARE are the same."""
+    return " ".join(re.sub(r"[^A-Z0-9]+", " ", text.upper().replace("'", "")).split())
+
+
+def _digit(number: str) -> str:
+    """Return the revision number of a procedure as a digit: 3 for THREE, and 1 for 1."""
+    return number if number.isdigit() else str(NUMBER_WORDS.index(number) + 1)
+
+
+def code_from_name(name: str) -> str:
+    """Return the code that anyone would guess from a name: BAYLR6 for BAYLR SIX, but PLAINS2 for PLAINS TWO.
+
+    Empty if the name has no revision. wordsOf in static/app.js makes the same one, for the Find chart box.
+    """
+    match = PROCEDURE_NAME.match(name)
+    return _plain(match[1]).replace(" ", "") + _digit(match[2]) if match else ""
+
+
+def add_missing_codes(airports: list[Airport]) -> None:
+    """Form a short code for departures and arrivals that the FAA lists without one, such as DEN3 for DENVER THREE.
+
+    Controllers type the revision as a digit. What comes before it follows two rules, tried in this order:
+      1. A name of five letters is used as it is: BESSA TWO is BESSA2. In cycle 2613 this gives the FAA's
+         own code for nearly all procedures that have both.
+      2. A procedure named after an airport it serves gets that airport's identifier: DENVER THREE is DEN3,
+         at every airport that has it. The FAA itself does this for most, but not all, such procedures.
+    Other names get no code, because the FAA shortens them in ways that cannot be guessed. The FAA's own
+    codes are never changed. The airports need their airspace class, which picks DEN among Denver's airports.
+
+    Call it after add_directions in directions.py, which looks up routes by the FAA's codes, so that a code
+    formed here can never find the route of another procedure.
+    """
+    # Each procedure, by type, name and revision, with every page of it: (airport, chart).
+    procedures: dict[tuple, list] = {}
+    for airport in airports:
+        for chart in airport.charts:
+            match = PROCEDURE_NAME.match(chart.name) if chart.type in ("dp", "star") else None
+            if match:
+                name, number = match.groups()
+                # Without the COPTER that some names start with: COPTER PRIDE TWO is PRIDE2.
+                key = (chart.type, _plain(name).removeprefix("COPTER "), _digit(number))
+                procedures.setdefault(key, []).append((airport, chart))
+
+    # The names of the procedures that would use an airport's identifier. With two, such as OCEANA and
+    # APOLLO at NTU, neither gets it, because one code must not mean two procedures.
+    names_by_ident: dict[str, set] = {}
+    formed = []  # (identifier, digit, name, pages) of each procedure to name after an airport
+    for (_, name, digit), pages in procedures.items():
+        if any(chart.code for _, chart in pages):
+            for _, chart in pages:
+                names_by_ident.setdefault(chart.code[:-1], set()).add(name)
+        elif re.fullmatch(r"[A-Z]{5}", name):
+            for _, chart in pages:
+                chart.code = name + digit
+        else:
+            named = {airport.ident: airport.airspace_class for airport, _ in pages
+                     if name == _plain(airport.city) or f" {name} " in f" {_plain(airport.name)} "}
+            # Of several airports, the one in the highest class of airspace, if there is only one.
+            best = [ident for ident, letter in named.items() if letter == min(named.values())]
+            for ident in best:
+                names_by_ident.setdefault(ident, set()).add(name)
+            if len(best) == 1:
+                formed.append((best[0], digit, name, pages))
+    for ident, digit, name, pages in formed:
+        if names_by_ident[ident] == {name}:
+            for _, chart in pages:
+                chart.code = ident + digit
 
 
 def read_csv(zip_path: Path, file_name: str, columns: list[str]) -> list[dict[str, str]]:
@@ -306,18 +421,30 @@ def read_airports(zip_path: Path) -> tuple[dict[str, str], set[str]]:
     return {row["ARPT_ID"]: row["RESP_ARTCC_ID"] for row in rows}, towered
 
 
-def read_runway_headings(zip_path: Path) -> dict[str, dict[str, int]]:
-    """Return the true direction of each runway, in degrees, such as {"DEN": {"07": 90, "16L": 181}}.
+def read_runway_headings(zip_path: Path) -> dict[str, dict[str, list[int]]]:
+    """Return the true direction of each runway in degrees, and where it starts, by airport and runway.
+
+    For example, {"DEN": {"07": [90, 0, 0], "16L": [181, 340, 625]}}. The second and third numbers say how far
+    the runway starts to the east and north of the first one listed there, in tens of meters. They put
+    parallel runways in the order in which they lie, and are left out if the FAA gives no position.
 
     METARs give the wind in true degrees too, but runway numbers are magnetic, which is 16 degrees off at ANC.
     Airports with a single runway are left out, because the site has nothing to choose there. The FAA does
     not list the direction of every runway.
     """
-    headings: dict[str, dict[str, int]] = {}
-    for row in read_csv(zip_path, "APT_RWY_END.csv", ["ARPT_ID", "SITE_TYPE_CODE", "RWY_END_ID", "TRUE_ALIGNMENT"]):
+    headings: dict[str, dict[str, list[int]]] = {}
+    origins: dict[str, tuple[float, float]] = {}  # where the first runway of each airport starts
+    for row in read_csv(zip_path, "APT_RWY_END.csv", ["ARPT_ID", "SITE_TYPE_CODE", "RWY_END_ID", "TRUE_ALIGNMENT",
+                                                          "LAT_DECIMAL", "LONG_DECIMAL"]):
         runway, degrees = row["RWY_END_ID"], row["TRUE_ALIGNMENT"]
         if row["SITE_TYPE_CODE"] == "A" and RUNWAY.fullmatch(runway) and re.fullmatch("[0-9]{1,3}", degrees):
-            headings.setdefault(row["ARPT_ID"], {})[runway] = int(degrees)
+            found = [int(degrees)]
+            if DECIMAL.fullmatch(row["LAT_DECIMAL"]) and DECIMAL.fullmatch(row["LONG_DECIMAL"]):
+                latitude, longitude = float(row["LAT_DECIMAL"]), float(row["LONG_DECIMAL"])
+                south, west = origins.setdefault(row["ARPT_ID"], (latitude, longitude))
+                # A degree of latitude is 111.32 km, and one of longitude gets shorter toward the poles.
+                found += [round((longitude - west) * 11132 * math.cos(math.radians(south))), round((latitude - south) * 11132)]
+            headings.setdefault(row["ARPT_ID"], {})[runway] = found
     return {ident: runways for ident, runways in headings.items() if len(runways) > 2}
 
 
@@ -359,6 +486,58 @@ def read_approach_controls(zip_path: Path) -> tuple[dict[str, str], dict[str, st
         name = TRACON_WORDS.sub("", unit["FACILITY_NAME"]) if unit["FACILITY_TYPE"] == "TRACON" else unit["CITY"]
         names[code] = name.title()
     return controls, names
+
+
+def _position(row: dict[str, str]) -> tuple[float, float] | None:
+    """Return the latitude and longitude of an airport, navaid or fix, or None if the FAA gives none that makes sense."""
+    try:
+        # Four decimals are about 11 meters, and keep the data file small.
+        latitude, longitude = round(float(row["LAT_DECIMAL"]), 4), round(float(row["LONG_DECIMAL"]), 4)
+    except ValueError:
+        return None
+    # A comparison with nan is always false, so this refuses that too.
+    return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+def read_airport_places(zip_path: Path) -> dict[str, tuple[float, float]]:
+    """Return where each airport is, for boundaries.py and directions.py."""
+    rows = read_csv(zip_path, "APT_BASE.csv", ["ARPT_ID", "SITE_TYPE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"])
+    # As in read_airports, airports come last and so win over heliports with the same identifier.
+    rows.sort(key=lambda row: row["SITE_TYPE_CODE"] == "A")
+    return {row["ARPT_ID"]: place for row in rows if (place := _position(row))}
+
+
+def read_navaids(zip_path: Path) -> list[Navaid]:
+    """Return the VORs and other navaids, by identifier. VORs come before NDBs that share theirs."""
+    navaids = []
+    for row in read_csv(zip_path, "NAV_BASE.csv", ["NAV_ID", "NAV_TYPE", "NAV_STATUS", "NAME", "CITY", "STATE_CODE",
+                                                   "LOW_ALT_ARTCC_ID", "LAT_DECIMAL", "LONG_DECIMAL", "CHAN", "FREQ"]):
+        position = _position(row)
+        if row["NAV_TYPE"] in LEFT_OUT_NAVAIDS or not position or not POINT_IDENT.fullmatch(row["NAV_ID"]):
+            continue
+        frequency = row["FREQ"]
+        if frequency and "NDB" in row["NAV_TYPE"]:
+            frequency += " kHz"
+        elif frequency and "." not in frequency:
+            frequency += ".0"  # the FAA writes 113 for 113.0
+        signal = " ".join(filter(None, [frequency, row["CHAN"] and f"CH {row['CHAN']}"]))
+        place = ", ".join(filter(None, [row["CITY"], row["STATE_CODE"]]))
+        navaids.append(Navaid(row["NAV_ID"], row["NAV_TYPE"], row["NAME"], signal, *position, place,
+                              row["LOW_ALT_ARTCC_ID"], row["NAV_STATUS"] == "SHUTDOWN"))
+    # False sorts before True. The rest of the order only keeps it the same in every build.
+    navaids.sort(key=lambda n: (n.ident, "VOR" not in n.type, n.shut_down, n.name, n.type))
+    return navaids
+
+
+def read_fixes(zip_path: Path) -> list[Fix]:
+    """Return the fixes, waypoints and intersections, by identifier."""
+    fixes = []
+    for row in read_csv(zip_path, "FIX_BASE.csv", ["FIX_ID", "LAT_DECIMAL", "LONG_DECIMAL", "ARTCC_ID_LOW"]):
+        position = _position(row)
+        if position and POINT_IDENT.fullmatch(row["FIX_ID"]):
+            fixes.append(Fix(row["FIX_ID"], *position, row["ARTCC_ID_LOW"]))
+    fixes.sort(key=lambda fix: (fix.ident, fix.center))
+    return fixes
 
 
 def _read_pairs(path: Path, example: str) -> dict[str, str]:

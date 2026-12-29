@@ -47,7 +47,7 @@ class ClearButtonsTest(unittest.TestCase):
         script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         clears = script[script.index("const CLEARS"):script.index("let clearing")]
         names = re.findall(r"`\$\{STORAGE_PREFIX\}([\w.-]+)`", clears)
-        self.assertEqual(names, ["recent", "echo.", "pages", "pins", "echo-pins."])
+        self.assertEqual(names, ["recent", "echo.", "opened-airports.", "pages", "pins", "echo-pins."])
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         for name in names:
             end = "${CENTER}`" if name.endswith(".") else "`"

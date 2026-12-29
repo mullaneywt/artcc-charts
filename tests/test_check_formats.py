@@ -13,10 +13,11 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import check_formats
+from artcc_charts.check_others import write_state
 from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 
-from .sample import XML, record
+from .sample import ARRIVALS, DEPARTURES, FIXES, NAVAIDS, XML, record
 
 APP_JS = Path(check_formats.__file__).parent / "static" / "app.js"
 CYCLE = Cycle(parse_faa_date("0901Z  11/26/26"))  # the one in sample.XML, 2612
@@ -37,12 +38,16 @@ CHARTS = "".join([
 INDEX = XML.format(cycle="2612", cycle_name="cycle", states=(
     '<state_code ID="CO"><city_name ID="DENVER"><airport_name ID="DENVER INTL" apt_ident="DEN" '
     f'icao_ident="KDEN">{CHARTS}</airport_name></city_name></state_code>'))
-AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"\n'
-            '"DEN","A","ZDV","ATCT"\n"CLE","A","ZOB","ATCT-TRACON"\n"9V5","A","ZDV","NON-ATCT"\n')
+AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"\n'
+            '"DEN","A","ZDV","ATCT","39.86","-104.67"\n"CLE","A","ZOB","ATCT-TRACON","41.41","-81.85"\n'
+            '"9V5","A","ZDV","NON-ATCT","42.74","-102.44"\n')
+BOUNDARIES = '"LOCATION_ID","ALTITUDE","TYPE","POINT_SEQ","LAT_DECIMAL","LONG_DECIMAL"\n' + "".join(
+    f'"{center}","LOW","ARTCC","{number}","{lat}","{lon}"\n' for center, west in (("ZDV", -109), ("ZOB", -85))
+    for number, (lat, lon) in enumerate([(41, west), (41, west + 5), (37, west + 5), (37, west)]))
 CONTROL = ('"FACILITY_ID","SITE_TYPE_CODE","FACILITY_TYPE","FACILITY_NAME","CITY","APCH_P_PROVIDER","APCH_P_PROV_TYPE_CD"\n'
            '"DEN","A","ATCT","DENVER INTL","DENVER","D01","T"\n"D01","","TRACON","DENVER TRACON","DENVER","",""\n')
-RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT"\n'
-           '"DEN","A","16R","181"\n"DEN","A","34L","1"\n"DEN","A","07","90"\n"DEN","A","H1",""\n')
+RUNWAYS = ('"ARPT_ID","SITE_TYPE_CODE","RWY_END_ID","TRUE_ALIGNMENT","LAT_DECIMAL","LONG_DECIMAL"\n'
+           '"DEN","A","16R","181","39.89","-104.69"\n"DEN","A","34L","1","39.85","-104.69"\n"DEN","A","07","90","",""\n"DEN","A","H1","","",""\n')
 AIRSPACE = ('"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"\n'
             '"DEN","Y","",""\n"COS","","Y",""\n"FNL","","","Y"\n')
 
@@ -54,7 +59,11 @@ SMALL_LIMITS = {
     "MIN_IN_CLASS": {"B": 1, "C": 1, "D": 1},
     "MIN_WITH_HEADINGS": 1,
     "MIN_APPROACH_CONTROLS": 1,
+    "MIN_PROCEDURES": {"star": 1, "dp": 1},
+    "KNOWN_DIRECTIONS": [("star", "AALLE", "NE"), ("dp", "PLAIN", "E")],
     "MIN_WITH_APPROACH_CONTROL": 1,
+    "MIN_NAVAIDS": 1,
+    "MIN_FIXES": 1,
 }
 
 
@@ -117,6 +126,17 @@ class CheckFormatsTest(unittest.TestCase):
         found, path = self.csv("control", CONTROL)
         self.assertEqual(found + check_formats.check_approach_controls(path), [])
 
+    def test_changes_in_the_boundaries(self):
+        """A good file passes. A new kind of area, a missing center, and outlines that moved are noticed."""
+        _, airports = self.csv("airports", AIRPORTS)
+        found, path = self.csv("boundaries", BOUNDARIES)
+        self.assertEqual(found + check_formats.check_boundaries(path, airports), [])
+        found, path = self.csv("boundaries", BOUNDARIES.replace('"ZOB","LOW","ARTCC"', '"ZOB","LOW","CENTER"'))
+        self.assertIn("new values in TYPE of ARB_SEG.csv: 'CENTER' (4)", found[0])
+        self.assertIn("no boundary for ZOB", check_formats.check_boundaries(path, airports)[0])
+        _, path = self.csv("boundaries", BOUNDARIES.replace("-104", "-105"))
+        self.assertIn("DEN is in no center, expected ZDV", check_formats.check_boundaries(path, airports)[0])
+
     def test_changes_in_the_index(self):
         """Each change to the chart index is noticed, and the message names it."""
         for old, new, message in (
@@ -174,8 +194,24 @@ class CheckFormatsTest(unittest.TestCase):
                       self.csv("runways", RUNWAYS.replace('"181"', '"181T"'))[0][0])
         _, path = self.csv("runways", RUNWAYS.replace('"181"', '"1"'))
         self.assertIn("does not have runway 16R at DEN pointing to 181 degrees", "".join(check_formats.check_runway_headings(path)))
+        found, path = self.csv("runways", RUNWAYS.replace("39.8", "N39.8"))
+        self.assertIn("new values in LAT_DECIMAL", found[0])
+        self.assertIn("no positions of runways", check_formats.check_runway_headings(path)[0])
         _, path = self.csv("runways", RUNWAYS.replace("16R", "16").replace('"07"', '"7"'))
         self.assertIn("only 0 airports have runway directions", check_formats.check_runway_headings(path)[0])
+
+    def test_changes_in_the_navaid_and_fix_files(self):
+        """Renamed columns, new kinds of navaid and swapped positions are reported. The files as they are now pass."""
+        good = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        for name, text, check in (("navaids", NAVAIDS.replace('"PL","VOR","OPERATIONAL IFR","PLACELESS","","","","",""', '"PL","VOR","OPERATIONAL IFR","PLACE","","","","1","1"'),
+                                   check_formats.check_navaids), ("fixes", good, check_formats.check_fixes)):
+            with self.subTest(name=name):
+                found, path = self.csv(name, text)
+                self.assertEqual(found + check(path), [])
+                self.assertIn("no longer has columns: LAT_DECIMAL", self.csv(name, text.replace("LAT_DECIMAL", "LAT"))[0][0])
+                _, path = self.csv(name, text.replace("39.", "29."))
+                self.assertIn("in its place", check(path)[0])
+        self.assertIn("NAV_TYPE", self.csv("navaids", NAVAIDS.replace("VORTAC", "LASER"))[0][0])
 
     def test_changes_in_the_approach_control_file(self):
         """A renamed column, a new kind of facility and codes written another way are noticed."""
@@ -187,6 +223,32 @@ class CheckFormatsTest(unittest.TestCase):
         found = "\n".join(check_formats.check_approach_controls(path))
         for message in ("only 0 approach controls", "only 0 airports have", "does not have DEN under D01"):
             self.assertIn(message, found)
+
+    def directions(self, **changes) -> str:
+        """Check the files with routes after replacing some text in them, and return what was found."""
+        files, found = {}, []
+        # Without the lines of the made-up files that are wrong on purpose.
+        fixes = FIXES.replace('"</SCR",40,-100,"ZDV"\n', "")
+        navaids = "".join(line for line in NAVAIDS.splitlines(keepends=True) if "PLACELESS" not in line)
+        for name, text in (("airports", AIRPORTS), ("fixes", fixes), ("navaids", navaids),
+                           ("arrivals", ARRIVALS), ("departures", DEPARTURES)):
+            odd, files[name] = self.csv(name, text.replace(*changes.get(name, ("", ""))))
+            found += odd
+        return "\n".join(found + check_formats.check_directions(files))
+
+    def test_changes_in_the_routes(self):
+        """Points, codes and places written another way are noticed, and so is a direction that is no longer right."""
+        self.assertEqual(self.directions(), "")
+        for name, old, new, message in (
+                ("arrivals", '"WP   "', '"FIX"', "new values in POINT_TYPE of STAR_RTE.csv: 'FIX' (2)"),
+                ("arrivals", "AALLE.AALLE4", "AALLE4", "only 0 arrivals have a route"),
+                ("departures", '"PLAIN"', '"PLAINS"', "1 of 2 points in the routes of departures are not in"),
+                ("fixes", "-103.75", "-105.75", "AALLE4 at DEN has the direction NW, expected NE"),
+                ("fixes", "40.45", "40-27-00N", "new values in LAT_DECIMAL of FIX_BASE.csv"),
+                ("airports", '"39.86"', '""', "does not say where DEN is"),
+        ):
+            with self.subTest(name=name, new=new):
+                self.assertIn(message, self.directions(**{name: (old, new)}))
 
     def test_charts_must_open_inside_a_page(self):
         """A chart that a browser would not show in a page is noticed."""
@@ -244,8 +306,11 @@ class PatternsTest(unittest.TestCase):
 class GetFilesTest(unittest.TestCase):
     """Which cycle's files are checked, and what happens when the FAA does not send one."""
 
-    def run_main(self, download, days_left=20, check_index=()) -> tuple[int, str, list[str]]:
-        """Run the command with a made-up download, and return how it ended, its report and the addresses asked for."""
+    def run_main(self, download, days_left=20, check_index=(), others=(), state=None) -> tuple[int, str, list[str]]:
+        """Run the command with a made-up download, and return how it ended, its report and the addresses asked for.
+
+        others is what is wrong with the other sources, and state is what the run before saved.
+        """
         now, asked = CYCLE.end - timedelta(days=days_left), []
 
         def fake_download(url, path):
@@ -255,12 +320,15 @@ class GetFilesTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as name, contextlib.ExitStack() as patches:
             report = Path(name) / "report"
+            write_state(Path(name), state or {})
+            patches.enter_context(mock.patch.object(check_formats, "check_others", return_value=list(others)))
             patches.enter_context(mock.patch("sys.argv", ["check", "--cache", name, "--report", str(report)]))
             patches.enter_context(mock.patch.object(check_formats, "datetime", mock.Mock(now=lambda _: now)))
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_pdfs"):
+                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes",
+                          "check_directions", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
             patches.enter_context(mock.patch.object(check_formats, "check_index", return_value=list(check_index)))
@@ -281,15 +349,15 @@ class GetFilesTest(unittest.TestCase):
         raise RuntimeError(f"could not download {url}")
 
     def test_coming_cycle_is_checked_first(self):
-        """With everything posted, only the coming cycle's four files are asked for."""
+        """With everything posted, only the coming cycle's nine files are asked for."""
         ended, report, asked = self.run_main(lambda url: None)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 4))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 9))
         self.assertTrue(all("2613" in url or "24_Dec_2026" in url for url in asked))
 
     def test_current_file_stands_in_for_one_not_posted(self):
         """A chart index that is not posted yet is normal, until just before its cycle starts."""
         ended, report, asked = self.run_main(self.not_posted)
-        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 5))
+        self.assertEqual((ended, report, len(asked)), (check_formats.FINE, "", 10))
         self.assertIn("/2612/", asked[1])
         ended, report, _ = self.run_main(self.not_posted, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)
@@ -301,6 +369,18 @@ class GetFilesTest(unittest.TestCase):
         ended, report, _ = self.run_main(self.down, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)
         self.assertIn("could not be reached", report)
+
+    def test_other_sources_do_not_depend_on_the_faa(self):
+        """They are reported also when the FAA is down, together with what was wrong with its files before."""
+        state = {check_formats.FAA_FILES: {"found": ["old news"]}}
+        for others, saved, ended, report in (((), None, check_formats.NOT_REACHED, ""),
+                                             (["maps"], None, check_formats.CHANGED, "maps\n"),
+                                             ((), state, check_formats.CHANGED, "old news\n"),
+                                             (["maps"], state, check_formats.CHANGED, "old news\nmaps\n")):
+            with self.subTest(others=others, saved=saved):
+                self.assertEqual(self.run_main(self.down, others=others, state=saved)[:2], (ended, report))
+        # Once the FAA answers, only what is wrong now counts.
+        self.assertEqual(self.run_main(lambda url: None, state=state)[:2], (check_formats.FINE, ""))
 
     def test_report_has_one_line_for_each_change(self):
         """FAA text in a message cannot start a line of its own."""

@@ -125,6 +125,16 @@ The list of airports did not arrive.
 
 **What to do:** Check your connection and reload the page.
 
+### A tool did not load
+
+<img src="docs/warnings/tool-could-not-load.png" width="720" alt="The window of a tool with a message to reload the page">
+
+> This tool could not load. Reload the page to try again.
+
+The files of the tool did not arrive.
+
+**What to do:** Check your connection and reload the page.
+
 ### Find chart finds nothing
 
 <img src="docs/warnings/find-chart-no-match.png" width="360" alt="The Find chart box with a message below it">
@@ -134,6 +144,24 @@ The list of airports did not arrive.
 No chart of the open airport has those words in its name.
 
 **What to do:** Press the **×** in the box to see all charts again.
+
+### The map finds or shows nothing
+
+> No VOR or fix matches.
+
+> There is no VOR or fix ABCDE in this cycle.
+
+The FAA lists no navaid or fix with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR.
+
+> The IFR low map has nothing here, or could not load. Try another map.
+
+The FAA's charts cover only the United States and a little around it, and the satellite pictures are for the United States too. The owner of the map may also be out of reach for a moment.
+
+> updated 2026-12-23
+
+In the corner of the map, this is the day the FAA last replaced its charts there. It turns red when a newer edition should have come.
+
+**What to do:** Check the spelling, or choose another map above it.
 
 ## Some charts are hidden
 
@@ -182,6 +210,28 @@ You added the tower of an airport that the open ARTCC does not have.
 
 **What to do:** Check the code, or open the ARTCC that has it first.
 
+## Inbound airports
+
+### Inbound airports need the center
+
+<img src="docs/warnings/inbound-needs-center.png" width="660" alt="The session window with a message under Inbound airports">
+
+> Pick ZDV above too. Inbound aircraft show only while you work the center.
+
+Inbound airports is switched on in **Set up session**, but the center is not one of the positions picked.
+
+**What to do:** Pick the center as well, or leave it. The session works without the inbound aircraft.
+
+### VATSIM did not answer
+
+<img src="docs/warnings/inbound-no-answer.png" width="720" alt="The row of airports with a message at its right end">
+
+> VATSIM did not answer. From 0553Z
+
+The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Inbound aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
+
+**What to do:** Nothing, because the site tries again every 5 minutes. To try sooner, click the message.
+
 ## Questions before something is deleted
 
 The buttons under **Stored data** in Preferences ask first. What they delete cannot be brought back. **Cancel** changes nothing.
@@ -210,7 +260,39 @@ Deletes every pin.
 
 Deletes everything this site saved in your browser.
 
+### Restore a backup
+
+<img src="docs/warnings/restore-question.png" width="720" alt="The question after Restore from this text">
+
+> Replace everything saved here with the backup of Dec 29, 2026? It has 2 pins, 3 recent charts and airports and 6 other settings. This cannot be undone.
+
+The backup takes the place of your pins, recent charts and preferences. If it also says that some items are not for this site, they are left out, such as pins of other ARTCCs on the ZDV site.
+
+**What to do:** To keep what you have now, choose **Cancel** and make a backup of it first.
+
 ## Other messages
+
+### The backup is refused
+
+<img src="docs/warnings/backup-refused.png" width="720" alt="A red line under the box for the backup in Preferences">
+
+> This backup was changed or is damaged under "colors", so all of it was refused. Nothing was changed.
+
+or
+
+> This is not a complete backup from this site. Copy all of its text, from the first { to the last }. Nothing was changed.
+
+The site checks every part of a backup before it saves anything. One wrong part refuses all of it.
+
+**What to do:** Copy the text again, all of it. If it was changed on the way, for example by a program that replaces quotation marks, make a new backup and send it another way.
+
+### The backup does not fit
+
+> This browser has no room for the backup. Nothing was changed.
+
+The storage that the browser gives this site is full.
+
+**What to do:** Use **Clear all stored data** in Preferences, and restore the backup again.
 
 ### JavaScript is off
 

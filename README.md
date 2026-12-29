@@ -11,14 +11,15 @@ For flight simulation only. This is not an FAA product. Do not use the charts fo
 flying or air traffic control.
 
 <a href="artcc_charts/static/flyer.webp"><img src="artcc_charts/static/flyer.webp" width="420" alt="Flyer that shows what the site can do"></a>
+<a href="artcc_charts/static/flyer-2.webp"><img src="artcc_charts/static/flyer-2.webp" width="420" alt="Page 2 of the flyer: setting up a session, and the tools"></a>
 
 ## What it does
 
 - **Pins.** Pin a chart for 12 hours, or until you remove it. Pinned charts stay in a row at the
   top, whichever airport or ARTCC you are looking at.
-- **Recent charts.** The last eight charts you opened are one click away.
+- **Recent charts.** The last eight charts you opened are one click away. The × at the right end of the row clears them, and **Undo** brings them back for the next 10 seconds.
 - **Search.** Find any airport by its code, name or city, or a departure or arrival by its short
-  code, such as BAYLR6. Results in the ARTCC you have open come first. Escape or the
+  code, such as BAYLR6 or DEN3. Results in the ARTCC you have open come first. Escape or the
   **×** clears the box.
 - **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
   kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
@@ -30,20 +31,44 @@ flying or air traffic control.
   active runways of all their airports in one place. Clicking an arrow picks every runway in that
   direction. The runways that best match the wind in VATSIM's METAR are picked for you, with the wind
   shown, and you can change them before you start. With calm, light (under 5 knots) or variable wind, or
-  without a recent METAR, every runway stays on. So they do if the wind favors a runway without an approach. A row at the top then shows the active runways, and takes you to each airport. It lasts 12
-  hours, or until you click **End session**. Typing a position such as D01 in the search opens it too.
+  without a recent METAR, every runway stays on. So they do if the wind favors a runway without an approach. The row of airports then shows the active runways behind each code, and no
+  runways where every one is on. A session lasts 12 hours. To change or end it, click the same button, which now has its name. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
-- **Find a chart.** At airports with many charts, type part of a name, such as 16R or ILS 16, in the
-  **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
+- **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
+  such as ZDV. The row of airports then shows in brackets how many VATSIM aircraft inside that center are flying to each
+  one, and airports without any are dimmer. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
+  row while they have an inbound. It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the
+  row says when, and a click there checks again. Aircraft on the ground do not count. After a check finds that the last one landed or
+  disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
+  The **−** button in the row hides the airports without any and the **ECHO** button, also airports with active runways, and then becomes a
+  button such as **+17** that brings them back. It is the same setting as **Hide airports without inbound aircraft** in Preferences and
+  **Set up session**, and it is kept. The airport you have open stays in the row, and so do the last 8 others you
+  opened, for 10 minutes after you left each one. Search finds them all.
+- **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
+  comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
+  40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
+  departure. You can hide them in Preferences.
+- **Short codes.** An arrival or departure shows its short code below its name if you could not guess it,
+  such as (JNC1) for GRAND JUNCTION ONE. Where the FAA has no code, the site forms one from the name or
+  the airport, such as (DEN3) for DENVER THREE. A few procedures have none.
+- **Find a chart.** At airports with many charts, type part of a name or a short code, such as 16R, ILS 16 or DEN3,
+  in the **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
 - **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
   The site asks again every five minutes. A report over 90 minutes old is marked as old.
+- **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
+  or name, and shows a photo, its engines, CWT category, approach category, size and more. **Wake separation (CWT)**
+  shows the wake minimums between two aircraft, in miles and minutes, following and on approach, with the
+  whole tables below. It takes type codes, names or the CWT categories A to I. Charts stay clickable
+  while a tool is open.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
+- **Backup.** **Make a backup** in Preferences turns your pins, recent charts and preferences into text. Paste
+  it into Preferences in another browser or computer to have them there too. It replaces what is there.
 - **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
   It stays on for every chart until you switch it off. Printing is not affected.
 - **Zulu clock.** The upper right corner shows the time in Zulu, such as 0010/30 for 0010Z and 30
@@ -68,6 +93,10 @@ A few more things:
   <https://mullaneywt.github.io/artcc-charts/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
+- The [VOR and fix map](https://mullaneywt.github.io/artcc-charts/map.html) finds a VOR by its name or code, or a fix by
+  its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
+  chart. Add one to the address to open with it, such as `map.html#BAYLR`. The wrench's menu
+  has it too.
 - **Preferences**, at the bottom of every page, has the colors, the text size, the airport
   codes, the charts to show first and the ARTCC menu.
 
@@ -82,15 +111,21 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | What you see | Source |
 | --- | --- |
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
-| Each airport's ARTCC, airspace class, approach control and runway directions | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
+| Each airport's ARTCC, airspace class, approach control and runway directions, and the directions of arrivals and departures | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
+| Inbound airports | [VATSIM](https://vatsim.net/)'s data feed, and the boundaries of the ARTCCs from the FAA's airport data (NASR) |
+| VORs and fixes on the map | The same FAA airport data |
+| The maps | The FAA's sectional and enroute charts, [OpenStreetMap](https://www.openstreetmap.org/copyright) (World) and the US Geological Survey's [National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) (Satellite) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
+| Aircraft in the tools | The FAA's [Aircraft Type Designators](https://www.faa.gov/regulations_policies/orders_notices/index.cfm/go/document.current/documentNumber/7360.1) (JO 7360.1K), and its [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database) (October 2024) for approach categories, sizes and weights |
+| Photos of aircraft | [Wikimedia Commons](https://commons.wikimedia.org/). Each names its photographer and license |
+| Wake separation (CWT) | The FAA's [Air Traffic Control order](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/) (JO 7110.65CC) |
 | Zulu clock | The web server the site is on |
 
 ## Your pins and settings
 
 Pins, recent charts and preferences are saved only in your own browser. They are not sent
-anywhere, and there are no accounts. Another browser or device starts fresh, and the full site
+anywhere, and there are no accounts. Another browser or device starts fresh, unless you restore a backup, and the full site
 and the ZDV site each keep their own. To clear them, use **Clear recents**, **Clear pins** or
 **Clear all stored data** in Preferences.
 

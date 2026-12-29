@@ -21,15 +21,23 @@ function openCharts() {
   } catch (e) {}
 {% endif %}
 }
-// The flyer comes first, once per visit, until the visitor ticks "Don't show again".
-var showFlyer = true;
-try { showFlyer = !localStorage.getItem(STORAGE_PREFIX + "flyer") && !sessionStorage.getItem(STORAGE_PREFIX + "flyer"); } catch (e) {}
+// The flyer comes first, once per visit, until the visitor ticks "Don't show again". That holds until the flyer
+// changes: then everyone sees it again. The code stands for the pictures of the flyer (_flyer_code in render.py).
+// Older versions of the site saved "hidden" in place of a code, which was about an older flyer.
+var FLYER_CODE = "{{ flyer_code }}";
+var showFlyer = true, flyerWasHidden = false;
+try {
+  var hiddenFlyer = localStorage.getItem(STORAGE_PREFIX + "flyer");
+  showFlyer = hiddenFlyer !== FLYER_CODE && sessionStorage.getItem(STORAGE_PREFIX + "flyer") !== FLYER_CODE;
+  flyerWasHidden = Boolean(hiddenFlyer);
+} catch (e) {}
 if (!showFlyer) openCharts();
 </script>
 </head>
 <body class="home">
 <header>
   <div class="bar menu"><img class="logo" src="favicon.svg" alt=""><h1>{{ site_name }}</h1>
+{% include "tools.html" %}
 {% include "clock.html" %}
   </div>
 </header>
@@ -53,12 +61,14 @@ if (!showFlyer) openCharts();
 {% endfor %}
   </div>
 </section>
+{% include "tool-window.html" %}
 </main>
 {% include "footer.html" %}
 {% include "flyer.html" %}
 <script src="data/site.js?v={{ version }}"></script>
 <script>checkVersion();</script>
 <script src="shared.js?v={{ version }}"></script>
+<script src="tools.js?v={{ version }}"></script>
 <script src="index.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
 </body>

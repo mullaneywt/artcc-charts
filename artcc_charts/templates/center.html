@@ -37,17 +37,23 @@
     </div>
     {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
     <button id="session-button" aria-haspopup="dialog">Set up session</button>
+{% include "tools.html" %}
 {% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
-{# Airports in Class B, C and D, then the ECHO button if there are others. #}
+{# Airports in Class B, C and D, then the ECHO button if there are others. app.js adds the active runways and the
+   inbound aircraft behind each code, and ECHO airports that are pinned, recent, in the session or have an inbound. #}
 {% for a in main_airports %}
     <button class="tab class-{{ a.airspace_class|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
-    <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports"></span>
+    <span id="echo-recent" role="group" aria-label="ECHO airports in use"></span>
     <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
 {% endif %}
+    {# Hides the airports without inbound aircraft and the ECHO button (−), or brings them back (+17). Shown while those aircraft are known. #}
+    <button id="quiet-toggle" aria-label="Hide airports without inbound aircraft" hidden></button>
+    {# When VATSIM last gave the numbers of inbound aircraft, while those are switched on. A click asks again. #}
+    <button class="text-button" id="inbound-note" hidden></button>
   </nav>
   {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
@@ -57,13 +63,6 @@
 {% for a in echo_airports %}
     <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
-  </div>
-  {# Shown while a session runs: the active runways of its airports. #}
-  <div class="bar" id="session-row" role="group" aria-label="Session" hidden>
-    <span><b id="session-name"></b> active:</span>
-    <span id="session-active"></span>
-    <button class="text-button" id="session-change">Change</button>
-    <button class="text-button" id="session-end">End session</button>
   </div>
   <div class="bar pins" id="pins" role="group" aria-label="Pinned charts" hidden></div>
   <div class="bar pins" id="recent" role="group" aria-label="Recent charts" hidden></div>
@@ -105,6 +104,7 @@
     </div>
     <div id="weather-page"></div>
   </dialog>
+{% include "tool-window.html" %}
 </main>
 {# The window behind "Set up session". See "Session" in app.js, which fills in the positions and the airports.
    The 12 hours are SESSION_MS there. #}
@@ -130,12 +130,36 @@
         <span id="session-tower-problem" role="alert"></span>
       </div>
     </div>
+    {# The same setting as in templates/preferences.html. Stored by Start session, like the rest of this window. #}
+    <div class="split" id="session-inbound">
+      <div>
+        <h3 id="session-inbound-title">Inbound airports</h3>
+        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport, in the airport row, and dims the airports without any. When on, your browser asks VATSIM every 5 minutes. Also in Preferences.</p>
+        <p class="hint" id="session-inbound-note" role="status"></p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">
+        <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
+        <label><input type="radio" name="inbound" value="on"><span>On</span></label>
+      </div>
+    </div>
+    {# As above. Both are the same as in templates/preferences.html. #}
+    <div class="split" id="session-hide-quiet">
+      <div>
+        <h3 id="session-hide-quiet-title">Hide airports without inbound aircraft</h3>
+        <p class="hint">Leaves only the airports with inbound aircraft in the airport row, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there switches this too. Needs Inbound airports to be on.</p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-labelledby="session-hide-quiet-title">
+        <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>
+        <label><input type="radio" name="hide-quiet" value="on"><span>On</span></label>
+      </div>
+    </div>
     <h3>Active runways <small id="session-help">Click an arrow for every runway that way, or pick them one by one</small></h3>
     {# Says how the wind was used. app.js writes it, and role="status" has screen readers read it out. #}
     <p class="hint" id="session-wind" role="status"></p>
     <div id="session-airports"></div>
   </div>
   <div class="foot">
+    <button class="action" id="session-end" hidden>End session</button>
     <span>Kept for 12 hours. An airport with nothing picked shows every runway.</span>
     <button class="action" id="session-cancel">Cancel</button>
     <button class="action" id="session-start">Start session</button>
@@ -171,6 +195,7 @@
 <script src="data/{{ center }}.js?v={{ version }}"></script>
 <script src="shared.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
+<script src="tools.js?v={{ version }}"></script>
 <script src="app.js?v={{ version }}"></script>
 </body>
 </html>

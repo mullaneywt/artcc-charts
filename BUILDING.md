@@ -58,7 +58,7 @@ finds only that center's airports. It is named after the center, such as "ZDV Ch
 
 Run the same command once a day, soon after 0901Z, when new cycles take effect. It does nothing, and
 contacts nobody, until there is a new cycle. With `--check-list`, it also asks the FAA whether the
-list of charts changed, which is one small request. A cycle's data is about 10 MB and is kept in
+list of charts changed, which is one small request. A cycle's data is about 16 MB and is kept in
 `cache/`, so a rebuild only asks the FAA whether the files changed. If a download or a check fails,
 it exits with an error and leaves the existing site in place. The site then warns visitors once its
 charts expire.
@@ -73,8 +73,8 @@ On GitHub, `.github/workflows/publish.yml` does all of this, trying every hour a
 publish from GitHub Actions. To see which cycle is online, it reads `build.json` from the site
 itself, so it never commits anything.
 
-`.github/workflows/check-formats.yml` checks every day that the FAA's files still look as expected, and
-opens an issue if not. To run that check yourself: `python -m artcc_charts.check_formats`.
+`.github/workflows/check-formats.yml` checks every day that the FAA's files and the site's
+other sources still look as expected, and opens an issue if not. To run that check yourself: `python -m artcc_charts.check_formats`.
 [MAINTAINING.md](MAINTAINING.md) explains it.
 
 `.github/dependabot.yml` has GitHub open a pull request against `dev`, once a month, when Jinja

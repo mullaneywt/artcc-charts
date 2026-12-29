@@ -14,16 +14,26 @@
 <script>
 if (showFlyer) {
   var flyer = document.getElementById("flyer");
-  document.getElementById("flyer-hide").onchange = function () {
+  // Someone who hid an older flyer finds the box ticked, so that closing this one is enough to hide it too.
+  var hideFlyer = document.getElementById("flyer-hide");
+  hideFlyer.checked = flyerWasHidden;
+  hideFlyer.onchange = function () {
     try {
-      if (this.checked) localStorage.setItem(STORAGE_PREFIX + "flyer", "hidden");
+      if (hideFlyer.checked) localStorage.setItem(STORAGE_PREFIX + "flyer", FLYER_CODE);
       else localStorage.removeItem(STORAGE_PREFIX + "flyer");
     } catch (e) {}
   };
   document.getElementById("flyer-close").onclick = function () { flyer.close(); };
   flyer.onclick = function (event) { if (event.target === flyer) flyer.close(); }; // a click outside it
-  flyer.onclose = openCharts;
+  flyer.onclose = function () { hideFlyer.onchange(); openCharts(); };
   flyer.showModal();
-  try { sessionStorage.setItem(STORAGE_PREFIX + "flyer", "seen"); } catch (e) {}
+  // Downloads the second page once it is less than 100 pixels below what can be seen. See flyer-image.html.
+  new IntersectionObserver(function (entries, observer) {
+    if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+    observer.disconnect();
+    var second = flyer.querySelector("[data-src]");
+    second.src = second.dataset.src;
+  }, { root: flyer.querySelector(".page"), rootMargin: "100px" }).observe(flyer.querySelector("[data-src]"));
+  try { sessionStorage.setItem(STORAGE_PREFIX + "flyer", FLYER_CODE); } catch (e) {}
 }
 </script>

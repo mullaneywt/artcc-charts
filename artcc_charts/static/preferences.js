@@ -1,11 +1,12 @@
 "use strict";
-// The Preferences page. app.js reads the same storage keys.
+// The Preferences page. app.js reads the same storage keys. backup.js makes and checks the backups.
 //
 // To add a setting with a few choices:
 //   1. Add its radio buttons to templates/preferences.html, all with the same new name="...".
 //   2. Add a line to SETTINGS below with that name. Saving and showing it then work by themselves.
 //   3. Read the key where the setting should have an effect, such as in app.js.
 //   4. List the key in MAINTAINING.md, under "What visitors' browsers save".
+// Backups then include it by themselves. Anything else that is saved needs a rule in backup.js.
 (() => {
   const PREFIX = STORAGE_PREFIX; // from head.html. Every key this site stores starts with it
   const CODES_KEY = `${STORAGE_PREFIX}codes.`; // plus a center: that center's own choice
@@ -18,9 +19,12 @@
   const SETTINGS = {
     codes: { key: `${STORAGE_PREFIX}default-codes`, fallback: "faa" },
     type: { key: `${STORAGE_PREFIX}default-type`, fallback: "all" },
+    directions: { key: `${STORAGE_PREFIX}directions`, fallback: "on" },
     order: { key: `${STORAGE_PREFIX}center-order`, fallback: "code" },
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },
+    inbound: { key: `${STORAGE_PREFIX}inbound`, fallback: "off" }, // off, because on makes the browser ask VATSIM
+    "hide-quiet": { key: `${STORAGE_PREFIX}hide-quiet`, fallback: "off" },
   };
   // byId("saved") is short for document.getElementById("saved").
   const byId = (id) => document.getElementById(id);
@@ -113,6 +117,7 @@
       const saved = inputs.find((input) => input.value === get(key));
       (saved ?? inputs.find((input) => input.value === fallback)).checked = true;
     }
+    allowHideQuiet();
     drawMenu();
     drawKinds();
     // Centers where the FAA/ICAO switch was used. That choice wins over the default set here.
@@ -126,8 +131,13 @@
   // Save each radio button as soon as it is chosen.
   for (const [name, { key }] of Object.entries(SETTINGS)) {
     document.getElementsByName(name).forEach((input) => {
-      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); byId("clear-done").textContent = ""; };
+      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); allowHideQuiet(); byId("clear-done").textContent = ""; };
     });
+  }
+  // Airports without inbound aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
+  function allowHideQuiet() {
+    const isOff = [...document.getElementsByName("inbound")].find((input) => input.checked)?.value !== "on";
+    document.getElementsByName("hide-quiet").forEach((input) => { input.disabled = isOff; });
   }
   // "Use the default for every center" forgets those choices.
   byId("overrides").querySelector("button").onclick = () => { removeAll(CODES_KEY); draw(); };
@@ -138,7 +148,7 @@
   // List a new kind of pin or history here too. "clear-all" needs no change, because it takes everything.
   const CLEARS = {
     "clear-recents": {
-      names: [`${STORAGE_PREFIX}recent`, `${STORAGE_PREFIX}echo.`, `${STORAGE_PREFIX}pages`],
+      names: [`${STORAGE_PREFIX}recent`, `${STORAGE_PREFIX}echo.`, `${STORAGE_PREFIX}opened-airports.`, `${STORAGE_PREFIX}pages`],
       question: "Clear all recent charts and airports, in every ARTCC? Pins stay. This cannot be undone.",
       yes: "Clear recents",
       done: "Recent charts and airports cleared.",
@@ -183,6 +193,63 @@
     }
     closeQuestion();
     if (cleared) byId("clear-done").textContent = CLEARS[clearing].done;
+    draw();
+  };
+
+  // ---- Back up and restore ----
+  // One box for both: "Make a backup" fills it, and "Restore from this text" reads what was pasted into it.
+  // backup.js checks the text. This part only shows what it says.
+  const choices = Object.fromEntries(Object.entries(SETTINGS).map(([name, { key }]) =>
+    [key.slice(PREFIX.length), [...document.getElementsByName(name)].map((input) => input.value)]));
+  const backups = setUpBackups(choices, kindBoxes.map((box) => box.value));
+  const backupBox = byId("backup-text");
+  let checked = null; // the checked backup, while the question about it shows
+  // Shows a result under the box, in red if something went wrong.
+  function tellBackup(message, isError = false) {
+    byId("backup-done").textContent = message;
+    byId("backup-done").classList.toggle("wrong", isError);
+  }
+  // Swaps the two buttons for the question, or back.
+  function showRestoreQuestion(backup) {
+    checked = backup;
+    byId("backup-buttons").hidden = Boolean(backup);
+    byId("restore-confirm").hidden = !backup;
+  }
+  byId("backup-make").onclick = async () => {
+    let text;
+    if (!change(() => { text = backups.make(); })) return;
+    backupBox.value = text ?? "";
+    if (!text) { tellBackup("Nothing is saved in this browser yet, so there is nothing to back up."); return; }
+    backupBox.focus();
+    backupBox.select();
+    // Browsers may not allow this, for example on a page opened from a folder. The text is selected by then.
+    let copied = true;
+    try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+    tellBackup(copied ? "Backup made and copied. Paste it somewhere safe, such as a note." : "Backup made. Copy all of the text in the box, and keep it somewhere safe.");
+  };
+  byId("backup-restore").onclick = () => {
+    const backup = backups.check(backupBox.value);
+    if (backup.error) { tellBackup(backup.error, true); backupBox.focus(); return; }
+    const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+    const { made, pins, recents, others, absent } = backup;
+    byId("restore-question").textContent = `Replace everything saved here with the backup of ${made}? It has ${count(pins, "pin", "pins")}, `
+      + `${count(recents, "recent chart or airport", "recent charts and airports")} and ${count(others, "other setting", "other settings")}. `
+      + (absent ? `${count(absent, "more item is", "more items are")} not for this site and will be left out. ` : "")
+      + "This cannot be undone.";
+    tellBackup("");
+    showRestoreQuestion(backup);
+    byId("restore-no").focus();
+  };
+  // A changed text needs a new check, so the question goes away.
+  backupBox.oninput = () => { showRestoreQuestion(null); tellBackup(""); };
+  byId("restore-no").onclick = () => { showRestoreQuestion(null); byId("backup-restore").focus(); };
+  byId("restore-yes").onclick = () => {
+    let fits = false;
+    const worked = change(() => { fits = backups.restore(checked.values); });
+    showRestoreQuestion(null);
+    byId("backup-restore").focus();
+    if (worked) tellBackup(fits ? "Backup restored." : "This browser has no room for the backup. Nothing was changed.", !fits);
+    byId("clear-done").textContent = "";
     draw();
   };
 

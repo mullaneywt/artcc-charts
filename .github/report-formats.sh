@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tells the site's owner when the FAA's files no longer look the way the site expects, by opening an
-# issue on GitHub. check-formats.yml runs this after each check.
+# Tells the site's owner when the FAA's files, or another of the site's sources, no longer look the way
+# the site expects, by opening an issue on GitHub. check-formats.yml runs this after each check.
 #
 #   Something changed           Opens an issue that lists it, assigned to the owner.
 #   The list is different now   Puts the new list in that issue, and adds a comment.
@@ -14,7 +14,7 @@
 # tests/test_report_formats.py tries each case with a stand-in for gh.
 set -euo pipefail
 
-TITLE="The FAA's data format may have changed"
+TITLE="A data source of the site may have changed"
 export TITLE
 
 # The open issue with this title, as its number and then its text. Only one that a workflow opened
@@ -26,31 +26,31 @@ number=${issues%%$'\n'*}
 case "${STATUS:-}" in
   0)
     if [ -n "$number" ]; then
-      gh issue close "$number" --comment "The FAA's files are as the site expects again: $RUN_URL"
+      gh issue close "$number" --comment "The FAA's files and the other sources are as the site expects again: $RUN_URL"
     fi
     exit ;;
   3)
-    echo "::warning::The FAA's server could not be reached, so nothing was checked. The next run tries again."
+    echo "::warning::The FAA's server could not be reached, so its files were not checked. The next run tries again."
     exit ;;
 esac
 
 if [ -s "$REPORT" ]; then
-  # Four spaces make it a block of code, so nothing in the FAA's text turns into a link or a mention.
+  # Four spaces make it a block of code, so nothing in a source's text turns into a link or a mention.
   list=$(head -n 40 "$REPORT" | cut -c 1-1000 | sed 's/^/    /')
 else
   list="    The check itself stopped with an error. The log shows it."
 fi
 
-body="The daily check of the FAA's files found something that this site does not expect:
+body="The daily check of the FAA's files and the site's other sources found something that this site does not expect:
 
 $list
 
-The check looks at the coming cycle's files as soon as the FAA posts them, so the site that is online is often not affected yet. The log says which cycle each file is from.
+For the FAA's charts and airport data, the check looks at the coming cycle's files as soon as they are posted, so the site that is online is often not affected yet. The log says which cycle each file is from. VATSIM, the weather page and the maps are used live, so there a change already shows on the site.
 
 - Log: $RUN_URL
 - To see it on your own computer: \`python -m artcc_charts.check_formats\`
 
-MAINTAINING.md says what to do under \"If the FAA changes its files\". This issue closes by itself once the check finds nothing."
+MAINTAINING.md says what to do under \"If a data source changes\". This issue closes by itself once the check finds nothing."
 
 if [ -z "$number" ]; then
   new=$(gh issue create --title "$TITLE" --body "$body") # prints the address, which ends in the number

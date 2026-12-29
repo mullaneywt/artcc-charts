@@ -29,14 +29,17 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import offline
+from .aircraft import read_aircraft, read_photos
+from .boundaries import add_boundaries
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, METAFILE_URL, SINGLE_CENTER_SITES
 from .cycle import Cycle
+from .directions import add_directions
 from .fetch import Connection, fetch_cycle, is_link, last_changed
-from .parse import (PDF_NAME, SiteData, add_approach_controls, read_airports, read_airspace_classes,
+from .parse import (PDF_NAME, SiteData, add_approach_controls, add_missing_codes, read_airports, read_airspace_classes,
                     read_approach_controls, read_approach_overrides, read_index, read_overrides,
-                    read_runway_headings,
+                    read_fixes, read_navaids, read_runway_headings,
                     sort_airports_into_centers)
 from .render import OTHER_PAGES, write_site
 
@@ -251,7 +254,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "index.html", *OTHER_PAGES}
+        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "data/map.js", "index.html", *OTHER_PAGES}
         if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
@@ -687,6 +690,50 @@ def read_headings(data: SiteData, path: Path) -> None:
             airport.headings = headings.get(airport.ident, {})
 
 
+def read_areas(data: SiteData, boundaries: Path | None, airports: Path) -> None:
+    """Add the area of each center to the data, for the inbound aircraft in the airport row.
+
+    The site also works without them, so a file that is missing or changed only leaves a note, as in read_positions.
+    """
+    if not boundaries:
+        return  # fetch_cycle has printed a note
+    try:
+        add_boundaries(data, boundaries, airports)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the boundaries of centers: {error}")
+
+
+def read_map_points(data: SiteData, navaids: Path | None, fixes: Path | None) -> None:
+    """Add the VORs and fixes to the data, for the map and read_directions. The site also works without them.
+
+    As in read_positions, problems only leave a note. Without either, the map page says so.
+    """
+    for path, read, name in ((navaids, read_navaids, "navaids"), (fixes, read_fixes, "fixes")):
+        if not path:
+            continue
+        try:
+            setattr(data, name, read(path))
+        except RuntimeError as error:
+            print(f"Note: the map is built without {name}: {error}")
+
+
+def read_directions(data: SiteData, files: dict[str, Path]) -> None:
+    """Add the directions of arrivals and departures to the data. The site also works without them.
+
+    It needs the navaids and fixes from read_map_points. A file that is missing, or that the FAA changed,
+    only leaves a note, as in read_positions.
+    """
+    missing = [name for name in ("arrivals", "departures") if name not in files]
+    missing += [name for name in ("navaids", "fixes") if not getattr(data, name)]
+    if missing:
+        print(f"Note: the site is built without the directions of arrivals and departures, without {', '.join(missing)}")
+        return
+    try:
+        add_directions(data, files)
+    except RuntimeError as error:
+        print(f"Note: the site is built without the directions of arrivals and departures: {error}")
+
+
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
@@ -757,8 +804,14 @@ def main() -> int:
             read_overrides(ROOT / "overrides.csv"),
         )
         data.index_changed = int(files["metafile"].stat().st_mtime)  # the FAA's date, see fetch.py
+        data.aircraft = read_aircraft(ROOT / "aircraft.csv")
+        data.photos = read_photos(ROOT / "aircraft-photos.csv", {aircraft[0] for aircraft in data.aircraft})
         read_positions(data, files.get("control"))
         read_headings(data, files["airports"])
+        read_areas(data, files.get("boundaries"), files["airports"])
+        read_map_points(data, files.get("navaids"), files.get("fixes"))
+        read_directions(data, files)
+        add_missing_codes([airport for airports in data.centers.values() for airport in airports])
         # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:

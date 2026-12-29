@@ -78,6 +78,16 @@
 {% endfor %}
     </div>
   </div>
+  <div class="split">
+    <div>
+      <h2 id="directions-title">Arrival and departure directions</h2>
+      <p class="note">A small NE or SW on a chart's button: the side an arrival comes from, or a departure goes to. Charts without a clear direction have none.</p>
+    </div>
+    <div class="choice-row" role="radiogroup" aria-labelledby="directions-title">
+      <label><input type="radio" name="directions" value="on"><span>Show</span></label>
+      <label><input type="radio" name="directions" value="off"><span>Hide</span></label>
+    </div>
+  </div>
   <div>
     <h2 id="kinds-title">Approaches shown first at busy airports</h2>
     <p class="note above">For airports with more than 20 approaches. The switches on an airport's page override this for that airport. An airport with none of the kinds you pick shows all.</p>
@@ -93,6 +103,30 @@
   <div class="split" id="own-approaches" hidden>
     <p class="note"></p>
     <button class="text-button">Use the default for every airport</button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="split">
+    <div>
+      <h2 id="inbound-title">Inbound airports</h2>
+      <p class="note">Shows how many VATSIM aircraft in your center are flying to each airport, in the row of airports, and dims the airports without any. It works while your session includes the center, such as ZDV. When on, your browser asks VATSIM every 5 minutes, when you open or reload the page, and when you click the time at the end of that row. You can also switch it in <b>Set up session</b>.</p>
+    </div>
+    <div class="choice-row" role="radiogroup" aria-labelledby="inbound-title">
+      <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
+      <label><input type="radio" name="inbound" value="on"><span>On</span></label>
+    </div>
+  </div>
+  {# preferences.js switches these buttons off while the ones above say Off. #}
+  <div class="split">
+    <div>
+      <h2 id="hide-quiet-title">Hide airports without inbound aircraft</h2>
+      <p class="note">Leaves only the airports with inbound aircraft in the row of airports, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there and <b>Set up session</b> switch this too. Nothing is hidden while the inbound aircraft are not known. Needs Inbound airports to be on.</p>
+    </div>
+    <div class="choice-row" role="radiogroup" aria-labelledby="hide-quiet-title">
+      <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>
+      <label><input type="radio" name="hide-quiet" value="on"><span>On</span></label>
+    </div>
   </div>
 </section>
 
@@ -142,12 +176,29 @@
       <p id="clear-done" role="status"></p>
     </div>
   </div>
+  {# preferences.js fills the box and reads it. backup.js has the rules for what may be restored. #}
+  <div>
+    <h2 id="backup-title">Back up and restore</h2>
+    <p class="note above" id="backup-note">Puts all of the stored data in one piece of text, to keep or to move to another browser or computer. To restore it, paste the text here. It replaces what is saved here. Text with anything wrong in it is refused.</p>
+    <textarea id="backup-text" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a backup here" aria-labelledby="backup-title" aria-describedby="backup-note"></textarea>
+    <div id="backup-buttons">
+      <button class="action" id="backup-make">Make a backup</button>
+      <button class="action" id="backup-restore">Restore from this text</button>
+    </div>
+    <div id="restore-confirm" hidden>
+      <p id="restore-question"></p>
+      <button class="action danger" id="restore-yes">Replace and restore</button>
+      <button class="action" id="restore-no">Cancel</button>
+    </div>
+    <p id="backup-done" role="status"></p>
+  </div>
 </section>
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This page needs JavaScript.</p></noscript>
 <script src="data/site.js?v={{ version }}"></script>
 <script>checkVersion();</script>
+<script src="backup.js?v={{ version }}"></script>
 <script src="preferences.js?v={{ version }}"></script>
 <script src="clock.js?v={{ version }}"></script>
 </body>
