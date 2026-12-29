@@ -36,7 +36,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, FAA_TILES, MAP_LAYERS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
+from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import Airport, SiteData
 
 # This package's folder, which holds the templates and static files.
@@ -116,9 +116,9 @@ def _add_policy(page: str, maps: bool = False) -> str:
     faa = _origin(CHART_BASE)
     # dict.fromkeys leaves out repeats and keeps the order.
     pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
-    # The aircraft lookup shows photos from Wikimedia Commons, which keeps its pictures on two other addresses.
+    # The aircraft lookup shows photos from Wikimedia Commons.
     if 'src="tools.js' in page:
-        photos, photo_facts = " https://upload.wikimedia.org https://thumb.wikimedia.org", " https://commons.wikimedia.org"
+        photos, photo_facts = "".join(f" {host}" for host in PHOTO_HOSTS), f" {_origin(COMMONS_URL)}"
     else:
         photos = photo_facts = ""
     editions = f" {_origin(FAA_TILES)}" if maps else ""  # showEdition in static/map.js

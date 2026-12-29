@@ -12,7 +12,7 @@ from pathlib import Path
 from .test_report import BOT, FAKE_GH, issue
 
 SCRIPT = Path(__file__).resolve().parent.parent / ".github" / "report-formats.sh"
-TITLE = "The FAA's data format may have changed"
+TITLE = "A data source of the site may have changed"
 # Also saves the text of the issue, which is the argument after --body.
 SAVE_BODY = '\nwhile [ $# -gt 1 ]; do if [ "$1" = --body ] && [ ! -s "$BODY" ]; then printf %s "$2" > "$BODY"; fi; shift; done\n'
 

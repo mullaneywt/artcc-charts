@@ -1,9 +1,10 @@
-# Checks once a day that the FAA's files still look the way the site expects, and opens an issue if
-# they do not. See artcc_charts/check_formats.py for what it checks, and report-formats.sh for the issue.
+# Checks once a day that the FAA's files and the site's other sources still look the way the site expects,
+# and opens an issue if they do not. See artcc_charts/check_formats.py and check_others.py for what it
+# checks, and report-formats.sh for the issue.
 #
 # It builds and publishes nothing. GitHub runs the schedule with the copy on main, so a change on dev
 # has no effect until it is released.
-name: Check the FAA's file formats
+name: Check the data sources
 
 on:
   schedule:
@@ -36,6 +37,7 @@ jobs:
       # Keeps the FAA's files from one day to the next. The check then only asks whether they changed,
       # and downloads about 10 MB when they did. GitHub never replaces a saved copy, so each day saves
       # its own, and starts from the newest one. GitHub drops the old ones after a week.
+      # It also keeps what check_others.py remembers, such as since when a source has not answered.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cache

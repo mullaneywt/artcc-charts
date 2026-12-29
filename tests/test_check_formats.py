@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import check_formats
+from artcc_charts.check_others import write_state
 from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 
@@ -209,28 +210,6 @@ class CheckFormatsTest(unittest.TestCase):
                 self.assertIn("in its place", check(path)[0])
         self.assertIn("NAV_TYPE", self.csv("navaids", NAVAIDS.replace("VORTAC", "LASER"))[0][0])
 
-    def test_maps(self):
-        """Only the FAA's maps are tried, each with one picture of Denver, and an answer without a picture is reported."""
-        asked = []
-
-        def answer(kind):
-            """Return a stand-in for _open that sends this kind of file."""
-            return lambda url: asked.append(url) or Response(url, Content_Type=kind)
-
-        with mock.patch.object(check_formats, "_open", side_effect=answer("image/jpeg")):
-            self.assertEqual(check_formats.check_maps(), [])
-        self.assertEqual(len(asked), 3)
-        self.assertTrue(asked[0].endswith("/VFR_Sectional/MapServer/tile/11/776/428"), asked[0])
-        with mock.patch.object(check_formats, "_open", side_effect=answer("text/html")):
-            self.assertEqual(len(check_formats.check_maps()), 3)
-        for code, ended in ((404, "has no picture"), (503, None)):
-            error = urllib.error.HTTPError("https://x", code, "no", Message(), None)
-            with self.subTest(code=code), mock.patch.object(check_formats, "_open", side_effect=error):
-                if ended:
-                    self.assertIn(ended, check_formats.check_maps()[0])
-                else:
-                    self.assertRaises(check_formats.NotReached, check_formats.check_maps)
-
     def test_changes_in_the_approach_control_file(self):
         """A renamed column, a new kind of facility and codes written another way are noticed."""
         self.assertIn("no longer has columns: APCH_P_PROVIDER",
@@ -324,8 +303,11 @@ class PatternsTest(unittest.TestCase):
 class GetFilesTest(unittest.TestCase):
     """Which cycle's files are checked, and what happens when the FAA does not send one."""
 
-    def run_main(self, download, days_left=20, check_index=()) -> tuple[int, str, list[str]]:
-        """Run the command with a made-up download, and return how it ended, its report and the addresses asked for."""
+    def run_main(self, download, days_left=20, check_index=(), others=(), state=None) -> tuple[int, str, list[str]]:
+        """Run the command with a made-up download, and return how it ended, its report and the addresses asked for.
+
+        others is what is wrong with the other sources, and state is what the run before saved.
+        """
         now, asked = CYCLE.end - timedelta(days=days_left), []
 
         def fake_download(url, path):
@@ -335,12 +317,14 @@ class GetFilesTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as name, contextlib.ExitStack() as patches:
             report = Path(name) / "report"
+            write_state(Path(name), state or {})
+            patches.enter_context(mock.patch.object(check_formats, "check_others", return_value=list(others)))
             patches.enter_context(mock.patch("sys.argv", ["check", "--cache", name, "--report", str(report)]))
             patches.enter_context(mock.patch.object(check_formats, "datetime", mock.Mock(now=lambda _: now)))
             patches.enter_context(mock.patch.object(check_formats, "download", fake_download))
             for check in ("reject_wrong_file", "read_index", "check_csv", "check_airports", "check_airspace",
                           "check_runway_headings",
-                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes", "check_maps",
+                          "check_approach_controls", "check_boundaries", "check_navaids", "check_fixes",
                           "check_directions", "check_pdfs"):
                 patches.enter_context(mock.patch.object(check_formats, check, mock.Mock(
                     return_value=mock.Mock(airports=["DEN"]) if check == "read_index" else [])))
@@ -382,6 +366,18 @@ class GetFilesTest(unittest.TestCase):
         ended, report, _ = self.run_main(self.down, days_left=2)
         self.assertEqual(ended, check_formats.CHANGED)
         self.assertIn("could not be reached", report)
+
+    def test_other_sources_do_not_depend_on_the_faa(self):
+        """They are reported also when the FAA is down, together with what was wrong with its files before."""
+        state = {check_formats.FAA_FILES: {"found": ["old news"]}}
+        for others, saved, ended, report in (((), None, check_formats.NOT_REACHED, ""),
+                                             (["maps"], None, check_formats.CHANGED, "maps\n"),
+                                             ((), state, check_formats.CHANGED, "old news\n"),
+                                             (["maps"], state, check_formats.CHANGED, "old news\nmaps\n")):
+            with self.subTest(others=others, saved=saved):
+                self.assertEqual(self.run_main(self.down, others=others, state=saved)[:2], (ended, report))
+        # Once the FAA answers, only what is wrong now counts.
+        self.assertEqual(self.run_main(lambda url: None, state=state)[:2], (check_formats.FINE, ""))
 
     def test_report_has_one_line_for_each_change(self):
         """FAA text in a message cannot start a line of its own."""
