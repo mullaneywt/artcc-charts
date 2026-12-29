@@ -801,8 +801,8 @@
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
-    // The code gets a line of its own. It is part of the link, so that screen readers read it too.
-    if (last.code) link.append("\n", make("small", "procedure-code", last.code));
+    // The code gets a line of its own, in parentheses as the FAA prints it on the chart. It is part of the link, so that screen readers read it too.
+    if (last.code) link.append("\n", make("small", "procedure-code", `(${last.code})`));
     if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
@@ -974,7 +974,7 @@
     const { center, airport, chart } = openChart;
     const pages = pagesOf(center, airport, chart);
     title.append(make("span", "", viewerTitle()));
-    if (chart.code) title.append(make("small", "procedure-code", chart.code));
+    if (chart.code) title.append(make("small", "procedure-code", `(${chart.code})`));
     if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
     // Only in an offline copy: charts kept from an earlier cycle.
     if (SITE.carried?.includes(chart.pdf)) {

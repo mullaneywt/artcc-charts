@@ -50,8 +50,8 @@ flying or air traffic control.
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
   departure. You can hide them in Preferences.
 - **Short codes.** An arrival or departure shows its short code below its name if you could not guess it,
-  such as JNC1 for GRAND JUNCTION ONE. Where the FAA has no code, the site forms one from the name or
-  the airport, such as DEN3 for DENVER THREE. A few procedures have none.
+  such as (JNC1) for GRAND JUNCTION ONE. Where the FAA has no code, the site forms one from the name or
+  the airport, such as (DEN3) for DENVER THREE. A few procedures have none.
 - **Find a chart.** At airports with many charts, type part of a name or a short code, such as 16R, ILS 16 or DEN3,
   in the **Find chart** box. It looks through every chart there, hidden ones too. The **/** key takes you to it,
   Enter opens the first chart, and Escape or the **×** clears it.
