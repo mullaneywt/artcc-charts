@@ -1231,13 +1231,19 @@
   // Everything in the row of airports that changes while the page is open. Behind the code of an airport are, in
   // this order, its active runways while a session covers it, and in brackets the aircraft inbound to it:
   // DEN 16R 17L 17R (2). An airport without runways there has all of them on.
-  // While the inbound aircraft are known, the airports without any are dimmer.
+  // While the inbound aircraft are known, the airports without any are dimmer. Or, if the visitor chose that, they
+  // are hidden, and so is the ECHO button. The button at the end, − or such as +17, switches that setting too.
+  // The open airport always shows.
+  const HIDE_QUIET_KEY = `${STORAGE_PREFIX}hide-quiet`; // "on" or "off", from that button, the Preferences page or the session window
+  const hideQuietSetting = () => store.get(HIDE_QUIET_KEY) === "on" ? "on" : "off";
   function drawAirportRow() {
     const positions = savedSession()?.positions ?? [];
     const covered = airportsOf(positions);
     const inbound = inboundCounts(); // undefined while unknown
     // Opening the tower of an ECHO airport, or picking its runways, brings it into the row.
     drawEcho([...covered.filter((id) => positions.includes(id + TOWER) || activeRunways(id)), ...Object.keys(inbound ?? {})].filter(isEcho));
+    const hides = hideQuietSetting() === "on";
+    const quiet = []; // the codes of the airports that are hidden, or would be
     for (const tab of document.querySelectorAll("nav [data-airport]")) {
       const id = tab.dataset.airport;
       const runways = covered.includes(id) ? activeRunways(id) : undefined;
@@ -1246,6 +1252,10 @@
       if (runways) tab.append(" ", make("span", "tab-runways", runways.join(" ") || "none"));
       if (count !== undefined) tab.append(" ", make("span", "tab-inbound", `(${count})`));
       tab.classList.toggle("quiet", Boolean(inbound) && !count);
+      const canHide = Boolean(inbound) && count === undefined && id !== airportId;
+      if (canHide) quiet.push(displayCode(CENTER, id));
+      // Not the one a keyboard user is on, who would lose their place. The next time the row is drawn will do.
+      tab.hidden = canHide && hides && tab !== document.activeElement;
       // The tooltip starts with the name, which center.html or drawEcho put there, and says the rest in words.
       tab.dataset.name ??= tab.title;
       tab.title = [tab.dataset.name,
@@ -1253,8 +1263,27 @@
         count === 0 ? "The last inbound aircraft landed or left. Shown for 5 minutes" : count && `${count} inbound`,
       ].filter(Boolean).join(". ");
     }
+    drawQuietToggle(quiet, hides, Boolean(inbound));
     drawInboundNote();
   }
+  // The button that hides the airports without inbound aircraft and the ECHO button (−) or brings them back (+17). It
+  // is there while those aircraft are known. Its tooltip lists the airports.
+  function drawQuietToggle(quiet, hides, isKnown) {
+    const toggle = byId("quiet-toggle");
+    const echo = byId("echo-toggle"); // null at a center without ECHO airports
+    // As with the airports, not under a keyboard user, nor while its list is open.
+    if (echo) echo.parentElement.hidden = isKnown && hides && byId("echo").hidden && echo !== document.activeElement;
+    toggle.hidden = !isKnown || !(quiet.length || echo);
+    toggle.textContent = hides ? `+${quiet.length || ""}` : "−";
+    toggle.setAttribute("aria-pressed", String(hides));
+    toggle.title = `${hides ? "Show" : "Hide"} the airports without inbound aircraft: ${[...quiet, ...(echo ? ["ECHO"] : [])].join(", ")}`;
+  }
+  // Saves the setting. Hiding also closes the list of ECHO airports.
+  function setHideQuiet(value) {
+    store.set(HIDE_QUIET_KEY, value);
+    if (value === "on") toggleEcho(false);
+  }
+  byId("quiet-toggle").onclick = () => { setHideQuiet(hideQuietSetting() === "on" ? "off" : "on"); drawAirportRow(); };
   // Opens or closes the full list of ECHO airports. A center without any has no button for it.
   function toggleEcho(open) {
     if (!byId("echo-toggle")) return;
@@ -1403,6 +1432,7 @@
   //   winds      by airport, what the wind says, from readWind. Empty until VATSIM has answered
   //   kept       airports whose runways the wind leaves alone, because the session that is running has them
   //   inbound    "on" or "off" once the visitor picked one for the inbound airports. Until then, what is stored counts
+  //   hideQuiet  the same, for hiding airports without inbound aircraft
   let draft = { positions: [], runways: {}, winds: {}, kept: [] };
 
   const towerOf = (position) => position.endsWith(TOWER) ? position.slice(0, -TOWER.length) : undefined;
@@ -1669,6 +1699,13 @@
     for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) input.checked = input.value === choice;
     byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !draft.positions.includes(CENTER)
       ? `Pick ${CENTER} above too. Inbound aircraft show only while you work the center.` : "";
+    for (const input of sessionWindow.querySelectorAll('[name="hide-quiet"]')) {
+      input.checked = input.value === (draft.hideQuiet ?? hideQuietSetting());
+      input.disabled = choice === "off"; // without the inbound aircraft there is nothing to go by
+    }
+  }
+  for (const input of sessionWindow.querySelectorAll('[name="hide-quiet"]')) {
+    input.onchange = () => { draft.hideQuiet = input.value; };
   }
   for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) {
     input.onchange = () => { draft.inbound = input.value; drawInboundChoice(); };
@@ -1714,6 +1751,7 @@
     }
     store.set(SESSION_KEY, JSON.stringify({ positions: draft.positions, expires }));
     if (draft.inbound) store.set(INBOUND_ON_KEY, draft.inbound);
+    if (draft.hideQuiet) setHideQuiet(draft.hideQuiet);
     closeSession();
     drawCharts();
     drawSessionButton();
@@ -1809,7 +1847,9 @@
     return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
   }
   // True if a moment is less than this long ago. Not if it is in the future, which means that the computer's clock changed.
-  const isWithin = (moment, ms) => Date.now() - moment >= 0 && Date.now() - moment < ms;
+  // The clocks of two tabs can differ by a few milliseconds, so up to a second does not count as that.
+  const CLOCKS_DIFFER_MS = 1000;
+  const isWithin = (moment, ms) => Date.now() - moment >= -CLOCKS_DIFFER_MS && Date.now() - moment < ms;
 
   // True if a place is inside the center. is_inside in boundaries.py does the same.
   function isInArea(latitude, longitude) {
@@ -1901,7 +1941,7 @@
       // An answer from a moment ago, perhaps to another tab, is as new as a new one would be.
       if (last.checked >= last.asked && isWithin(last.asked, INBOUND_LEAST_MS)) wantsInbound = false;
       const mark = lastInboundMark();
-      const isDue = wantsInbound || last.asked < mark || last.asked > Date.now();
+      const isDue = wantsInbound || last.asked < mark || last.asked > Date.now() + CLOCKS_DIFFER_MS;
       if (isDue && !isAskingInbound && !isWithin(last.asked, INBOUND_LEAST_MS)) askInbound();
       const { asked, airports } = readInbound();
       const due = [mark + INBOUND_AGAIN_MS + inboundDelay, asked + INBOUND_LEAST_MS, asked + INBOUND_WAIT_MS, ...Object.values(airports).filter(({ gone }) => gone).map(({ gone }) => gone + INBOUND_GONE_MS)]

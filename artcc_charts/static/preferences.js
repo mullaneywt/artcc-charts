@@ -24,6 +24,7 @@
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },
     inbound: { key: `${STORAGE_PREFIX}inbound`, fallback: "off" }, // off, because on makes the browser ask VATSIM
+    "hide-quiet": { key: `${STORAGE_PREFIX}hide-quiet`, fallback: "off" },
   };
   // byId("saved") is short for document.getElementById("saved").
   const byId = (id) => document.getElementById(id);
@@ -116,6 +117,7 @@
       const saved = inputs.find((input) => input.value === get(key));
       (saved ?? inputs.find((input) => input.value === fallback)).checked = true;
     }
+    allowHideQuiet();
     drawMenu();
     drawKinds();
     // Centers where the FAA/ICAO switch was used. That choice wins over the default set here.
@@ -129,8 +131,13 @@
   // Save each radio button as soon as it is chosen.
   for (const [name, { key }] of Object.entries(SETTINGS)) {
     document.getElementsByName(name).forEach((input) => {
-      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); byId("clear-done").textContent = ""; };
+      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); allowHideQuiet(); byId("clear-done").textContent = ""; };
     });
+  }
+  // Airports without inbound aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
+  function allowHideQuiet() {
+    const isOff = [...document.getElementsByName("inbound")].find((input) => input.checked)?.value !== "on";
+    document.getElementsByName("hide-quiet").forEach((input) => { input.disabled = isOff; });
   }
   // "Use the default for every center" forgets those choices.
   byId("overrides").querySelector("button").onclick = () => { removeAll(CODES_KEY); draw(); };

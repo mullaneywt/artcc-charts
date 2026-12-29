@@ -117,6 +117,17 @@
       <label><input type="radio" name="inbound" value="on"><span>On</span></label>
     </div>
   </div>
+  {# preferences.js switches these buttons off while the ones above say Off. #}
+  <div class="split">
+    <div>
+      <h2 id="hide-quiet-title">Hide airports without inbound aircraft</h2>
+      <p class="note">Leaves only the airports with inbound aircraft in the row of airports, and the one you have open. ECHO is hidden too. The + or − button there and <b>Set up session</b> switch this too. Nothing is hidden while the inbound aircraft are not known. Needs Inbound airports to be on.</p>
+    </div>
+    <div class="choice-row" role="radiogroup" aria-labelledby="hide-quiet-title">
+      <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>
+      <label><input type="radio" name="hide-quiet" value="on"><span>On</span></label>
+    </div>
+  </div>
 </section>
 
 {# A site for one center has no center menu, so it hides these settings. #}
