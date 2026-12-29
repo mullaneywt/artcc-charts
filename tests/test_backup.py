@@ -29,7 +29,7 @@ class BackupTest(unittest.TestCase):
         script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         settings = set(re.findall(r"\{ key: `\$\{STORAGE_PREFIX\}([\w-]+)`", script))
         # The last two: the first name of the code switch (see head.html), and one that lasts only until the tab closes.
-        left_out = {"expired-closed", "inbound-airports.", "codes", "reloaded"}
+        left_out = {"expired-closed", "inbound-airports.", "opened-airports.", "codes", "reloaded"}
         used = set()
         for file in [*STATIC.glob("*.js"), *(render.HERE / "templates").glob("*.html")]:
             text = file.read_text(encoding="utf-8")

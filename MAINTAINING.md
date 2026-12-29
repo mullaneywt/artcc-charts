@@ -154,6 +154,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | What the airport row shows behind a code, or which airports without inbound aircraft are dimmed or hidden | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound`, `#quiet-toggle` and `.tab.quiet` in `static/style.css` |
+| How long and how many opened airports stay in the airport row while others are hidden | `OPENED_MS` and `OPENED_SHOWN` in `static/app.js`, and the texts that say "10 minutes" in `templates/preferences.html`, `templates/center.html` and `README.md` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
@@ -240,6 +241,7 @@ On the Preferences page, **Clear recents** removes `recent`, `echo.` and `pages`
 | `artcc.inbound` | `on` or `off`: the inbound aircraft in the airport row. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
 | `artcc.hide-quiet` | `on` or `off`: hide the airports without inbound aircraft and the ECHO button. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
 | `artcc.inbound-airports.ZDV` | Those numbers, for each center: when VATSIM was asked, when it answered or that it did not, and for each airport how many aircraft are inbound, or when the last one was gone. Never who is flying |
+| `artcc.opened-airports.ZDV` | The airports opened while the ones without inbound aircraft are hidden, for each center, and when each was left. They stay in the airport row for 10 minutes after that |
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
@@ -254,8 +256,8 @@ during this visit) and `artcc.reloaded` (the page loaded itself again after an u
 ### Backups
 
 **Back up and restore** on the Preferences page turns all of these into one text, and back. The names in it have no
-start such as `artcc.`, so a backup from one of the four sites works on the others. `artcc.expired-closed` and
-`artcc.inbound-airports.` are not in it, and a restore leaves them alone.
+start such as `artcc.`, so a backup from one of the four sites works on the others. `artcc.expired-closed`,
+`artcc.inbound-airports.` and `artcc.opened-airports.` are not in it, and a restore leaves them alone.
 
 Anyone can write such a text, so `static/backup.js` trusts none of it. `RULES` there says what each name may hold.
 One wrong value refuses the whole text. A value that looks right but is not on this site, such as another ARTCC on the

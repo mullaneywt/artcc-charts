@@ -567,6 +567,7 @@
   // Lists no airport, as when the page opens, with a message in place of the charts.
   const PAGE_TITLE = document.title;
   function closeAirport(message) {
+    noteOpened(airportId);
     airportId = filter = null;
     document.title = PAGE_TITLE;
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.classList.remove("active"); tab.removeAttribute("aria-current"); });
@@ -580,7 +581,7 @@
   function showAirport(id) {
     const airport = airportIn(CENTER, id);
     if (!airport) return false;
-    if (id !== airportId) { filter = null; runwayPanelOpen = false; clearFind(); }
+    if (id !== airportId) { filter = null; runwayPanelOpen = false; clearFind(); noteOpened(airportId, id); }
     airportId = id;
     document.title = `${displayCode(CENTER, id)} · ${CENTER}`;
     document.querySelectorAll("[data-airport]").forEach((tab) => {
@@ -869,6 +870,7 @@
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
     if (phone.matches) window.open(missingOffline(chart) ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url,
       "_blank", "noopener");
+    noteOpened(viewerAirport(), center === CENTER ? airport : undefined); // a pin may be for another airport than the listed one
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
     // A chart of another airport, as from a pin, cannot go there, because the address also says which
@@ -877,6 +879,7 @@
     else if (airportId) history.replaceState(null, "", hashOf(airportId));
     addRecent(center, airport, chart);
     rememberPage(center, airport, chart);
+    drawAirportRow();
     drawViewer(url);
     drawCharts();
     drawPins();
@@ -885,6 +888,7 @@
 
   // Empties the viewer, with a message about the chart that could not be shown.
   function closeChart(message) {
+    noteOpened(viewerAirport());
     openChart = null;
     byId("viewer").replaceChildren(make("p", "hint", message));
     drawCharts();
@@ -1233,16 +1237,48 @@
   // DEN 16R 17L 17R (2). An airport without runways there has all of them on.
   // While the inbound aircraft are known, the airports without any are dimmer. Or, if the visitor chose that, they
   // are hidden, and so is the ECHO button. The button at the end, − or such as +17, switches that setting too.
-  // The open airport always shows.
+  // The open airport always shows, and so does the one whose chart is in the viewer. The last ones opened stay for a
+  // while after the visitor left them.
   const HIDE_QUIET_KEY = `${STORAGE_PREFIX}hide-quiet`; // "on" or "off", from that button, the Preferences page or the session window
   const hideQuietSetting = () => store.get(HIDE_QUIET_KEY) === "on" ? "on" : "off";
+  // The airport of the chart in the viewer, if it is one of this center.
+  const viewerAirport = () => openChart?.center === CENTER ? openChart.airport : undefined;
+  // The airports opened while others are hidden: [{ airport: "COS", left: 1766620800000 }], the last one opened first.
+  // "left" is when the visitor went on to another airport. Stored, so that they are still there after a reload.
+  const OPENED_KEY = `${STORAGE_PREFIX}opened-airports.${CENTER}`;
+  const OPENED_MS = 10 * 60 * 1000; // about as long as an airport stays after its last aircraft landed
+  const OPENED_SHOWN = 8; // besides the open one and those with inbound aircraft
+  const OPENED_KEPT = 30; // more than are shown, because some may have inbound aircraft
+  const readOpened = () => readStored(OPENED_KEY)
+    .filter((entry) => airportIn(CENTER, entry?.airport) && isWithin(entry.left, OPENED_MS)).slice(0, OPENED_KEPT);
+  // Called when the visitor leaves an airport or its chart, and opens another. Either can be missing.
+  function noteOpened(leaving, opening) {
+    if (hideQuietSetting() !== "on") return;
+    const now = Date.now();
+    let list = readOpened().map((entry) => entry.airport === leaving ? { airport: leaving, left: now } : entry);
+    // An airport that was open since before this list, or for longer than the 10 minutes, is not in it.
+    if (leaving && !list.some(({ airport }) => airport === leaving)) list.unshift({ airport: leaving, left: now });
+    if (opening) list = [{ airport: opening, left: now }, ...list.filter(({ airport }) => airport !== opening)];
+    store.set(OPENED_KEY, JSON.stringify(list.slice(0, OPENED_KEPT)));
+  }
+  window.addEventListener("pagehide", () => { noteOpened(viewerAirport()); noteOpened(airportId); });
+
+  let openedTimer;
   function drawAirportRow() {
     const positions = savedSession()?.positions ?? [];
     const covered = airportsOf(positions);
     const inbound = inboundCounts(); // undefined while unknown
-    // Opening the tower of an ECHO airport, or picking its runways, brings it into the row.
-    drawEcho([...covered.filter((id) => positions.includes(id + TOWER) || activeRunways(id)), ...Object.keys(inbound ?? {})].filter(isEcho));
     const hides = hideQuietSetting() === "on";
+    const isOpenNow = (id) => id === airportId || id === viewerAirport();
+    const opened = !inbound || !hides ? []
+      : readOpened().filter(({ airport }) => inbound[airport] === undefined && !isOpenNow(airport)).slice(0, OPENED_SHOWN);
+    // Comes back when the first of them has been there long enough.
+    clearTimeout(openedTimer);
+    if (opened.length) openedTimer = setTimeout(drawAirportRow, Math.min(...opened.map(({ left }) => left)) + OPENED_MS - Date.now() + 50);
+    const wasOpened = (id) => opened.some(({ airport }) => airport === id);
+    // Opening the tower of an ECHO airport, or picking its runways, brings it into the row.
+    drawEcho([...covered.filter((id) => positions.includes(id + TOWER) || activeRunways(id)), ...Object.keys(inbound ?? {}),
+      ...opened.map(({ airport }) => airport), ...(inbound && hides ? [viewerAirport()] : [])].filter(isEcho));
     const quiet = []; // the codes of the airports that are hidden, or would be
     for (const tab of document.querySelectorAll("nav [data-airport]")) {
       const id = tab.dataset.airport;
@@ -1252,7 +1288,7 @@
       if (runways) tab.append(" ", make("span", "tab-runways", runways.join(" ") || "none"));
       if (count !== undefined) tab.append(" ", make("span", "tab-inbound", `(${count})`));
       tab.classList.toggle("quiet", Boolean(inbound) && !count);
-      const canHide = Boolean(inbound) && count === undefined && id !== airportId;
+      const canHide = Boolean(inbound) && count === undefined && !isOpenNow(id) && !wasOpened(id);
       if (canHide) quiet.push(displayCode(CENTER, id));
       // Not the one a keyboard user is on, who would lose their place. The next time the row is drawn will do.
       tab.hidden = canHide && hides && tab !== document.activeElement;
@@ -1278,8 +1314,9 @@
     toggle.setAttribute("aria-pressed", String(hides));
     toggle.title = `${hides ? "Show" : "Hide"} the airports without inbound aircraft: ${[...quiet, ...(echo ? ["ECHO"] : [])].join(", ")}`;
   }
-  // Saves the setting. Hiding also closes the list of ECHO airports.
+  // Saves the setting. Hiding also closes the list of ECHO airports, and forgets the airports opened the last time.
   function setHideQuiet(value) {
+    if (value !== hideQuietSetting()) store.remove(OPENED_KEY);
     store.set(HIDE_QUIET_KEY, value);
     if (value === "on") toggleEcho(false);
   }

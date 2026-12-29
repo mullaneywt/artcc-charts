@@ -121,6 +121,7 @@ const setUpBackups = (choices, kinds) => {
   // Not in a backup, and left alone by a restore:
   //   expired-closed     A backup must not hide the warning about expired charts
   //   inbound-airports.  Numbers from VATSIM that are a few minutes old at most
+  //   opened-airports.   Airports that stay in the row for 10 minutes at most
 
   // The rule for a name, and what comes after the dot: codes.ZDV gives the rule "codes." and ZDV. Nothing if there is no rule.
   function ruleFor(name) {
