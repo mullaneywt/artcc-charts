@@ -20,7 +20,7 @@
 //   ---- ECHO airports               Pinned and recent ECHO airports
 //   ---- Center menu                 Switching to another ARTCC
 //   ---- Session                     The window for positions and active runways, and the row it adds
-//   ---- Inbound and departing aircraft  The numbers in the airport row, from the aircraft online on VATSIM
+//   ---- Inbound and departing aircraft  The numbers in the airport row, and the procedures those aircraft filed, from VATSIM
 //   ---- Links and page start        Reading the address, the expiry warning, and what runs first
 //
 // HOW IT WORKS. Clicks change something stored in the browser or one of the values under
@@ -498,15 +498,22 @@
   const findBox = byId("find");
   const findWords = () => findBox.value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   const NUMBER_WORDS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"];
+  // The code that a procedure's name gives away: BAYLR6 for BAYLR SIX (RNAV). Undefined for a name without a revision.
+  // code_from_name in parse.py makes the same one.
+  function codeFromName(name) {
+    const [, start, number] = name.match(/^(.+?) (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)\b/) ?? [];
+    return start && start.replace(/[^A-Z0-9]/g, "") + (NUMBER_WORDS.includes(number) ? NUMBER_WORDS.indexOf(number) + 1 : number);
+  }
+  // The code of an arrival or departure, as pilots file it: BAYLR6, or PLAIN2 for PLAINS TWO.
+  const codeOf = ({ name, code }) => code || codeFromName(name);
   // The words that find a chart: those of its name, and each side of a runway like 28L/R. Runways also without
   // their zero, 4L for 04L. BAYLR SIX also as BAYLR6, the way procedures are typed, and DENVER THREE as both
-  // DENVER3 and its code, DEN3. code_from_name in parse.py makes the first kind too.
+  // DENVER3 and its code, DEN3.
   function wordsOf({ type, name, code }) {
     const words = [...name.toUpperCase().split(/[^A-Z0-9]+/), ...runwaysOf(name)];
     if (type === "dp" || type === "star") {
-      const [, start, number] = name.match(/^(.+?) (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)\b/) ?? [];
-      const digit = NUMBER_WORDS.includes(number) ? String(NUMBER_WORDS.indexOf(number) + 1) : number;
-      if (start) words.push(digit, start.replace(/[^A-Z0-9]/g, "") + digit);
+      const guess = codeFromName(name);
+      if (guess) words.push(guess.at(-1), guess);
       if (code) words.push(code);
     }
     return [...words, ...words.filter((word) => /^0\d/.test(word)).map((word) => word.slice(1))];
@@ -791,14 +798,15 @@
     type === "star" ? `Arrives from the ${SIDES[direction]}` : `Departs to the ${SIDES[direction]}`;
 
   // One button in the list: the chart name, its short code if the name does not give it away, its page numbers if it has several, and the pin.
-  function chartBox(pins, pages) {
+  // "filed" is how many aircraft have it in their flight plan. With any, the button is highlighted and shows the number.
+  function chartBox(pins, pages, filed) {
     const { type, name } = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
     const isPinned = (chart) => pins.some((p) => pinMatches(p, CENTER, airportId, chart.type, chart.name));
     // A chart pinned on page 2 shows as pinned whichever page is open, and cannot be pinned a second time.
     const pinned = open && isPinned(open) ? open : pages.find(isPinned);
     const last = lastPage(airportId, pages); // the page that the button itself opens
-    const box = make("div", `chart t-${type}${open ? " active" : ""}`);
+    const box = make("div", `chart t-${type}${open ? " active" : ""}${filed ? " filed" : ""}`);
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
@@ -809,11 +817,18 @@
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
     if (pages.some(missingOffline)) words.append(" ", make("small", "offline-missing", pages.every(missingOffline)
       ? "Not saved in this offline copy" : "Some pages were not saved in this offline copy"));
+    // The number of aircraft, before the name and below the side. The arrows are those of the airport row.
+    if (filed) {
+      const number = make("small", "filed-count", `${type === "star" ? "↓" : "↑"}${filed}`);
+      number.setAttribute("aria-hidden", "true"); // the title says it in words
+      link.title = `Filed by ${filed} ${type === "star" ? "inbound" : "departing"} aircraft`;
+      words.prepend(number);
+    }
     // The side that an arrival comes from or a departure goes to, before the name. The build works it out (directions.py).
     if (Object.hasOwn(SIDES, pages[0].direction ?? "") && store.get(DIRECTIONS_KEY) !== "off") {
       const side = make("small", "compass", pages[0].direction);
       side.setAttribute("aria-hidden", "true"); // the title says it in words
-      link.title = directionWords(pages[0]);
+      link.title = [directionWords(pages[0]), link.title].filter(Boolean).join(". ");
       words.prepend(side);
     }
     // A pinned page takes precedence; otherwise use the open page or the page this row opens.
@@ -823,8 +838,11 @@
 
   // The whole list: a heading and a group of buttons for each chart type, in the order of SITE.types.
   // With one type shown, an open chart of another type, as from a pin, follows under a heading of its own.
+  let drawnFiled; // what filedProcedures said when the list was last drawn, as text
   function drawCharts() {
     if (!airportId) return;
+    const filed = filedProcedures();
+    drawnFiled = JSON.stringify(filed);
     const pins = readPins();
     const charts = window.CHARTS[CENTER][airportId].charts;
     const only = shownType();
@@ -837,7 +855,7 @@
     };
     const boxesOf = (groups) => {
       const boxes = make("div", "boxes");
-      boxes.append(...groups.map((pages) => chartBox(pins, pages)));
+      boxes.append(...groups.map((pages) => chartBox(pins, pages, filed[pages[0].type]?.[codeOf(pages[0])])));
       return boxes;
     };
     const parts = Object.entries(SITE.types).flatMap(([type, label]) => {
@@ -1945,13 +1963,18 @@
   // starts. After landing it is at another airport, so it no longer counts. Without a flight plan, none count.
   // The numbers of an airport go 5 minutes after its last one.
   //
+  // In the chart list of the open airport, the arrivals that its inbound aircraft filed are highlighted, and with Both
+  // also the departures that its departing aircraft filed. That is what the pilots planned, not what they were cleared
+  // for. Many departing pilots file none, as at New York, where their route starts at a fix.
+  //
   // Only the numbers are kept, never who is flying. They are stored for the whole center, so that a change of session
   // or from Arrival to Both needs no new ones, and all tabs share them:
-  // { asked, checked, failed, airports: { DEN: { count: 7, departing: 2 }, ASE: { count: 0, gone: 1766620800000 } } }.
+  // { asked, checked, failed, airports: { DEN: { count: 7, departing: 2, filed: { star: { LAWGR4: 3 }, dp: { BAYLR6: 1 } } },
+  //   ASE: { count: 0, gone: 1766620800000 } } }.
   // "count" are the inbound ones, and "departing" counts as 0 where it is missing.
   // "asked" is when VATSIM was asked last, "checked" when it last answered, "failed" is there if it did not answer the
   // last time, and "gone" is when an airport's last inbound aircraft was found to have landed or left. "left" is the same for the
-  // departing ones.
+  // departing ones. "filed" is how many of them filed each procedure, by chart type and code. It is missing if none did.
   const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "off", "on" (Arrival) or "both", from the Preferences page or the session window
   const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
   const INBOUND_AGAIN_MS = 2.5 * 60 * 1000; // how often to ask. A full hour must be a multiple of it. Many texts also say 2½ minutes
@@ -1970,6 +1993,15 @@
   const inboundSetting = () => ["on", "both"].find((value) => value === store.get(INBOUND_ON_KEY)) ?? "off";
   const isInboundOn = () => inboundSetting() !== "off" && canShowInbound(savedSession()?.positions ?? []);
 
+  // The stored numbers of each procedure, without anything that is not a code and a number.
+  function usableFiled(saved) {
+    const filed = {};
+    for (const type of ["star", "dp"]) {
+      const numbers = Object.entries(saved?.[type] ?? {}).filter(([code, number]) => /^[A-Z0-9]+$/.test(code) && Number.isInteger(number) && number > 0);
+      if (numbers.length) filed[type] = Object.fromEntries(numbers);
+    }
+    return Object.keys(filed).length ? filed : undefined; // JSON.stringify leaves undefined out
+  }
   // What is stored, without anything that the page cannot use.
   function readInbound() {
     let saved;
@@ -1981,7 +2013,7 @@
       const { count, departing = 0, gone, left } = entry ?? {};
       if (!airportIn(CENTER, id) || !Number.isInteger(count) || !Number.isInteger(departing) || count < 0 || departing < 0) continue;
       if (![gone, left].every((time) => time === undefined || isTime(time))) continue;
-      if (count || departing || gone || left) airports[id] = { count, departing, gone, left };
+      if (count || departing || gone || left) airports[id] = { count, departing, gone, left, filed: usableFiled(entry.filed) };
     }
     const time = (value) => isTime(value) ? value : 0;
     return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
@@ -2014,8 +2046,20 @@
     return Math.hypot(latitude - lat, east) * 60;
   }
 
-  // How many of these pilots are inbound to each airport of the center, and on the ground there before departing:
-  // { DEN: { count: 7, departing: 2 } }.
+  // The code of the arrival ("star") or departure ("dp") of an airport that a route names, such as LAWGR4 in
+  // "BAYLR6 TEHRU Q88 LAWGR4". A pilot whose own data is older or newer than ours files another revision, such as LAWGR3,
+  // and that counts as ours. Undefined if the route has none of this airport's, as with a fix alone (LAWGR).
+  function filedProcedure(airport, type, route) {
+    const current = new Map(window.CHARTS[CENTER][airport].charts.filter((chart) => chart.type === type).map(codeOf)
+      .filter(Boolean).map((code) => [code.slice(0, -1), code])); // LAWGR4 by its name without the revision, LAWGR
+    // Some write LAWGR.LAWGR4, or add a speed and altitude or a runway after a slash.
+    const found = String(route ?? "").toUpperCase().split(/[\s./]+/)
+      .filter((word) => /\d$/.test(word) && current.has(word.slice(0, -1))).map((word) => current.get(word.slice(0, -1)));
+    return type === "star" ? found.at(-1) : found[0];
+  }
+
+  // How many of these pilots are inbound to each airport of the center, and on the ground there before departing, and
+  // how many of them filed each procedure: { DEN: { count: 7, departing: 2, filed: { star: { LAWGR4: 3 } } } }.
   function countAircraft(pilots) {
     // Pilots file ICAO codes, or the FAA identifier at an airport without one.
     const byCode = new Map(Object.entries(window.CHARTS[CENTER]).map(([id, { icao }]) => [icao || id, id]));
@@ -2033,6 +2077,11 @@
       if (!isCounted) continue;
       counts[airport] ??= { count: 0, departing: 0 };
       counts[airport][isFlying ? "count" : "departing"]++;
+      const type = isFlying ? "star" : "dp";
+      const code = filedProcedure(airport, type, plan.route);
+      if (!code) continue;
+      const numbers = (counts[airport].filed ??= {})[type] ??= {};
+      numbers[code] = (numbers[code] ?? 0) + 1;
     }
     return counts;
   }
@@ -2102,6 +2151,8 @@
       inboundTimer = setTimeout(updateInbound, Math.min(...due) - Date.now() + 50);
     }
     drawAirportRow();
+    // Only after a change, because the list is long and someone may be using it.
+    if (JSON.stringify(filedProcedures()) !== drawnFiled) drawCharts();
   }
   document.addEventListener("visibilitychange", updateInbound);
 
@@ -2110,7 +2161,7 @@
     return positions.includes(CENTER) || airportsOf(positions).includes(id)
       || approaches.some(([code, , , echo]) => positions.includes(code) && echo.includes(id));
   }
-  // The numbers for the airport row, such as { DEN: { inbound: 2, departing: 1 } }. Both are 0 if the last one landed, took
+  // The numbers for the airport row, such as { DEN: { inbound: 2, departing: 1, filed: { star: { LAWGR4: 2 } } } }. Both are 0 if the last one landed, took
   // off or left a moment ago. With Arrival, "departing" is always 0. Undefined if they are switched off, unknown or too old, so that no airport looks quiet without a reason.
   function trafficCounts() {
     const { checked, airports } = readInbound();
@@ -2118,13 +2169,15 @@
     const { positions } = savedSession();
     const isBoth = inboundSetting() === "both";
     const counts = {};
-    for (const [id, { count, departing, gone, left }] of Object.entries(airports)) {
+    for (const [id, { count, departing, gone, left, filed }] of Object.entries(airports)) {
       if (!isInSession(id, positions)) continue;
       const isShown = count || isWithin(gone, INBOUND_GONE_MS) || (isBoth && (departing || isWithin(left, INBOUND_GONE_MS)));
-      if (isShown) counts[id] = { inbound: count, departing: isBoth ? departing : 0 };
+      if (isShown) counts[id] = { inbound: count, departing: isBoth ? departing : 0, filed: { star: filed?.star, dp: isBoth ? filed?.dp : undefined } };
     }
     return counts;
   }
+  // How many aircraft filed each procedure of the open airport: { star: { LAWGR4: 2 }, dp: { BAYLR6: 1 } }. Empty while unknown.
+  const filedProcedures = () => trafficCounts()?.[airportId]?.filed ?? {};
   // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong. It is a
   // button that asks VATSIM again.
   byId("inbound-note").onclick = () => {
@@ -2235,7 +2288,7 @@
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
   const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionButton(); updateInbound(); readDarkChart(); checkExpiry(); };
   window.addEventListener("storage", (event) => {
-    if (event.key === INBOUND_KEY) updateInbound(); // another tab asked VATSIM, and only this row changes
+    if (event.key === INBOUND_KEY) updateInbound(); // another tab asked VATSIM, and only this row and the highlighted procedures change
     else if (event.key !== `${STORAGE_PREFIX}center`) drawStored();
   });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });

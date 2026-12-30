@@ -71,6 +71,7 @@
   --chart: var(--panel-background); /* background */
   --chart-on: var(--panel-background); /* background when open or under the mouse, before the tint */
   --chart-tint: 24%; /* how much of the chart type's color is mixed into --chart-on */
+  --filed-tint: 42%; /* the same for a procedure that aircraft filed, into --panel-background */
   --chart-text: var(--text);
   --chart-edge: 50%; /* how much of the chart type's color is in the border */
   --page-number: var(--page); /* background of the small page numbers */
@@ -96,7 +97,7 @@
   --procedure: #754c00;
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
-  --chart: #dccca5; --chart-on: #c8b483; --chart-tint: 0%; --chart-text: #141c38;
+  --chart: #dccca5; --chart-on: #c8b483; --chart-tint: 0%; --filed-tint: 38%; --chart-text: #141c38;
   --chart-edge: 100%; --page-number: #efe3c8; --page-number-text: #2b3047;
   --switch-on: var(--on);
   --chart-shadow: 3px 3px 5px #3d2f0f66;
@@ -338,6 +339,15 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .chart:hover { background: var(--lit); }
 .chart.active { background: var(--lit); border-color: var(--chart-color); box-shadow: inset 0 0 0 1px var(--chart-color), var(--chart-shadow); }
 .chart.active .open { font-weight: 700; color: var(--bright); }
+/* An arrival or departure that aircraft have in their flight plans: filled with the color of its type. While it is also
+   open, its border has the brightest color, because the usual one would hardly show. */
+.chart.filed {
+  --chart: color-mix(in srgb, var(--chart-color) var(--filed-tint), var(--panel-background));
+  --lit: color-mix(in srgb, var(--chart-color) calc(var(--filed-tint) + 12%), var(--panel-background));
+  border-color: var(--chart-color);
+}
+.chart.filed .open, .chart.filed .compass { color: var(--bright); }
+.chart.filed.active { border-color: var(--bright); box-shadow: inset 0 0 0 1px var(--bright), var(--chart-shadow); }
 /* The page numbers are on top of the link that covers the button, so that they can be clicked. */
 .chart .pages { display: inline-flex; position: relative; z-index: 1; vertical-align: top; font-size: calc(12px + var(--step)); line-height: calc(17px + 2 * var(--step)); }
 .chart .pages a { padding: 0 5px; background: var(--page-number); color: var(--page-number-text); text-decoration: none; }
@@ -346,9 +356,11 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .pages a[aria-current] { background: var(--mark) !important; border-color: var(--mark) !important; color: var(--bar-background) !important; }
 /* The direction of an arrival or departure, such as NE, at the left of the first line of the name. As a float
    it can never cover the name or the page numbers: a long name wraps around it. */
-.chart > div:has(.compass) { flex: 1; }
+.chart > div:has(.compass, .filed-count) { flex: 1; }
 .chart .compass { float: left; margin: 0 3px 0 -3px; font-size: calc(11px + var(--step)); line-height: calc(15px + var(--step)); color: color-mix(in srgb, var(--chart-text) 75%, var(--chart)); }
 .chart.active .compass { color: var(--bright); }
+/* The number of aircraft that filed it, such as ↓2, below the direction. */
+.chart .filed-count { float: left; clear: left; margin: 0 3px 0 -3px; font-size: calc(12px + var(--step)); line-height: calc(15px + var(--step)); font-weight: 700; color: var(--bright); }
 /* The pin in the corner, which shows only under the mouse or when the chart is pinned. */
 .chart .set-pin { position: absolute; z-index: 2; right: 2px; top: 2px; width: 17px; height: 17px; display: grid; place-items: center; color: var(--muted); opacity: 0; background: var(--chart); }
 .chart:hover .set-pin, .chart.active .set-pin { background: var(--lit); }
