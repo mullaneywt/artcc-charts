@@ -168,7 +168,7 @@
 
   // Shows a point and puts it in the address, so that Back works and the address can be shared.
   function open(point) {
-    if (location.hash === linkOf(point)) show(point); else location.hash = linkOf(point); // the second runs openAddress, through popstate
+    if (location.hash === linkOf(point)) show(point); else location.hash = linkOf(point); // the second runs openAddress
   }
 
   // Airports open on an enroute chart: IFR low, or IFR high if that was the last one chosen. Another map chosen
@@ -298,7 +298,9 @@
   map.setView(home(), layer.zoom);
   openAddress(); // before the pictures, so that none are loaded for a place that is left at once
   showLayer(layer);
-  // Not "hashchange", which stays away when the M key asks for the same airport again after the map was moved.
-  window.addEventListener("popstate", openAddress);
+  window.addEventListener("hashchange", openAddress);
+  // The address does not change when an airport's page asks for the same airport again, after the map was moved or
+  // another map chosen. So that page also says what it asked for. See "Enroute map" in app.js.
+  new BroadcastChannel(`${STORAGE_PREFIX}map`).onmessage = ({ data }) => { if (data === location.hash) openAddress(); };
   if (!shown) input.focus();
 })();

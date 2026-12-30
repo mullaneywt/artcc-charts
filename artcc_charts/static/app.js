@@ -780,6 +780,9 @@
     link.title = `${label}. Press M to open it`;
     link.setAttribute("aria-label", label);
   }
+  // Tells a map that is open already, which may be at this address but moved elsewhere. See the end of map.js.
+  const mapChannel = new BroadcastChannel(`${STORAGE_PREFIX}map`);
+  byId("map-link").addEventListener("click", () => mapChannel.postMessage(byId("map-link").hash));
   // The M key does the same, unless something is being typed or the session window is open. Like the / key, it cannot
   // work while the keyboard is in the PDF.
   document.addEventListener("keydown", (event) => {
