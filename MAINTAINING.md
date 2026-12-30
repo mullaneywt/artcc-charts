@@ -35,6 +35,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `aircraft-photos.csv` | The name of a photo on Wikimedia Commons for each common aircraft type | CSV |
 | `artcc_charts/check_formats.py`, `check_others.py` | What the FAA's files and the other sources must look like, checked every day. See "If a data source changes" | Python |
 | `tests/` | Tests of the Python code | Python |
+| `LICENSE` | The MIT License for our own code. "License" in README.md lists what it does not cover: add to it when you add someone else's code or pictures, and keep their license with them | Text |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
 The larger files start with a list of their contents.

@@ -155,3 +155,14 @@ Inspired by the [Oakland ARTCC charts site](https://charts.oakartcc.org/), which
 the [charts site generator](https://github.com/vzoa/charts-site-generator) created by Ken Greim.
 ARTCC Charts is a separate project. It is not affiliated with or endorsed by its author or
 Oakland ARTCC.
+
+## License
+
+The code of ARTCC Charts is free to use, change and share under the [MIT License](LICENSE).
+The license does not cover what comes from others, which keeps its own terms:
+
+- **Leaflet**, which draws the map, has its own
+  [BSD 2-Clause License](artcc_charts/static/leaflet-license.txt).
+- **Charts, maps, weather, traffic and other data** from the sources listed above, also where
+  they show in the pictures here.
+- **Photos of aircraft.** Each has the license named with it, also the one in the flyer.
