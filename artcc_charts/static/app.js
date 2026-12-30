@@ -1634,10 +1634,11 @@
 
   // ---- The wind in the window ----
   // The runways most nearly aligned with VATSIM's wind start out picked, as in FAA Order 7110.65, paragraph
-  // 3-5-1. That is one direction with all of its parallel runways, never two that cross. With less wind than
-  // CALM_KNOTS that rule goes by the airport's own calm wind runway, which we do not know, so all stay on.
+  // 3-5-1. That is one direction with all of its parallel runways, and any other direction within SAME_WAY degrees
+  // of it: at OAK, 30 and both 28s land about the same way and are used together. With less wind than CALM_KNOTS that rule goes by the airport's own calm wind runway, which we do not know, so all stay on.
   const CALM_KNOTS = 5;
   const CLEARLY_CLOSER = 20; // degrees. Parallel runways differ by a few
+  const SAME_WAY = 20; // degrees between two directions that count as one. OAK has 18, and was the only such airport in December 2026
   const SESSION_WIND_MS = 4000; // how long the window waits for VATSIM. Start session has to wait as well
   const headings = window.HEADINGS?.[CENTER] ?? {}; // by runway: true degrees, as the wind is, and its place: { DEN: { "16L": [181, 340, 625] } }
 
@@ -1664,7 +1665,11 @@
     // here would be a crosswind. TDZ has approaches to 04 and 32, but with wind from 220 it uses 22.
     const [best] = Object.keys(headings[airport]).sort((a, b) => awayBy(a) - awayBy(b));
     if (directions[0].away - awayBy(best) > CLEARLY_CLOSER) return none(`${wind}, favors ${best}, which has no approach`);
-    return directions[0].away < 90 ? { picks: directions[0].group, note: wind, metar } : none(`${wind}, tailwind on all`);
+    if (directions[0].away >= 90) return none(`${wind}, tailwind on all`);
+    const heading = landingHeading(airport, directions[0].group);
+    const isSameWay = ({ group, away }) => away < 90
+      && Math.abs((landingHeading(airport, group) - heading + 540) % 360 - 180) <= SAME_WAY;
+    return { picks: directions.filter(isSameWay).flatMap(({ group }) => group), note: wind, metar };
   }
 
   // True where the wind may pick: not where runways are set already, or where the session has all of them on.

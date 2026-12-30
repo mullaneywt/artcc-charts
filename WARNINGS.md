@@ -187,7 +187,7 @@ The first line shows while some runways are switched off. The second shows when 
 
 > VATSIM's wind picked the runways at 3 airports. Check them, because the others are hidden once you start.
 
-The runways closest to the wind start out picked. Where the wind picks none, every runway stays on, and the line under the airport says why:
+The runways closest to the wind start out picked, with any others that point within 20 degrees of them. Where the wind picks none, every runway stays on, and the line under the airport says why:
 
 | Words | Meaning |
 | --- | --- |
