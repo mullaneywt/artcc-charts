@@ -674,12 +674,13 @@
   // The time from our server, or the computer's own while that is not known. See static/clock.js.
   const rightNow = () => window.zuluTime?.() ?? Date.now();
   // When a report was made, from its day, hour and minute: 271115Z. A report does not name its month, so it is the
-  // latest month that has this day and does not put the report in the future. VATSIM keeps the last report of a silent station
+  // latest month that has this day and does not put the report in the future. That can be next month, for a report of
+  // 010000Z that is there just before midnight. VATSIM keeps the last report of a silent station
   // for weeks, and one from the 28th of last month must not look new on the 27th. Not a number if no month fits.
   const REPORT_EARLY_MS = 60 * 60 * 1000; // a report may be this much ahead of our time, because clocks differ
   function reportTime([day, hour, minute]) {
     const now = new Date(rightNow());
-    for (let back = 0; back < 3; back++) { // of any two months in a row, one has 31 days
+    for (let back = -1; back < 3; back++) { // of any two months in a row, one has 31 days
       const time = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, day, hour, minute));
       if (time - now <= REPORT_EARLY_MS && time.getUTCDate() === day) return time.getTime();
     }
@@ -1483,7 +1484,8 @@
       ...recentEcho().filter((id) => !pins.some((p) => p.airport === id)).slice(0, ECHO_SHOWN).map((id) => tabOf(id)).sort(asListed),
     ];
     const isThere = (id) => tabs.some((tab) => tab.dataset.airport === id);
-    tabs.push(...extra.filter((id) => !isThere(id)).map((id) => tabOf(id)).sort(asListed));
+    // An airport can be in "extra" twice, as when the session has its tower and an aircraft is inbound to it.
+    tabs.push(...[...new Set(extra)].filter((id) => !isThere(id)).map((id) => tabOf(id)).sort(asListed));
     box.replaceChildren(...tabs);
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 

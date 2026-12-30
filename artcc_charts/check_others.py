@@ -243,7 +243,8 @@ def check_photos() -> list[str]:
     """Look for every photo in aircraft-photos.csv, with its credit."""
     root = Path(__file__).resolve().parent.parent
     photos = read_photos(root / "aircraft-photos.csv", {aircraft[0] for aircraft in read_aircraft(root / "aircraft.csv")})
-    names, answers, readable, retries = list(photos.values()), {}, True, PHOTO_RETRIES
+    # Each name once. With one twice, there would never be as many answers as names, and this would ask forever.
+    names, answers, readable, retries = list(dict.fromkeys(photos.values())), {}, True, PHOTO_RETRIES
     while len(answers) < len(names):
         try:
             allowed, some = ask_photos(names[len(answers):len(answers) + PHOTOS_AT_ONCE])

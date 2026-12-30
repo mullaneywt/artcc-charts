@@ -53,6 +53,11 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(self.side([around(0.7, 0), around(0.7, 5)]), "N")  # bends, but not that far
         self.assertEqual(self.side([around(0.67, 0), around(-0.6, 1.2)]), "")
 
+    def test_a_point_in_the_wrong_place(self):
+        """A point that the FAA places across the country is left out, at the start of a route and later on."""
+        self.assertEqual(self.side([around(0, 40), around(1, 0)]), "N")
+        self.assertEqual(self.side([around(0.1, 0), around(0, 40), around(1, 0)]), "N")
+
     def test_short_routes(self):
         """A route that ends early can show that there is no single side. One that ends at the airport cannot."""
         self.assertEqual(self.side([around(1, 0)], [around(0, 0.4)]), "")

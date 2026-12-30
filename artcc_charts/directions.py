@@ -34,6 +34,9 @@ CIRCLE, OUTER_CIRCLE = 40, 60
 # Also in nautical miles from the airport. A procedure needs a route that reaches the first distance. Of its
 # other routes, those that end within the second one are left out, because they say little about where they lead.
 MIN_LENGTH, MIN_OTHER_LENGTH = 25, 10
+# A point further than this from the one before it is a mistake in the FAA's files, and is left out. In cycle 2613 they
+# place GWYNN, a point just off San Diego, in the east of the country. The longest real leg is 321.
+MAX_LEG = 600
 MAX_SPREAD = 60  # degrees between the outermost routes of one procedure
 MAX_BEND = 60  # degrees between the directions at the two circles
 COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -167,8 +170,10 @@ def direction_of(airport: Place, routes: list[list[Point]], places: dict[Point, 
         for point in route:
             if point in places:
                 # Of navaids that share a name, the one meant is the nearest to the point before it.
-                last = min(places[point], key=lambda place: distance(last, place))
-                found.append(last)
+                nearest = min(places[point], key=lambda place: distance(last, place))
+                if distance(last, nearest) <= MAX_LEG:
+                    last = nearest
+                    found.append(last)
         length = max((distance(airport, place) for place in found), default=0)
         if length >= MIN_OTHER_LENGTH:
             located.append(found)
