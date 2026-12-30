@@ -162,7 +162,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
 | The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
-| How the wind picks runways in **Set up session**, or the 5 knots below which it does not | `readWind` and `CALM_KNOTS` in `static/app.js`, and the text in `README.md` |
+| How the wind picks runways in **Set up session**, the 5 knots below which it does not, or the 20 degrees within which two directions count as one | `readWind`, `CALM_KNOTS` and `SAME_WAY` in `static/app.js`, and the text in `README.md` and `WARNINGS.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
 | Inbound and departing aircraft in the airport row: how often VATSIM is asked, how long an airport stays after its last aircraft, the speed below which one counts as on the ground, or how close to the airport a departing one must be | The numbers under "Inbound and departing aircraft" in `static/app.js`, and the texts that say "2½ minutes" or "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html`, `README.md` and `WARNINGS.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |

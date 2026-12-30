@@ -674,12 +674,13 @@
   // The time from our server, or the computer's own while that is not known. See static/clock.js.
   const rightNow = () => window.zuluTime?.() ?? Date.now();
   // When a report was made, from its day, hour and minute: 271115Z. A report does not name its month, so it is the
-  // latest month that has this day and does not put the report in the future. VATSIM keeps the last report of a silent station
+  // latest month that has this day and does not put the report in the future. That can be next month, for a report of
+  // 010000Z that is there just before midnight. VATSIM keeps the last report of a silent station
   // for weeks, and one from the 28th of last month must not look new on the 27th. Not a number if no month fits.
   const REPORT_EARLY_MS = 60 * 60 * 1000; // a report may be this much ahead of our time, because clocks differ
   function reportTime([day, hour, minute]) {
     const now = new Date(rightNow());
-    for (let back = 0; back < 3; back++) { // of any two months in a row, one has 31 days
+    for (let back = -1; back < 3; back++) { // of any two months in a row, one has 31 days
       const time = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, day, hour, minute));
       if (time - now <= REPORT_EARLY_MS && time.getUTCDate() === day) return time.getTime();
     }
@@ -1483,7 +1484,8 @@
       ...recentEcho().filter((id) => !pins.some((p) => p.airport === id)).slice(0, ECHO_SHOWN).map((id) => tabOf(id)).sort(asListed),
     ];
     const isThere = (id) => tabs.some((tab) => tab.dataset.airport === id);
-    tabs.push(...extra.filter((id) => !isThere(id)).map((id) => tabOf(id)).sort(asListed));
+    // An airport can be in "extra" twice, as when the session has its tower and an aircraft is inbound to it.
+    tabs.push(...[...new Set(extra)].filter((id) => !isThere(id)).map((id) => tabOf(id)).sort(asListed));
     box.replaceChildren(...tabs);
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 
@@ -1632,10 +1634,11 @@
 
   // ---- The wind in the window ----
   // The runways most nearly aligned with VATSIM's wind start out picked, as in FAA Order 7110.65, paragraph
-  // 3-5-1. That is one direction with all of its parallel runways, never two that cross. With less wind than
-  // CALM_KNOTS that rule goes by the airport's own calm wind runway, which we do not know, so all stay on.
+  // 3-5-1. That is one direction with all of its parallel runways, and any other direction within SAME_WAY degrees
+  // of it: at OAK, 30 and both 28s land about the same way and are used together. With less wind than CALM_KNOTS that rule goes by the airport's own calm wind runway, which we do not know, so all stay on.
   const CALM_KNOTS = 5;
   const CLEARLY_CLOSER = 20; // degrees. Parallel runways differ by a few
+  const SAME_WAY = 20; // degrees between two directions that count as one. OAK has 18, and was the only such airport in December 2026
   const SESSION_WIND_MS = 4000; // how long the window waits for VATSIM. Start session has to wait as well
   const headings = window.HEADINGS?.[CENTER] ?? {}; // by runway: true degrees, as the wind is, and its place: { DEN: { "16L": [181, 340, 625] } }
 
@@ -1662,7 +1665,11 @@
     // here would be a crosswind. TDZ has approaches to 04 and 32, but with wind from 220 it uses 22.
     const [best] = Object.keys(headings[airport]).sort((a, b) => awayBy(a) - awayBy(b));
     if (directions[0].away - awayBy(best) > CLEARLY_CLOSER) return none(`${wind}, favors ${best}, which has no approach`);
-    return directions[0].away < 90 ? { picks: directions[0].group, note: wind, metar } : none(`${wind}, tailwind on all`);
+    if (directions[0].away >= 90) return none(`${wind}, tailwind on all`);
+    const heading = landingHeading(airport, directions[0].group);
+    const isSameWay = ({ group, away }) => away < 90
+      && Math.abs((landingHeading(airport, group) - heading + 540) % 360 - 180) <= SAME_WAY;
+    return { picks: directions.filter(isSameWay).flatMap(({ group }) => group), note: wind, metar };
   }
 
   // True where the wind may pick: not where runways are set already, or where the session has all of them on.
