@@ -1,5 +1,6 @@
 """Small made-up FAA files, for tests that must run without the network."""
 
+import os
 import zipfile
 from pathlib import Path
 
@@ -133,6 +134,17 @@ DEPARTURES = f""""DP_COMPUTER_CODE",{ROUTE_COLUMNS}
 "PLAIN2.PLAIN","BODY","PLAIN",1,"",10,"PLAIN","RP   ","DEN"
 "NOT ASSIGNED","BODY","AALLE",1,"",10,"AALLE","WP   ","DEN"
 """
+
+
+def link_folder(link: Path, target: Path):
+    """Make a link to a folder that belongs to an ordinary user, also when root runs the tests.
+
+    The build trusts links that root made, because some systems have them by design. The tests that
+    expect a link to be refused would fail as root without this.
+    """
+    link.symlink_to(target, target_is_directory=True)
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        os.chown(link, 65534, -1, follow_symlinks=False)  # 65534 is usually called "nobody"
 
 
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:

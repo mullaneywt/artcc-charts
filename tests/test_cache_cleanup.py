@@ -127,7 +127,7 @@ class CacheCleanupTest(unittest.TestCase):
         (charts / "09077IL7.PDF").write_text("keep")
         self.cache.mkdir()
         try:
-            self.cycle.symlink_to(outside, target_is_directory=True)
+            sample.link_folder(self.cycle, outside)
         except (OSError, NotImplementedError):
             self.skipTest("symlinks are unavailable")
         prune_chart_copies(self.cycle / "charts", {"09077IL7.PDF"})

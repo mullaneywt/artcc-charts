@@ -821,6 +821,7 @@
   }
 
   // The whole list: a heading and a group of buttons for each chart type, in the order of SITE.types.
+  // With one type shown, an open chart of another type, as from a pin, follows under a heading of its own.
   function drawCharts() {
     if (!airportId) return;
     const pins = readPins();
@@ -860,6 +861,13 @@
       }
       return [heading, ...below, boxesOf(shown)];
     });
+    // At the end, so that the charts above it stay where they are when it comes and goes.
+    const openType = openChart?.chart.type;
+    if (!typed.length && only !== "all" && openType !== only) {
+      const groups = groupPages(charts.filter((c) => c.type === openType));
+      const open = groups.find((pages) => pages.some((chart) => sameChart(openChart, CENTER, airportId, chart)));
+      if (open) parts.push(headingOf(openType, SITE.types[openType], `1/${groups.length}`), boxesOf([open]));
+    }
     if (typed.length && !parts.length) parts.push(make("p", "hint", "No chart found at this airport."));
     redraw(byId("charts"), parts);
   }
@@ -952,7 +960,15 @@
     pdf.type = "application/pdf";
     pdf.data = address;
     pdf.setAttribute("aria-label", label);
-    pdf.append(make("p", "", "This browser cannot show charts on this page. Press “Open at FAA” above to see this one, or use a browser that can show them, such as Firefox."));
+    const message = make("p", "", "This browser cannot show charts on this page. ");
+    if (SITE.faa) { // an offline copy, where "Open at FAA" needs the internet but the chart is saved
+      const saved = make("a", "", "Open the saved chart");
+      saved.href = address;
+      saved.target = "_blank";
+      saved.rel = "noopener";
+      message.append(saved, " in its own tab, or use a browser that can show them, such as Firefox.");
+    } else message.append("Press “Open at FAA” above to see this one, or use a browser that can show them, such as Firefox.");
+    pdf.append(message);
     const box = make("div", "pdf");
     box.append(pdf);
     return { address, box };

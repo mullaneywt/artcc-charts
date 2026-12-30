@@ -38,7 +38,7 @@ class HostileTest(unittest.TestCase):
         files = sample.write(self.folder / "outside")
         cache = self.folder / "cache"
         cache.mkdir()
-        (cache / "2612").symlink_to(files["metafile"].parent, target_is_directory=True)
+        sample.link_folder(cache / "2612", files["metafile"].parent)
         with self.assertRaises(RuntimeError):
             parse.read_index(cache / "2612" / "metafile.xml")
         with self.assertRaises(RuntimeError):
