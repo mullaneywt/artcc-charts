@@ -229,6 +229,19 @@ class ParseTest(unittest.TestCase):
             # Nothing in a page may need a policy that it does not have.
             self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
 
+    def test_old_address_is_asked_only_when_switched_on(self):
+        """Pages ask the old address for saved data only if config.py names the page there, and then all say so."""
+        data = load(sample.write(self.folder))
+        for number, address in enumerate(("", "https://old.example/move/")):
+            with mock.patch.object(render, "MOVER_URL", address):
+                render.write_site(data, self.folder / f"site{number}")
+            for page in sorted((self.folder / f"site{number}").rglob("*.html")):
+                text = page.read_text(encoding="utf-8")
+                self.assertEqual(f'fetch("{address}"' in text, bool(address), page.name)
+                self.assertEqual(" https://old.example;" in text, bool(address), page.name)
+            about = (self.folder / f"site{number}" / "about.html").read_text(encoding="utf-8")
+            self.assertEqual("old address, mullaneywt.github.io" in about, bool(address))
+
     def test_pages_and_files_carry_the_same_version(self):
         """A page asks for its files by the build's version, which changes with the data and the scripts."""
         data = load(sample.write(self.folder))
@@ -337,12 +350,12 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(parse.TRACON_WORDS.sub("", name), expected)
 
     def test_approach_controls_in_the_data_file(self):
-        """A center's data file lists its approach controls, with the ECHO airports (9V5) left out."""
+        """A center's data file lists its approach controls, with the ECHO airports (9V5) apart from the others."""
         files = sample.write(self.folder)
         data = load(files)
         self.assertEqual(parse.add_approach_controls(data, *parse.read_approach_controls(files["control"]), ({}, {})), [])
         render.write_site(data, self.folder / "site")
-        for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"]], ["COS", "Colorado Springs", ["COS"]]]), ("ZOB", [])):
+        for center, expected in (("ZDV", [["D01", "Denver", ["DEN", "AKO"], ["9V5"]], ["COS", "Colorado Springs", ["COS"], []]]), ("ZOB", [])):
             line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[1]
             self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), expected)
 

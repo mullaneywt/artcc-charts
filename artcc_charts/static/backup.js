@@ -19,7 +19,7 @@
 
 // choices: the values of each setting with radio buttons, by its name: { colors: ["blue", "dark", "light"], ... }
 // kinds: the kinds of approach on the Preferences page: ["ILS", "RNP", ...]
-// Gives { make, check, restore }.
+// Gives { make, check, restore, bringOver }.
 const setUpBackups = (choices, kinds) => {
   const VERSION = 1; // raise it only if older versions of the site could not read the text any more
   const MAX_TEXT = 2000000; // characters in a backup. Thousands of pins stay far below this
@@ -142,18 +142,24 @@ const setUpBackups = (choices, kinds) => {
     .filter((key) => key.startsWith(STORAGE_PREFIX) && ruleFor(key.slice(STORAGE_PREFIX.length)))
     .map((key) => [key.slice(STORAGE_PREFIX.length), localStorage.getItem(key)]));
 
-  // ---- Making a backup ----
-  // Gives the text, or undefined if nothing is saved. What is damaged in storage is left out, so that the text can always
-  // be restored. Fails if the browser blocks storage.
-  function make() {
+  // Turns stored texts, as [name, text], into values that passed their checks. What is damaged is left out.
+  function clean(entries) {
     const note = { bad: () => undefined, absent: () => undefined };
     const saved = [];
-    for (const [name, stored] of [...savedNow()].slice(0, MAX_NAMES)) {
+    for (const [name, stored] of entries.slice(0, MAX_NAMES)) {
       let value = stored;
       if (ruleFor(name).json) try { value = JSON.parse(stored); } catch { continue; }
       value = checkOne(name, value, note);
       if (value !== undefined) saved.push([name, value]);
     }
+    return saved;
+  }
+
+  // ---- Making a backup ----
+  // Gives the text, or undefined if nothing is saved. What is damaged in storage is left out, so that the text can always
+  // be restored. Fails if the browser blocks storage.
+  function make() {
+    const saved = clean([...savedNow()]);
     if (!saved.length) return undefined;
     return JSON.stringify({ "artcc-charts-backup": VERSION, made: new Date().toISOString(), saved: Object.fromEntries(saved.sort()) });
   }
@@ -230,5 +236,28 @@ const setUpBackups = (choices, kinds) => {
     }
   }
 
-  return { make, check, restore };
+  // ---- Moving from the old address ----
+  // Saves what the old address of the site had, given as { name: stored text } in JSON. Names in "kept" were saved here
+  // before the visitor came back from there. Those settings stay as they are, but pins and recent charts of both
+  // places are put together. app.js counts one that is there twice once. The text is checked like a backup, but one
+  // damaged value does not stop the others. True if it worked.
+  function bringOver(text, kept) {
+    let old;
+    try { old = JSON.parse(text); } catch { return false; }
+    if (!isObject(old)) return false;
+    const values = new Map(clean(Object.entries(old).filter(([name, stored]) => typeof stored === "string" && ruleFor(name)))
+      .map(([name, value]) => [name, ruleFor(name).json ? JSON.stringify(value) : value]));
+    const now = savedNow();
+    for (const [name, value] of clean([...now])) {
+      if (!kept.includes(name)) continue;
+      const isBoth = values.has(name) && /^(pins$|recent$|echo\.|echo-pins\.)/.test(name);
+      if (!isBoth) { values.set(name, now.get(name)); continue; }
+      const before = JSON.parse(values.get(name));
+      // The last pins count, and the first of the others.
+      values.set(name, JSON.stringify(name === "pins" ? [...before, ...value] : [...value, ...before]));
+    }
+    return restore(values);
+  }
+
+  return { make, check, restore, bringOver };
 };

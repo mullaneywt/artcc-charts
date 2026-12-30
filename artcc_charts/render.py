@@ -36,7 +36,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from . import offline
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
+from .config import CENTERS, CHART_BASE, CHART_TYPES, COMMONS_URL, FAA_TILES, MAP_LAYERS, MOVER_URL, PHOTO_HOSTS, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import Airport, Chart, SiteData, code_from_name
 
 # This package's folder, which holds the templates and static files.
@@ -109,16 +109,18 @@ def _procedures(airport: Airport) -> list[list[str]]:
 
 
 def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
-    """List a center's approach controls, as [code, name, airports], with the one with the most airports first.
+    """List a center's approach controls, as [code, name, airports, ECHO airports], with the one with the most airports first.
 
-    Only airports in the row at the top of the page count: Class B, C and D, and those with a tower.
+    Only the airports in the row at the top of the page are in the session window: Class B, C and D, and those with
+    a tower. An approach control without any is left out. The ECHO airports are for the inbound aircraft.
     """
     by_code: dict[str, list[str]] = {}
+    echo: dict[str, list[str]] = {}
     for airport in airports:
-        if airport.approach and airport.airspace_class != "E":
-            by_code.setdefault(airport.approach, []).append(airport.ident)
+        if airport.approach:
+            (echo if airport.airspace_class == "E" else by_code).setdefault(airport.approach, []).append(airport.ident)
     ordered = sorted(by_code.items(), key=lambda item: (-len(item[1]), item[0]))
-    return [[code, names.get(code, code), idents] for code, idents in ordered]
+    return [[code, names.get(code, code), idents, echo.get(code, [])] for code, idents in ordered]
 
 
 def _origin(url: str) -> str:
@@ -137,6 +139,7 @@ def _add_policy(page: str, maps: bool = False) -> str:
     """
     hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
     faa = _origin(CHART_BASE)
+    old_address = f" {_origin(MOVER_URL)}" if MOVER_URL else ""
     # dict.fromkeys leaves out repeats and keeps the order.
     pictures = "".join(f" {origin}" for origin in dict.fromkeys(_origin(layer[2]) for layer in MAP_LAYERS)) if maps else ""
     # The aircraft lookup shows photos from Wikimedia Commons.
@@ -154,8 +157,9 @@ def _add_policy(page: str, maps: bool = False) -> str:
         f"img-src 'self' file: data:{pictures}{photos}",
         # The clock asks our own server for the time (static/clock.js), and the page of a center asks VATSIM
         # for the wind and altimeter (askWind in static/app.js) and for the aircraft online (askInbound there).
-        # The aircraft lookup asks Wikimedia Commons who took a photo.
-        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts}",
+        # The aircraft lookup asks Wikimedia Commons who took a photo. The last one is the old address of this site,
+        # which head.html asks once for what was saved there, if MOVER_URL is set.
+        f"connect-src 'self' https://metar.vatsim.net https://data.vatsim.net{editions}{photo_facts}{old_address}",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa} https://aviationweather.gov",  # the second is the page in the weather window. See app.js
         "base-uri 'none'",
@@ -229,7 +233,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                  for a in airports}
         for center, airports in data.centers.items()
     }
-    # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...]], ...]
+    # Each center's part of window.APPROACHES: [["D01", "Denver", ["DEN", "APA", ...], ["LMO", ...]], ...]
     approaches = {center: _approaches(airports, data.approach_names) for center, airports in data.centers.items()}
     # Each center's part of window.HEADINGS: {"DEN": {"07": [90, 0, 0], ...}, ...}
     headings = {center: {a.ident: a.headings for a in airports if a.headings} for center, airports in data.centers.items()}
@@ -259,6 +263,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                       trim_blocks=True, lstrip_blocks=True)
     # What every template can use. A name added here works as {{ name }} in all of them.
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
+              "site_origin": _origin(SITE_URL), "mover_url": MOVER_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
               "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES,
               "version": version, "flyer_code": _flyer_code()}

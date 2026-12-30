@@ -61,4 +61,31 @@ function checkVersion() {
   } catch (e) { return; }
   location.reload();
 }
+{% if mover_url and not offline %}
+// The site was at mullaneywt.github.io/artcc-charts/ until it got its own address, and what a browser saved there
+// can only be read by a page there. So the first visit to the new address goes there and back once, in a moment:
+//   1. This script asks whether the page at the old address (old-address/index.html) answers. If not, nothing happens.
+//   2. It goes to that page, which sends the saved data back to preferences.html, after the # in the address.
+//   3. preferences.js checks and saves it (receiveMoved), and returns to the page the visitor had opened.
+// "moved" is saved when that is done. "moving" lasts until the tab closes, and stops a second try in the same tab.
+(function () {
+  if (location.origin !== "{{ site_origin }}") return;
+  var names;
+  try {
+    if (localStorage.getItem(STORAGE_PREFIX + "moved") || sessionStorage.getItem(STORAGE_PREFIX + "moving")) return;
+    // What was saved here before this page saved anything itself. The old data does not replace it (bringOver in backup.js).
+    names = Object.keys(localStorage).filter(function (key) { return key.indexOf(STORAGE_PREFIX) === 0; })
+      .map(function (key) { return key.slice(STORAGE_PREFIX.length); });
+  } catch (e) { return; }
+  var started = Date.now();
+  fetch("{{ mover_url }}", { cache: "no-store", credentials: "omit" }).then(function (answer) {
+    // After five seconds the visitor is probably busy on the page. The next page tries again.
+    if (!answer.ok || Date.now() - started > 5000) return;
+    // The answer must carry this code, so that a link made by someone else cannot save anything here.
+    var id = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (part) { return (part + 256).toString(16).slice(1); }).join("");
+    sessionStorage.setItem(STORAGE_PREFIX + "moving", JSON.stringify({ id: id, from: location.href, kept: names }));
+    location.replace("{{ mover_url }}#" + STORAGE_PREFIX + id);
+  }).catch(function () {});
+})();
+{% endif %}
 </script>

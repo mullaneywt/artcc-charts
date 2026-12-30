@@ -83,7 +83,7 @@ Our own data comes as script files, not with `fetch()`, because the site must al
 - `clock.js` asks our own server for the time, and falls back to the computer's clock.
 - `app.js` asks VATSIM for METARs, for the wind beside an airport and the runways that **Set up session** picks.
 - `app.js` asks VATSIM for the aircraft online, for the inbound aircraft in the airport row. Never do this unless
-  the preference is on and the session includes the center, and not more often than now.
+  the preference is on and the session includes the center or an approach control, and not more often than now.
 - `map.js` asks for the date of the FAA's maps, and `aircraft.js` asks Wikimedia Commons for a photo and its credit.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
@@ -91,6 +91,9 @@ function rebuilds that part of the page from scratch.
 
 The same code makes four published sites (full, ZDV only, and a dev copy of each) on one web address.
 `STORAGE_PREFIX` in `head.html` keeps their saved data apart, so build every storage key from it.
+
+The site moved from `mullaneywt.github.io/artcc-charts/` to `artcc-charts.com`. Code to bring saved data over, by way of
+`old-address/index.html`, is there but switched off (`MOVER_URL` in `config.py`). See "The move to artcc-charts.com" in MAINTAINING.md.
 
 ## Things that break easily
 

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- The page that stays at the site's old address, https://mullaneywt.github.io/artcc-charts-move/. A build does not use it.
+     It is published by the repository artcc-charts-move, so copy it there after a change. MAINTAINING.md says more, under
+     "The move to artcc-charts.com".
+
+     Browsers let only a page at the old address read what was saved there. The new site opens this page once, as in
+         artcc-charts-move/#artcc-zdv.0123456789abcdef0123456789abcdef
+     which is the start of the saved names of one of our sites, and a code. This page sends what is saved under those
+     names back to that site, with the code. It sends it nowhere else, and changes nothing here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>ARTCC Charts has moved</title>
+<style>
+html { color-scheme: dark; background: #171717; color: #d4d4d4; font: 16px/1.5 system-ui, sans-serif; }
+body { max-width: 34rem; margin: 20vh auto 0; padding: 0 1rem; }
+a { color: #38bdf8; }
+</style>
+</head>
+<body>
+<p id="text">ARTCC Charts is now at <a href="https://artcc-charts.com/">artcc-charts.com</a>.</p>
+<script>
+"use strict";
+(function () {
+  var NEW_SITE = "https://artcc-charts.com/";
+  // Longer addresses do not work in every browser. A thousand pins stay far below this.
+  var LONGEST = 1000000;
+  // The site: artcc. is the full one, artcc-zdv. a single center, artcc-dev. and artcc-dev-zdv. their dev copies.
+  var asked = /^#(artcc(-dev)?(?:-([a-z]{3}))?\.)([0-9a-f]{32})$/.exec(location.hash);
+  if (!asked) return; // opened by hand, so only the link shows
+  var prefix = asked[1];
+  var folder = (asked[2] ? "dev/" : "") + (asked[3] ? asked[3] + "/" : "");
+  var saved = {};
+  try {
+    Object.keys(localStorage).forEach(function (key) {
+      if (key.indexOf(prefix) === 0) saved[key.slice(prefix.length)] = localStorage.getItem(key);
+    });
+  } catch (e) { /* the browser blocks storage, so there is nothing to bring */ }
+  var text = encodeURIComponent(JSON.stringify(saved));
+  if (text.length > LONGEST) {
+    // The recent charts matter least.
+    delete saved.recent;
+    delete saved.pages;
+    text = encodeURIComponent(JSON.stringify(saved));
+  }
+  location.replace(NEW_SITE + folder + "preferences.html#moved=" + asked[4] + "." + text);
+})();
+</script>
+</body>
+</html>
