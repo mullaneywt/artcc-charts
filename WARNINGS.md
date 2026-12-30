@@ -232,7 +232,7 @@ Inbound and departing aircraft is set to **Arrival** or **Both** in **Set up ses
 
 > VATSIM did not answer. From 0553Z
 
-The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
+The list of aircraft did not arrive, so the numbers and the highlighted arrivals and departures are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
 
 **What to do:** Nothing, because the site tries again every 2½ minutes. To try sooner, click the message.
 

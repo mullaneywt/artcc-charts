@@ -354,7 +354,8 @@ def _digit(number: str) -> str:
 def code_from_name(name: str) -> str:
     """Return the code that anyone would guess from a name: BAYLR6 for BAYLR SIX, but PLAINS2 for PLAINS TWO.
 
-    Empty if the name has no revision. wordsOf in static/app.js makes the same one, for the Find chart box.
+    Empty if the name has no revision. codeFromName in static/app.js makes the same one, for the Find chart
+    box and to match the procedures in flight plans.
     """
     match = PROCEDURE_NAME.match(name)
     return _plain(match[1]).replace(" ", "") + _digit(match[2]) if match else ""
