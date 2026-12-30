@@ -82,7 +82,7 @@ Our own data comes as script files, not with `fetch()`, because the site must al
 
 - `clock.js` asks our own server for the time, and falls back to the computer's clock.
 - `app.js` asks VATSIM for METARs, for the wind beside an airport and the runways that **Set up session** picks.
-- `app.js` asks VATSIM for the aircraft online, for the inbound aircraft in the airport row. Never do this unless
+- `app.js` asks VATSIM for the aircraft online, for the inbound and departing aircraft in the airport row. Never do this unless
   the preference is on and the session includes the center or an approach control, and not more often than now.
 - `map.js` asks for the date of the FAA's maps, and `aircraft.js` asks Wikimedia Commons for a photo and its credit.
 

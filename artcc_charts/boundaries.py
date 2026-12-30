@@ -1,6 +1,7 @@
 """Work out the area of each center, to tell which aircraft are inside it.
 
-The browser needs this for the inbound aircraft in the airport row ("Inbound airports" in static/app.js).
+The browser needs this for the inbound and departing aircraft in the airport row ("Inbound and departing aircraft" in
+static/app.js).
 It comes from two FAA files:
 
     arb.zip   The boundaries of the centers, as lists of points
@@ -8,12 +9,13 @@ It comes from two FAA files:
 
 add_boundaries() puts this into SiteData for each center, and render.py writes it for the browser:
 
-    {"areas": [[[41.0, -109.05], ...], ...], "outside": {"PHL": [39.872, -75.241]}}
+    {"areas": [[[41.0, -109.05], ...], ...], "places": {"PHL": [39.872, -75.241], ...}, "outside": ["PHL", ...]}
 
 "areas" has one or two outlines, because a few centers have another boundary at high altitudes than at
-low ones. An aircraft inside either is in the center. "outside" is for airports that the FAA gives to a center
-although they lie outside its boundary, such as PHL, which is under ZNY. Aircraft to those also count when they
-are close to the airport.
+low ones. An aircraft inside either is in the center. "places" has where each airport of the center is, to tell
+which aircraft are on the ground there. "outside" names the airports that the FAA gives to a center although they
+lie outside its boundary, such as PHL, which is under ZNY. Aircraft to those also count when they are close to the
+airport.
 """
 
 from __future__ import annotations
@@ -90,14 +92,14 @@ def is_inside(place: tuple[float, float], areas: list[list[tuple[float, float]]]
 
 
 def add_boundaries(data: SiteData, boundaries: Path, airports: Path) -> None:
-    """Give each center its areas, and the places of its airports that lie outside them.
+    """Give each center its areas, the places of its airports, and which of those lie outside the areas.
 
     A center that is missing from the FAA's file gets nothing. The daily check in check_formats.py reports it.
     """
     areas, places = read_boundaries(boundaries), read_airport_places(airports)
-    data.boundaries = {
-        center: {"areas": areas[center],
-                 "outside": {airport.ident: places[airport.ident] for airport in group
-                             if airport.ident in places and not is_inside(places[airport.ident], areas[center])}}
-        for center, group in data.centers.items() if center in areas
-    }
+    data.boundaries = {}
+    for center, group in data.centers.items():
+        if center in areas:
+            own = {airport.ident: places[airport.ident] for airport in group if airport.ident in places}
+            data.boundaries[center] = {"areas": areas[center], "places": own,
+                                       "outside": [ident for ident, place in own.items() if not is_inside(place, areas[center])]}

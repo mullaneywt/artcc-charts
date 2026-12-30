@@ -135,7 +135,7 @@
       input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); allowHideQuiet(); byId("clear-done").textContent = ""; };
     });
   }
-  // Airports without inbound aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
+  // Airports without aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
   function allowHideQuiet() {
     const isOff = [...document.getElementsByName("inbound")].find((input) => input.checked)?.value !== "on";
     document.getElementsByName("hide-quiet").forEach((input) => { input.disabled = isOff; });

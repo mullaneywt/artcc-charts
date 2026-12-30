@@ -152,7 +152,7 @@ def check_metars() -> list[str]:
 
 
 def check_feed() -> list[str]:
-    """Look for what the inbound aircraft in the airport row need from each aircraft online."""
+    """Look for what the inbound and departing aircraft in the airport row need from each aircraft online."""
     headers, content = ask(FEED_URL)
     found = [] if is_readable(headers) else ["no longer lets other websites read it"]
     try:
@@ -167,8 +167,9 @@ def check_feed() -> list[str]:
         if not any(type(pilot.get(name)) in (int, float) for pilot in pilots):
             found.append(f"has no {name} for any pilot")
     plans = [plan for pilot in pilots if isinstance(plan := pilot.get("flight_plan"), dict)]
-    if not any(re.fullmatch("[A-Z]{4}", str(plan.get("arrival"))) for plan in plans):
-        found.append("has no flight_plan with an arrival airport for any pilot")
+    for name in ("arrival", "departure"):
+        if not any(re.fullmatch("[A-Z]{4}", str(plan.get(name))) for plan in plans):
+            found.append(f"has no flight_plan with {'an' if name == 'arrival' else 'a'} {name} airport for any pilot")
     return found
 
 

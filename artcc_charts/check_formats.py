@@ -437,7 +437,7 @@ def check_approach_controls(path: Path) -> list[str]:
 
 
 def check_boundaries(path: Path, airports: Path) -> list[str]:
-    """List what is wrong with the areas of the centers. Without them no airport shows its inbound aircraft."""
+    """List what is wrong with the areas of the centers. Without them no airport shows its inbound and departing aircraft."""
     areas = read_boundaries(path)
     found = []
     if gone := sorted(set(CENTERS) - set(areas)):
