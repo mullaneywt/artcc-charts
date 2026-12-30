@@ -73,10 +73,11 @@
     <div class="airport">
       <div class="name-and-weather">
         <h1 id="heading" hidden></h1>
-        {# The windsock, and the wind and altimeter from VATSIM. app.js fills them in, and hides the first at airports
-           without an ICAO code, and the second at those without a report. #}
+        {# The windsock, the map icon, and the wind and altimeter from VATSIM. app.js fills them in. It hides the windsock
+           at airports without an ICAO code, the map icon at those without a known place, and the wind without a report. #}
         <span id="weather-line">
           <a id="weather" target="_blank" rel="noopener" aria-expanded="false" hidden></a>
+          <a id="map-link" target="enroute-map" aria-keyshortcuts="M" hidden></a>
           <span id="wind" hidden></span>
         </span>
       </div>

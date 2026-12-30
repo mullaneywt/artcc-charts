@@ -264,17 +264,17 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #pin-airport { --side: calc(25.5px + 3.5 * var(--step)); display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--side); height: var(--side); margin-top: calc(9.75px + 0.25 * var(--step) + 1.25 * var(--grow)); padding: 0; border: 1px solid var(--line); color: var(--muted); }
 /* Pinned: a line below the pin, as on other buttons that are on. A long-term pin is also filled in. */
 #pin-airport.on { color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
-/* The windsock beside the airport name. Drawn like the wheel further down. */
-#weather { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
-#weather:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
-/* The windsock with the time, wind and altimeter after it, on one line unless the list is very narrow. */
+/* The windsock and the map icon beside the airport name. Drawn like the wheel further down. */
+#weather, #map-link { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
+#weather:hover, #map-link:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
+/* The windsock and the map icon with the time, wind and altimeter after it, on one line unless the list is very narrow. */
 #weather-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
 #weather-line:not(:has(> :not([hidden]))) { display: none; }
 #wind { font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
 #wind > * { white-space: nowrap; }
 #wind small { font-size: inherit; color: var(--muted); }
 #wind small.old { color: var(--warn); }
-#weather svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+#weather svg, #map-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 #heading { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */
 #filters, .switches, .runways-row, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
@@ -807,7 +807,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find-row { flex-basis: 120px; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
-  #weather { width: 38px; height: 38px; }
+  #weather, #map-link { width: 38px; height: 38px; }
   .aircraft-box input, #backup-text { font-size: 16px; }
   .matches > div { padding-block: 9px; }
   .wake-tabs button { min-height: 34px; }

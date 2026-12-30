@@ -7,7 +7,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
     data/aircraft.js          window.AIRCRAFT: every aircraft type, and AIRCRAFT_PHOTOS, for the tools
-    data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
+    data/map.js               window.MAP_LAYERS, NAVAIDS, FIXES and AIRPORT_PLACES: for the VOR and fix map
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
@@ -243,9 +243,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
+    # Where the airports of this site are, for the map icon beside an airport's name. The places come with the
+    # boundaries, so without those the icon stays away too.
+    airport_places = [[a.ident, a.icao, a.name, *data.boundaries[center]["places"][a.ident], center]
+                      for center, airports in data.centers.items() if center in data.boundaries
+                      for a in airports if a.ident in data.boundaries[center]["places"]]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
     version = _version(site, airport_list, charts, approaches, headings, boundaries, data.aircraft, data.photos,
-                       MAP_LAYERS, navaids, fixes)
+                       MAP_LAYERS, navaids, fixes, airport_places)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
@@ -253,7 +258,8 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
     _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft), ("window.AIRCRAFT_PHOTOS=", data.photos))
     written.add("data/aircraft.js")
-    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
+    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes),
+            ("window.AIRPORT_PLACES=", airport_places))
     written.add("data/map.js")
 
     # ---- Pages ----

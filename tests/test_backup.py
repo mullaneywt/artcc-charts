@@ -29,7 +29,8 @@ class BackupTest(unittest.TestCase):
         script = (STATIC / "preferences.js").read_text(encoding="utf-8")
         settings = set(re.findall(r"\{ key: `\$\{STORAGE_PREFIX\}([\w-]+)`", script))
         # "moved" and "moving" are about the move from the old address (see head.html). The last two: the first name of the code switch (see head.html), and one that lasts only until the tab closes.
-        left_out = {"expired-closed", "inbound-airports.", "opened-airports.", "moved", "moving", "codes", "reloaded"}
+        # "map" saves nothing: it names the channel between an airport's page and the map (see "Enroute map" in app.js).
+        left_out = {"expired-closed", "inbound-airports.", "opened-airports.", "moved", "moving", "codes", "reloaded", "map"}
         used = set()
         for file in [*STATIC.glob("*.js"), *(render.HERE / "templates").glob("*.html")]:
             text = file.read_text(encoding="utf-8")
