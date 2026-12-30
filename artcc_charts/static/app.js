@@ -1288,7 +1288,7 @@
   // ---- Airport rows ----
   // Everything in the row of airports that changes while the page is open. Behind the code of an airport are, in
   // this order, its active runways while a session covers it, and in brackets the aircraft inbound to
-  // it and those on the ground there that will depart: DEN 16R 17L 17R (↓2 ↑3). An airport without runways there has all of them on.
+  // it, DEN 16R 17L 17R (2), or also those on the ground there that will depart, DEN 16R 17L 17R (↓2 ↑3). An airport without runways there has all of them on.
   // While those aircraft are known, the airports without any are dimmer, and so are those outside the session.
   // Or, if the visitor chose that, they are hidden, and so is the ECHO button. The button at the end, − or such as +17, switches that setting too.
   // The open airport always shows, and so does the one whose chart is in the viewer. The last ones opened stay for a
@@ -1300,7 +1300,7 @@
   // The airports opened while others are hidden: [{ airport: "COS", left: 1766620800000 }], the last one opened first.
   // "left" is when the visitor went on to another airport. Stored, so that they are still there after a reload.
   const OPENED_KEY = `${STORAGE_PREFIX}opened-airports.${CENTER}`;
-  const OPENED_MS = 10 * 60 * 1000; // about as long as an airport stays after its last aircraft landed
+  const OPENED_MS = 10 * 60 * 1000;
   const OPENED_SHOWN = 8; // besides the open one and those with aircraft
   const OPENED_KEPT = 30; // more than are shown, because some may have aircraft
   const readOpened = () => readStored(OPENED_KEY)
@@ -1320,6 +1320,7 @@
   let openedTimer;
   function drawAirportRow() {
     const positions = savedSession()?.positions ?? [];
+    const isBoth = inboundSetting() === "both";
     const covered = airportsOf(positions);
     const traffic = trafficCounts(); // undefined while unknown
     const hides = hideQuietSetting() === "on";
@@ -1343,7 +1344,7 @@
       if (runways) tab.append(" ", make("span", "tab-runways", runways.join(" ") || "none"));
       if (isKnown) {
         const parts = [inbound && `↓${inbound}`, departing && `↑${departing}`].filter(Boolean);
-        tab.append(" ", make("span", "tab-inbound", `(${parts.join(" ") || 0})`));
+        tab.append(" ", make("span", "tab-inbound", `(${isBoth ? parts.join(" ") || 0 : inbound})`));
       }
       tab.classList.toggle("quiet", Boolean(traffic) && !inbound && !departing);
       const canHide = Boolean(traffic) && !isKnown && !isOpenNow(id) && !wasOpened(id);
@@ -1355,7 +1356,7 @@
       tab.title = [tab.dataset.name,
         runways && `Active runways: ${runways.join(", ") || "none"}`,
         inbound && `${inbound} inbound`, departing && `${departing} on the ground, departing`,
-        isKnown && !inbound && !departing && "The last aircraft landed, took off or left. Shown for 5 minutes",
+        isKnown && !inbound && !departing && `The last ${isBoth ? "aircraft landed, took off" : "inbound aircraft landed"} or left. Shown for 5 minutes`,
       ].filter(Boolean).join(". ");
     }
     drawQuietToggle(quiet, hides, Boolean(traffic), positions.includes(CENTER));
@@ -1529,7 +1530,7 @@
   //   runways    by airport, the runways that the visitor picked: { DEN: ["16L", "16R"] }. None means that all are on
   //   winds      by airport, what the wind says, from readWind. Empty until VATSIM has answered
   //   kept       airports whose runways the wind leaves alone, because the session that is running has them
-  //   inbound    "on" or "off" once the visitor picked one for the inbound and departing aircraft. Until then, what is stored counts
+  //   inbound    "off", "on" (Arrival) or "both" once the visitor picked one for the inbound and departing aircraft. Until then, what is stored counts
   //   hideQuiet  the same, for hiding airports without aircraft
   let draft = { positions: [], runways: {}, winds: {}, kept: [] };
 
@@ -1797,7 +1798,7 @@
   function drawInboundChoice() {
     const choice = draft.inbound ?? inboundSetting();
     for (const input of sessionWindow.querySelectorAll('[name="inbound"]')) input.checked = input.value === choice;
-    byId("session-inbound-note").textContent = choice === "on" && draft.positions.length && !canShowInbound(draft.positions)
+    byId("session-inbound-note").textContent = choice !== "off" && draft.positions.length && !canShowInbound(draft.positions)
       ? `Pick ${CENTER}${approaches.length ? " or an approach facility" : ""} above too. Aircraft do not show for a tower alone.` : "";
     for (const input of sessionWindow.querySelectorAll('[name="hide-quiet"]')) {
       input.checked = input.value === (draft.hideQuiet ?? hideQuietSetting());
@@ -1907,12 +1908,14 @@
   // ---- Inbound and departing aircraft ----
   // Many names below say only "inbound". Departing aircraft came later, and share the setting and the saved numbers.
   // While the session includes the center or an approach control, the airport row shows how many aircraft on VATSIM are
-  // flying to each airport of the session (↓) or on the ground there before their departure (↑), and dims the others. With the center, that is every airport it has. ECHO
+  // flying to each airport of the session, and dims the others. With the center, that is every airport it has. ECHO
   // airports join the row while they have some.
-  // It is off until someone switches it on, in Preferences or in the session window.
+  // It is off until someone picks one of these, in Preferences or in the session window:
+  //   Arrival  only the inbound aircraft, such as DEN (2). Stored as "on", which is from before there was a Both
+  //   Both     also those on the ground there before their departure, such as DEN (↓2 ↑3)
   //
-  // VATSIM is asked for the list of everyone online every 5 minutes, at 0500Z, 0505Z and so on, when the page opens or
-  // is reloaded, and when the visitor clicks the time at the end of the row. That is only while the preference is on,
+  // VATSIM is asked for the list of everyone online every 2½ minutes, counted from the full hour, when the page opens or
+  // is reloaded, and when the visitor clicks the time at the end of the row. That is only while one of them is picked,
   // such a session runs and the page is seen, and never twice within 15 seconds. An aircraft counts as
   // inbound if it is flying, inside the center, also when only an approach control is in the session, and its flight plan
   // ends at one of the airports. It counts as departing if it is on the ground at the airport where its flight plan
@@ -1920,15 +1923,17 @@
   // The numbers of an airport go 5 minutes after its last one.
   //
   // Only the numbers are kept, never who is flying. They are stored for the whole center, so that a change of session
-  // needs no new ones, and all tabs share them: { asked, checked, failed, airports: { DEN: { count: 7, departing: 2 }, ASE: { count: 0, gone: 1766620800000 } } }.
+  // or from Arrival to Both needs no new ones, and all tabs share them:
+  // { asked, checked, failed, airports: { DEN: { count: 7, departing: 2 }, ASE: { count: 0, gone: 1766620800000 } } }.
   // "count" are the inbound ones, and "departing" counts as 0 where it is missing.
   // "asked" is when VATSIM was asked last, "checked" when it last answered, "failed" is there if it did not answer the
-  // last time, and "gone" is when an airport's last aircraft was found to have landed, taken off or left.
-  const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "on" or "off", from the Preferences page or the session window
+  // last time, and "gone" is when an airport's last inbound aircraft was found to have landed or left. "left" is the same for the
+  // departing ones.
+  const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "off", "on" (Arrival) or "both", from the Preferences page or the session window
   const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
-  const INBOUND_AGAIN_MS = 5 * 60 * 1000; // how often to ask. The session window and the Preferences and About pages also say 5 minutes
-  // Each page asks up to this long after the full 5 minutes, so that not every visitor asks VATSIM at the same moment.
-  const INBOUND_SPREAD_MS = 10 * 1000;
+  const INBOUND_AGAIN_MS = 2.5 * 60 * 1000; // how often to ask. A full hour must be a multiple of it. Many texts also say 2½ minutes
+  // Each page asks up to this long after that moment, at random, so that not every visitor asks VATSIM at once.
+  const INBOUND_SPREAD_MS = 30 * 1000;
   const INBOUND_LEAST_MS = 15 * 1000; // never ask sooner after the last time. VATSIM's data is not renewed more often
   const INBOUND_WAIT_MS = 20 * 1000; // how long to wait for an answer
   const INBOUND_GONE_MS = 5 * 60 * 1000; // how long an airport stays after its last aircraft. A tooltip also says 5 minutes
@@ -1939,8 +1944,8 @@
   // The area of this center, and where its airports are, from artcc_charts/boundaries.py: { areas, places, outside }. Missing if the FAA's file was.
   const boundary = window.BOUNDARIES?.[CENTER];
 
-  const inboundSetting = () => store.get(INBOUND_ON_KEY) === "on" ? "on" : "off";
-  const isInboundOn = () => inboundSetting() === "on" && canShowInbound(savedSession()?.positions ?? []);
+  const inboundSetting = () => ["on", "both"].find((value) => value === store.get(INBOUND_ON_KEY)) ?? "off";
+  const isInboundOn = () => inboundSetting() !== "off" && canShowInbound(savedSession()?.positions ?? []);
 
   // What is stored, without anything that the page cannot use.
   function readInbound() {
@@ -1950,9 +1955,10 @@
     const isTime = (value) => Number.isFinite(value) && value >= 0 && value < 8e15;
     const airports = {};
     for (const [id, entry] of Object.entries(saved?.airports ?? {})) {
-      const { count, departing = 0, gone } = entry ?? {};
+      const { count, departing = 0, gone, left } = entry ?? {};
       if (!airportIn(CENTER, id) || !Number.isInteger(count) || !Number.isInteger(departing) || count < 0 || departing < 0) continue;
-      if (count || departing || isTime(gone)) airports[id] = { count, departing, gone };
+      if (![gone, left].every((time) => time === undefined || isTime(time))) continue;
+      if (count || departing || gone || left) airports[id] = { count, departing, gone, left };
     }
     const time = (value) => isTime(value) ? value : 0;
     return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
@@ -2023,10 +2029,15 @@
       const airports = countAircraft(pilots);
       const now = Date.now();
       const { asked, checked, airports: before } = readInbound();
-      for (const [id, { gone }] of Object.entries(before)) {
-        // Not after the time of the next check that would have noticed, if the page was away for a while.
-        const since = gone ?? Math.min(now, checked + INBOUND_AGAIN_MS);
-        if (!airports[id] && isWithin(since, INBOUND_GONE_MS)) airports[id] = { count: 0, gone: since };
+      // Not after the time of the next check that would have noticed, if the page was away for a while.
+      const noticed = Math.min(now, checked + INBOUND_AGAIN_MS);
+      for (const [id, old] of Object.entries(before)) {
+        const entry = airports[id] ?? { count: 0, departing: 0 };
+        const gone = old.count ? noticed : old.gone;
+        const left = old.departing ? noticed : old.left;
+        if (!entry.count && isWithin(gone, INBOUND_GONE_MS)) entry.gone = gone;
+        if (!entry.departing && isWithin(left, INBOUND_GONE_MS)) entry.left = left;
+        if (entry.count || entry.departing || entry.gone || entry.left) airports[id] = entry;
       }
       store.set(INBOUND_KEY, JSON.stringify({ asked, checked: now, airports }));
     } catch {
@@ -2037,11 +2048,11 @@
     updateInbound();
   }
 
-  // True once the page wants new numbers without waiting for the next 5 minutes: when it opens, and after a click on the time.
+  // True once the page wants new numbers without waiting for the next 2½ minutes: when it opens, and after a click on the time.
   let wantsInbound = true;
   let saysInbound = false; // true after a click, until the result was read out to screen readers
   const inboundDelay = Math.random() * INBOUND_SPREAD_MS;
-  // The last full 5 minutes, such as 0505Z, that this page has reached, by the same clock as the one at the top.
+  // The last of those moments, such as 0502:30Z, that this page has reached, by the same clock as the one at the top.
   function lastInboundMark() {
     const wrongBy = rightNow() - Date.now(); // of the computer's clock
     return Math.floor((rightNow() - inboundDelay) / INBOUND_AGAIN_MS) * INBOUND_AGAIN_MS - wrongBy;
@@ -2061,7 +2072,8 @@
       const isDue = wantsInbound || last.asked < mark || last.asked > Date.now() + CLOCKS_DIFFER_MS;
       if (isDue && !isAskingInbound && !isWithin(last.asked, INBOUND_LEAST_MS)) askInbound();
       const { asked, airports } = readInbound();
-      const due = [mark + INBOUND_AGAIN_MS + inboundDelay, asked + INBOUND_LEAST_MS, asked + INBOUND_WAIT_MS, ...Object.values(airports).filter(({ gone }) => gone).map(({ gone }) => gone + INBOUND_GONE_MS)]
+      const due = [mark + INBOUND_AGAIN_MS + inboundDelay, asked + INBOUND_LEAST_MS, asked + INBOUND_WAIT_MS, 
+        ...Object.values(airports).flatMap(({ gone, left }) => [gone, left]).filter(Boolean).map((time) => time + INBOUND_GONE_MS)]
         .filter((moment) => moment > Date.now());
       // A little late, because timers can go off a little early.
       inboundTimer = setTimeout(updateInbound, Math.min(...due) - Date.now() + 50);
@@ -2076,14 +2088,19 @@
       || approaches.some(([code, , , echo]) => positions.includes(code) && echo.includes(id));
   }
   // The numbers for the airport row, such as { DEN: { inbound: 2, departing: 1 } }. Both are 0 if the last one landed, took
-  // off or left a moment ago. Undefined if they are switched off, unknown or too old, so that no airport looks quiet without a reason.
+  // off or left a moment ago. With Arrival, "departing" is always 0. Undefined if they are switched off, unknown or too old, so that no airport looks quiet without a reason.
   function trafficCounts() {
     const { checked, airports } = readInbound();
     if (!isInboundOn() || !boundary || !isWithin(checked, INBOUND_OLD_MS)) return undefined;
     const { positions } = savedSession();
-    return Object.fromEntries(Object.entries(airports).filter(([id]) => isInSession(id, positions))
-      .filter(([, { count, departing, gone }]) => count || departing || isWithin(gone, INBOUND_GONE_MS))
-      .map(([id, { count, departing }]) => [id, { inbound: count, departing }]));
+    const isBoth = inboundSetting() === "both";
+    const counts = {};
+    for (const [id, { count, departing, gone, left }] of Object.entries(airports)) {
+      if (!isInSession(id, positions)) continue;
+      const isShown = count || isWithin(gone, INBOUND_GONE_MS) || (isBoth && (departing || isWithin(left, INBOUND_GONE_MS)));
+      if (isShown) counts[id] = { inbound: count, departing: isBoth ? departing : 0 };
+    }
+    return counts;
   }
   // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong. It is a
   // button that asks VATSIM again.
@@ -2101,14 +2118,16 @@
     // Another tab may be the one that asks. If it was closed meanwhile, no answer comes.
     const isAsking = isAskingInbound || wantsInbound || (asked > checked && !saidNo && isWithin(asked, INBOUND_WAIT_MS));
     const failed = asked > checked && !isAsking;
+    const isBoth = inboundSetting() === "both";
     // When VATSIM last answered, by the same clock as the one at the top.
     const time = `${new Date(checked + rightNow() - Date.now()).toISOString().slice(11, 16).replace(":", "")}Z`;
     note.classList.toggle("old", !boundary || failed);
     note.disabled = !boundary;
     note.textContent = !boundary ? "Aircraft not available. The FAA's center boundaries are missing"
       : isAsking ? "Asking VATSIM" : failed ? `VATSIM did not answer${counts ? `. From ${time}` : ""}`
-      : !counts ? "Asking VATSIM" : Object.keys(counts).length ? `(↓inbound ↑departing) ${time}` : `No traffic ${time}`;
-    note.title = boundary ? "Aircraft on VATSIM that are flying in this center to an airport of your session, or on the ground there before departure. Checked every 5 minutes. Click to check now" : "";
+      : !counts ? "Asking VATSIM" : Object.keys(counts).length ? `${isBoth ? "(↓inbound ↑departing)" : "(inbound)"} ${time}`
+      : `No ${isBoth ? "traffic" : "inbound"} ${time}`;
+    note.title = boundary ? `Aircraft on VATSIM that are flying in this center to an airport of your session${isBoth ? ", or on the ground there before departure" : ""}. Checked every 2½ minutes. Click to check now` : "";
     if (saysInbound && !isAsking) { saysInbound = false; announce(note.textContent); }
   }
 

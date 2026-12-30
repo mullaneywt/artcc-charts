@@ -134,19 +134,20 @@
     <div class="split" id="session-inbound">
       <div>
         <h3 id="session-inbound-title">Inbound and departing aircraft</h3>
-        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport you work (↓) or on the ground there, before they depart (↑). It dims the other airports. Works with the center or an approach facility. When on, your browser asks VATSIM every 5 minutes. Also in Preferences.</p>
+        <p class="hint">Shows how many VATSIM aircraft in {{ center }} are flying to each airport you work, and dims the other airports. <b>Both</b> also shows how many are on the ground there before they depart, such as (↓2 ↑3). Works with the center or an approach facility. When on, your browser asks VATSIM every 2½ minutes. Also in Preferences.</p>
         <p class="hint" id="session-inbound-note" role="status"></p>
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="session-inbound-title">
         <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
-        <label><input type="radio" name="inbound" value="on"><span>On</span></label>
+        <label><input type="radio" name="inbound" value="on"><span>Arrival</span></label>
+        <label><input type="radio" name="inbound" value="both"><span>Both</span></label>
       </div>
     </div>
     {# As above. Both are the same as in templates/preferences.html. #}
     <div class="split" id="session-hide-quiet">
       <div>
         <h3 id="session-hide-quiet-title">Hide airports without traffic</h3>
-        <p class="hint">Leaves only the airports with inbound or departing aircraft in the airport row, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there switches this too. Needs Inbound and departing aircraft to be on.</p>
+        <p class="hint">Leaves only the airports that show aircraft in the airport row, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there switches this too. Needs <b>Arrival</b> or <b>Both</b> above.</p>
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="session-hide-quiet-title">
         <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>

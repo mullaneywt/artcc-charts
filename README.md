@@ -35,17 +35,17 @@ flying or air traffic control.
   runways where every one is on. A session lasts 12 hours. To change or end it, click the same button, which now has its name. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
-- **Inbound and departing aircraft.** Switch this on in Preferences or in **Set up session**, with a session that includes
-  the center, such as ZDV, or one or more approach facilities, such as D01. The row of airports then shows in brackets how
-  many VATSIM aircraft are flying to each one (↓), and how many are on the ground there before they depart (↑). Airports
-  without any are dimmer. `DEN 16R 17L (↓2 ↑3)` has two active runways, 2 inbound and 3 departing. ECHO airports join the
-  row while they have some.
+- **Inbound and departing aircraft.** Pick **Arrival** or **Both** in Preferences or in **Set up session**, with a session that
+  includes the center, such as ZDV, or one or more approach facilities, such as D01. The row of airports then shows in
+  brackets how many VATSIM aircraft are flying to each one. `DEN 16R 17L (2)` has two active runways and 2 inbound. **Both**
+  also shows how many are on the ground there before they depart: `DEN 16R 17L (↓2 ↑3)` has 2 inbound and 3 departing.
+  Airports without any are dimmer, and ECHO airports join the row while they have some.
   - Without the center in the session, only the airports of your positions count, and the others are dimmer too. A tower
     alone is not enough.
   - An inbound aircraft is flying inside the center, with that airport as the destination in its flight plan. A departing
     one is on the ground within 5 miles of the airport that its flight plan starts from. Aircraft without a flight plan,
     or on the ground after landing, do not count.
-  - It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the row says
+  - It is checked every 2½ minutes, counted from the full hour, and when you open or reload the page. The end of the row says
     when, and a click there checks again. After a check finds that the last aircraft landed, took off or left, the airport
     shows (0) for 5 more minutes.
   - The **−** button in the row hides the dimmer airports and the **ECHO** button, also airports with active runways, and
