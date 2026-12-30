@@ -58,6 +58,14 @@ PROCEDURE_CODE = re.compile(r"[A-Z0-9]{2,6}[0-9]")
 NUMBER_WORDS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE")
 # A procedure's name and its revision, without what may follow: BAYLR SIX (RNAV), CONT.1 gives BAYLR and SIX.
 PROCEDURE_NAME = re.compile(rf"(.+?) ({'|'.join(NUMBER_WORDS)}|[1-9])(?=[ ,]|$)")
+# How the name of an approach starts, such as ILS OR LOC or RNAV (GPS). No arrival or departure starts like this.
+APPROACH_NAME = re.compile(r"(HI-|COPTER )?(ILS|LOC|LDA|GLS|RNAV \((GPS|RNP)\)|GPS|VOR|TACAN|NDB)\b")
+DIAGRAM_NAME = "AIRPORT DIAGRAM"  # a few have more after it
+# The FAA's number for an airport, which the PDFs of its own charts start with: 09077 at DEN, for 09077IL16L.PDF.
+PDF_NUMBER = re.compile(r"[0-9]{5}")
+AIRPORT_NUMBER = re.compile(r"[0-9]{1,5}")  # the same number in the index, without zeros in front
+# The types whose PDFs start with the number of the airport itself. Airports share arrivals, minimums and the rest.
+NUMBERED_TYPES = {"iap", "dp", "apd"}
 # The code of an approach control: D01 for a TRACON, or COS for one in the tower of that airport.
 APPROACH_CODE = re.compile(r"[A-Z0-9]{3}")
 # What follows the place in the name of a TRACON: DENVER TRACON, SEATTLE-TACOMA APPROACH CONTROL.
@@ -113,6 +121,7 @@ class Chart:
     pdf: str  # such as "09077IL16L.PDF"
     code: str = ""  # such as "BAYLR6" for BAYLR SIX. Only departures and arrivals have one, and not all of them
     direction: str = ""  # such as "NE": where an arrival comes from, or a departure goes. See directions.py
+    is_misplaced: bool = False  # True if the FAA lists it under the wrong airport or type. See _is_misplaced
 
 
 @dataclass
@@ -183,6 +192,8 @@ class SiteData:
     unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
     approach_names: dict[str, str] = field(default_factory=dict)  # such as {"D01": "Denver"}
     boundaries: dict[str, dict] = field(default_factory=dict)  # the area of each center. See boundaries.py
+    # By center: how many of its airports lie outside its own area and inside that of another center. See boundaries.py.
+    in_other_areas: dict[str, int] = field(default_factory=dict)
     aircraft: list[list] = field(default_factory=list)  # for the tools, as read_aircraft in aircraft.py returns them
     photos: dict[str, str] = field(default_factory=dict)  # their photos, from read_photos there
     navaids: list[Navaid] = field(default_factory=list)  # of the whole country, whatever centers the site has
@@ -195,7 +206,7 @@ def read_index_xml(path: Path) -> ET.Element:
     # The file is nested like this:
     # <digital_tpp cycle="2612" from_edate=... to_edate=...>
     #   <state_code ID="CO"> <city_name ID="DENVER">
-    #     <airport_name ID="DENVER INTL" apt_ident="DEN" icao_ident="KDEN">
+    #     <airport_name ID="DENVER INTL" apt_ident="DEN" icao_ident="KDEN" alnum="9077">
     #       <record> <chart_code>IAP</chart_code> <chart_name>...</chart_name> <pdf_name>... </record>
     # The index has never declared a document type. One could define text that grows without end
     # when it is read, or that is taken from other files.
@@ -250,8 +261,9 @@ def read_index(path: Path) -> ChartIndex:
                     city=clean(city.get("ID")),
                     state=clean(state.get("ID")),
                 ))
+                number = node.get("alnum", "").strip()
                 for record in node.findall("record"):
-                    chart = _read_chart(record, unknown)
+                    chart = _read_chart(record, unknown, number)
                     if chart:
                         airport.charts.append(chart)
 
@@ -274,8 +286,8 @@ def read_index(path: Path) -> ChartIndex:
     )
 
 
-def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
-    """Turn one XML record into a chart, or None if the chart has been withdrawn."""
+def _read_chart(record: ET.Element, unknown: Counter, number: str) -> Chart | None:
+    """Turn one XML record into a chart, or None if the chart has been withdrawn. "number" is the airport's alnum."""
     def text(tag: str) -> str:
         """Return the text inside a tag, or an empty string if the tag is missing or empty."""
         return clean(record.findtext(tag))
@@ -291,7 +303,32 @@ def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
     if code not in TYPE_BY_FAA_CODE:
         unknown[code] += 1
     chart_type = TYPE_BY_FAA_CODE.get(code, "dau")
-    return Chart(chart_type, text("chart_name"), pdf, _procedure_code(chart_type, text("faanfd18")))
+    name, filed = text("chart_name"), text("faanfd18")
+    return Chart(chart_type, name, pdf, _procedure_code(chart_type, filed),
+                 is_misplaced=_is_misplaced(chart_type, name, pdf, filed, number))
+
+
+def _is_misplaced(chart_type: str, name: str, pdf: str, filed: str, number: str) -> bool:
+    """True if a chart's own record shows that it belongs to another airport or another type.
+
+    It takes a clear sign, and not only a name or number that is missing or written in a new way. So a new way of
+    writing cannot stop the build (see MAX_MISPLACED_CHARTS in config.py). In cycle 2613, no chart has such a sign.
+    """
+    found = PDF_NUMBER.match(pdf)
+    if chart_type in NUMBERED_TYPES and found and AIRPORT_NUMBER.fullmatch(number) and found[0] != number.zfill(5):
+        return True
+    looks_like = {
+        "iap": bool(APPROACH_NAME.match(name)),
+        "apd": name.startswith(DIAGRAM_NAME),
+        # An arrival too, as both have a revision number. The number of a runway is not one.
+        "dp": bool(PROCEDURE_NAME.match(name)) and " RWY" not in name,
+    }
+    if chart_type in ("dp", "star"):
+        # The code is on one side of the dot for a departure, and on the other for an arrival. See _procedure_code.
+        other = "star" if chart_type == "dp" else "dp"
+        return looks_like["iap"] or looks_like["apd"] or bool(
+            _procedure_code(other, filed) and not _procedure_code(chart_type, filed))
+    return chart_type in looks_like and any(looks_like[other] for other in looks_like if other != chart_type)
 
 
 def _procedure_code(chart_type: str, filed: str) -> str:

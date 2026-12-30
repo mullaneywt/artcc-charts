@@ -28,6 +28,7 @@ from .parse import SiteData, read_airport_places, read_csv
 
 DEGREES = re.compile(r"-?[0-9]{1,3}(\.[0-9]+)?", re.ASCII)
 MIN_POINTS = 4  # an outline with fewer is not a real one. ZDV has 32
+MAX_POINTS = 2000  # of one center, in all of its outlines. ZHU has the most, 240. Far more would take minutes to work through
 DECIMALS = 4  # of a degree, which is about 11 meters
 
 
@@ -51,6 +52,9 @@ def read_boundaries(zip_path: Path) -> dict[str, list[list[tuple[float, float]]]
         if not re.fullmatch("[0-9]{1,6}", row["POINT_SEQ"], re.ASCII):
             raise RuntimeError(f"{file_name} has points without an order")
         points.setdefault((row["LOCATION_ID"], row["ALTITUDE"]), []).append((int(row["POINT_SEQ"]), _place(row, file_name)))
+    for center in {center for center, _ in points}:
+        if (count := sum(len(numbered) for (other, _), numbered in points.items() if other == center)) > MAX_POINTS:
+            raise RuntimeError(f"{file_name} has {count} points for the boundary of {center}, far more than ever")
     areas: dict[str, list[list[tuple[float, float]]]] = {}
     for (center, _), numbered in sorted(points.items()):
         outline = _join_across_180([place for _, place in sorted(numbered)])
@@ -95,11 +99,14 @@ def add_boundaries(data: SiteData, boundaries: Path, airports: Path) -> None:
     """Give each center its areas, the places of its airports, and which of those lie outside the areas.
 
     A center that is missing from the FAA's file gets nothing. The daily check in check_formats.py reports it.
+    Also counts the airports that lie in the area of another center, for the checks (see MAX_IN_OTHER_AREAS in config.py).
     """
     areas, places = read_boundaries(boundaries), read_airport_places(airports)
-    data.boundaries = {}
+    data.boundaries, data.in_other_areas = {}, {}
     for center, group in data.centers.items():
         if center in areas:
             own = {airport.ident: places[airport.ident] for airport in group if airport.ident in places}
-            data.boundaries[center] = {"areas": areas[center], "places": own,
-                                       "outside": [ident for ident, place in own.items() if not is_inside(place, areas[center])]}
+            outside = [ident for ident, place in own.items() if not is_inside(place, areas[center])]
+            data.boundaries[center] = {"areas": areas[center], "places": own, "outside": outside}
+            others = [outline for other, outlines in areas.items() if other != center for outline in outlines]
+            data.in_other_areas[center] = sum(is_inside(own[ident], others) for ident in outside)

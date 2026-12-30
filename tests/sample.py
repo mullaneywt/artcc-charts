@@ -152,7 +152,7 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
-        f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
+        f'icao_ident="{icao}" alnum="{9077 if ident == "DEN" else ""}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
              "control": folder / "atc.zip", "boundaries": folder / "arb.zip", "fixes": folder / "fix.zip",

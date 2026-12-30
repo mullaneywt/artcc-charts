@@ -373,6 +373,7 @@ What to do about an issue:
 | `... have no <...>`, `no longer has columns` | `read_index`, `read_airports`, `read_airspace_classes`, `read_runway_headings` or `read_approach_controls` in `parse.py` |
 | `unknown chart types` | `CHART_TYPES` in `config.py` |
 | `names of type ... do not have ...` | `static/app.js`: runways, approach kinds, revisions and later pages come from chart names |
+| `seem to belong to another airport or type` | `_is_misplaced` in `parse.py`. With more than a few in one center, the next build stops. See "If a build fails" |
 | `have no short code` | `_procedure_code` in `parse.py`. The search uses these |
 | `no chart of type ... works` | `CHART_BASE` in `config.py`, `_add_policy` in `render.py`, and the viewer in `static/app.js` |
 | `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
@@ -425,7 +426,8 @@ the top of `check_others.py`. A test fails while these differ.
 
 Every file on Commons may be used by anyone who names the photographer and the license, which the lookup reads from
 Commons with the photo. Our site keeps no copies, so if a photo is replaced or deleted there, it changes or disappears here
-too. The daily check reports a photo that is gone, but not one that was replaced. An aircraft without a photo shows only its facts.
+too. The daily check reports a photo that is gone, but not one that was replaced. A license is a link only if its page is on one of the `LICENSE_SITES` in
+`static/aircraft.js`, because anyone can edit Commons. Otherwise it is only named. An aircraft without a photo shows only its facts.
 
 ## If a build fails
 
@@ -445,6 +447,10 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `... is damaged and cannot be unpacked`, `... is not a readable CSV file` | The FAA's airport or airspace zip is broken. Nothing to do but wait for the FAA to replace it. A later run downloads it again once the FAA's copy changes |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
+| `... dropped from ... charts to ...` | Charts are missing from the FAA's index. One center may lose 15% in a cycle and all of them together 5%. The most seen from cycle 2612 to 2613 was 2% and 0.1%. If the FAA really withdrew that many, or stopped publishing a whole type (minimums are 23% of all charts), raise `MAX_CENTER_SHRINK` or `MAX_TOTAL_SHRINK` in `config.py`. Until then, the site stays on the old cycle |
+| `... Class B and C airports have no approach or no airport diagram` | Charts of large airports are missing from the index. The limit is `MAX_INCOMPLETE_AIRPORTS` in `config.py` |
+| `... charts that seem to belong to another airport or type` | The index lists charts under the wrong airport or heading, or the FAA names charts or PDFs in a new way. Compare a few with the FAA's own search, and see `_is_misplaced` in `parse.py` |
+| `... airports of ... lie in other centers` | The FAA's airport file seems to have centers mixed up, or its boundary file does. If the FAA really moved a border that far, raise `MAX_IN_OTHER_AREAS` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
 | `aircraft.csv, line ...` | A mistake in that line of `aircraft.csv`, and the message says which part |

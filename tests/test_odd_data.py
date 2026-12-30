@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from artcc_charts import checks, config
+from artcc_charts import checks, config, parse
 from artcc_charts.cycle import Cycle
 from tests import sample
 from tests.test_build import load
@@ -89,16 +89,70 @@ class OddDataTest(unittest.TestCase):
         self.assertIn("ZDV has 10 charts but only 1 different PDFs", found)
 
     def test_a_center_that_grows_too_much_is_a_problem(self):
-        """A center may gain a quarter of its charts in one cycle, not more."""
+        """A center may gain a quarter of its charts in one cycle, not more. It may lose 15%."""
         def before(charts):
             """A summary of an earlier build in which ZDV had this many charts."""
             return {"cycle": "2611", "centers": {"ZDV": {"airports": 4, "charts": charts}}}
 
         self.assertEqual(self.problems(previous=before(8)), [])
         self.assertEqual(self.problems(previous=before(7)), ["ZDV grew from 7 charts to 10"])
+        self.assertEqual(self.problems(previous=before(11)), [])
+        self.assertEqual(self.problems(previous=before(12)), ["ZDV dropped from 12 charts to 10"])
         # Nothing to compare with, as on a first build or for a new center.
         self.assertEqual(self.problems(previous=before(0)), [])
         self.assertEqual(self.problems(previous={"cycle": "2611", "centers": {}}), [])
+
+    def test_a_small_loss_in_every_center_is_a_problem(self):
+        """The whole country may lose 5%, even if no center loses 15%. A build of one center is not held to that."""
+        data = load(sample.write(self.folder))
+        now = {center: {"charts": sum(len(airport.charts) for airport in airports)} for center, airports in data.centers.items()}
+        for lost, stopped in ((0, False), (1, True)):
+            before = {"centers": {**now, "ZDV": {"charts": now["ZDV"]["charts"] + lost}}}
+            found = checks.find_problems(data, Cycle(data.start), before)
+            self.assertEqual(any("all centers together dropped from 13 charts to 12" in text for text in found), stopped, found)
+        data.centers = {"ZDV": data.centers["ZDV"]}
+        self.assertEqual(checks.find_problems(data, Cycle(data.start), before), [])
+
+    def test_large_airports_without_approaches_are_a_problem(self):
+        """Every Class B and C airport has approaches and a diagram. The sample has three that lack one of them."""
+        self.assertEqual(self.problems(), [])
+        found = self.problems(lambda text: text.replace("<chart_code>APD<", "<chart_code>HOT<"))
+        self.assertEqual(found, ["4 Class B and C airports have no approach or no airport diagram, such as ANC, CLE, COS, DEN"])
+
+    def test_charts_of_another_airport_are_a_problem(self):
+        """The PDFs of an airport's own charts start with its number in the index. Those it shares do not count."""
+        found = self.problems(lambda text: text.replace('alnum="9077"', 'alnum="237"'))
+        self.assertEqual(found, ["ZDV has 3 charts that seem to belong to another airport or type"])
+        # Without the number, there is nothing to compare with.
+        self.assertEqual(self.problems(lambda text: text.replace('alnum="9077"', "")), [])
+
+    def test_charts_of_another_type_are_a_problem(self):
+        """If the FAA's codes for approaches, arrivals and departures were mixed up, the names would show it."""
+        def swap(one, other):
+            """Exchange two of the FAA's chart codes in the index."""
+            return lambda text: re.sub(f"<chart_code>({one}|{other})<", lambda found: f"<chart_code>{other if found[1] == one else one}<", text)
+
+        for one, other in (("IAP", "DP"), ("IAP", "STAR"), ("DP", "STAR"), ("IAP", "APD"), ("APD", "DP")):
+            with self.subTest(one=one, other=other):
+                self.assertIn("seem to belong to another airport or type", " ".join(self.problems(swap(one, other))))
+
+    def test_names_in_a_new_form_do_not_count_as_misplaced(self):
+        """Only a clear sign counts, so that the FAA can write names in a new way without stopping the site."""
+        for kind, name, filed in (("iap", "INSTRUMENT 16L", ""), ("iap", "RNAV (GPS) RWY 9", ""), ("iap", "RIVER VISUAL RWY 9", ""),
+                                  ("dp", "TIN CITY FIVE RWY 17", ""), ("dp", "BAYLR6", "BAYLR6"), ("star", "AALLE 4", "AALLE"),
+                                  ("apd", "DIAGRAM", ""), ("min", "TAKEOFF MINIMUMS", ""), ("hot", "HOT SPOT", "")):
+            with self.subTest(name=name):
+                self.assertFalse(parse._is_misplaced(kind, name, "X.PDF", filed, "9077"))
+        self.assertFalse(parse._is_misplaced("star", "SUNSS EIGHT", "00322SUNSS.PDF", "", "6494"))  # shared with PHX
+        self.assertTrue(parse._is_misplaced("dp", "SUNSS EIGHT", "00322SUNSS.PDF", "", "6494"))
+
+    def test_swapped_centers_are_a_problem(self):
+        """If the FAA's airport file swapped two centers, nearly every airport would lie in the other one's area."""
+        data = load(sample.write(self.folder))
+        data.in_other_areas = {"ZDV": 2}  # of 4
+        self.assertEqual(checks.find_problems(data, Cycle(data.start), None), [])
+        data.in_other_areas = {"ZDV": 3}
+        self.assertIn("3 of the 4 airports of ZDV lie in other centers", checks.find_problems(data, Cycle(data.start), None)[0])
 
 
 @unittest.skipUnless(all(map(shutil.which, ("bash", "jq"))), "needs bash and jq, which GitHub's runners have")

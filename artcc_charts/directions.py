@@ -36,6 +36,10 @@ CIRCLE, OUTER_CIRCLE = 40, 60
 MIN_LENGTH, MIN_OTHER_LENGTH = 25, 10
 MAX_SPREAD = 60  # degrees between the outermost routes of one procedure
 MAX_BEND = 60  # degrees between the directions at the two circles
+# No procedure comes near these. Far more would take the build hours, or all of the computer's memory.
+MAX_ROUTES = 200  # of one procedure: its bodies times its transitions. The most is 80
+MAX_POINTS = 500  # in all bodies and transitions of one procedure. The most is 150
+MAX_SAME_NAME = 50  # fixes or navaids of one kind that share a name. The most is 4
 COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 EARTH_RADIUS = 3440  # nautical miles
 
@@ -81,6 +85,9 @@ def point_places(fixes: list[Fix], navaids: list[Navaid]) -> dict[Point, list[Pl
         places[fix.ident, ""].append((fix.latitude, fix.longitude))
     for navaid in navaids:
         places[navaid.ident, navaid.type].append((navaid.latitude, navaid.longitude))
+    for (ident, _), same in places.items():
+        if len(same) > MAX_SAME_NAME:
+            raise RuntimeError(f"{len(same)} fixes or navaids are called {ident}, far more than ever")
     return dict(places)
 
 
@@ -106,6 +113,10 @@ def read_procedures(zip_path: Path, chart_type: str) -> dict[str, Procedure]:
             procedure.bodies.append((points, airports - {""}))
         elif portion == "TRANSITION":
             procedure.transitions.append(points)
+    for code, procedure in procedures.items():
+        bodies = [points for points, _ in procedure.bodies]
+        if len(bodies) * len(procedure.transitions) > MAX_ROUTES or sum(map(len, bodies + procedure.transitions)) > MAX_POINTS:
+            raise RuntimeError(f"{file_name} has far more routes or points for {code} than any procedure has")
     return dict(procedures)
 
 
