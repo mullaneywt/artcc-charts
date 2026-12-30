@@ -12,6 +12,7 @@
 //   ---- Finding a chart             The box that finds a chart by its name
 //   ---- Current page state          Which airport and chart are open, and drawing the chart list
 //   ---- Weather                     The windsock, its window with the METAR and TAF, and the wind and altimeter
+//   ---- Enroute map                 The map icon and the M key, which show the airport on the enroute chart
 //   ---- Chart viewer                Opening a PDF
 //   ---- Pins                        Short-term and long-term pins
 //   ---- Recent charts               The row of charts opened last
@@ -577,6 +578,7 @@
     for (const id of ["heading", "pin-airport", "filters", "find-row"]) byId(id).hidden = true;
     clearFind();
     drawWeather();
+    drawMapLink();
     byId("charts").replaceChildren(make("p", "hint", message));
   }
 
@@ -608,6 +610,7 @@
     byId("heading").replaceChildren(make("span", airspace, displayCode(CENTER, airportId)), ` - ${window.CHARTS[CENTER][airportId].name}`);
     byId("heading").hidden = false;
     drawWeather();
+    drawMapLink();
   }
 
   // ---- Weather ----
@@ -753,6 +756,31 @@
   byId("weather-close").onclick = closeWeather;
   document.addEventListener("toolopen", () => { if (byId("weather-window").open) closeWeather(); });
   byId("weather-window").onkeydown = (event) => { if (event.key === "Escape") closeWeather(); };
+
+  // ---- Enroute map ----
+  // The map icon beside the windsock opens the VOR and fix map (map.js) with the airport on the enroute chart. It is
+  // a page of its own because only that page may load maps (see _add_policy in render.py). Its tab has a name, in
+  // "target" in center.html, so the next airport opens in the same tab.
+  const MAP_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>';
+  byId("map-link").innerHTML = MAP_ICON;
+  // Shows the icon for the open airport, if the FAA's data says where it is.
+  function drawMapLink() {
+    const link = byId("map-link");
+    link.hidden = !airportId || !window.BOUNDARIES?.[CENTER]?.places[airportId];
+    if (link.hidden) return;
+    link.href = `map.html#${airportId}/airport`;
+    const label = `${displayCode(CENTER, airportId)} on the enroute chart`;
+    link.title = `${label}. Press M to open it`;
+    link.setAttribute("aria-label", label);
+  }
+  // The M key does the same, unless something is being typed or the session window is open. Like the / key, it cannot
+  // work while the keyboard is in the PDF.
+  document.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "m" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (byId("map-link").hidden || document.querySelector("dialog:modal") || event.target.closest?.("input, select, textarea")) return;
+    event.preventDefault();
+    byId("map-link").click();
+  });
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.
   // An airport without any charts of the default type shows all of its charts.

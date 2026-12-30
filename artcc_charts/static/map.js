@@ -8,11 +8,14 @@
 //   MAP_LAYERS   the maps, as in config.py: [code, name, address, smallest zoom, largest zoom, zoom to start at, credit, page about it]
 //   NAVAIDS      VORs and the like: [code, type, name, signal, latitude, longitude, place, center, shut down]
 //   FIXES        [code, latitude, longitude, center]
-// Both cover the whole country, also on a site for one center.
+//   AIRPORT_PLACES   [code, ICAO code or "", name, latitude, longitude, center]
+// Navaids and fixes cover the whole country, also on a site for one center. The airports are those of the site. They
+// are not in the search. The map icon beside an airport's name opens them, with an address like map.html#DEN/airport.
 (() => {
   const byId = (id) => document.getElementById(id);
   const LAYER_KEY = `${STORAGE_PREFIX}map-layer`; // the map chosen last
   const DEFAULT_LAYER = "low";
+  const ENROUTE_LAYERS = ["low", "high"]; // an airport opens on one of these. See useEnrouteChart
   const DEFAULT_CENTER = "ZDV"; // where the map starts, until a center's page was opened
   const DENVER = [39.81, -104.66]; // the same, if there is no data
   const MAX_RESULTS = 12; // lines in the list
@@ -23,6 +26,8 @@
     ({ id, type, name, signal, at: [latitude, longitude], place, center, shut }));
   const fixes = (window.FIXES ?? []).map(([id, latitude, longitude, center]) =>
     ({ id, type: "Fix", name: "", at: [latitude, longitude], center }));
+  const airports = (window.AIRPORT_PLACES ?? []).map(([id, icao, name, latitude, longitude, center]) =>
+    ({ id, type: "Airport", name, place: icao, at: [latitude, longitude], center }));
 
   // ---- The map and its layers ----
   // OpenStreetMap refuses a page opened from a folder, because it cannot see which site asks.
@@ -163,26 +168,38 @@
 
   // Shows a point and puts it in the address, so that Back works and the address can be shared.
   function open(point) {
-    if (location.hash === linkOf(point)) show(point); else location.hash = linkOf(point); // the second runs openAddress
+    if (location.hash === linkOf(point)) show(point); else location.hash = linkOf(point); // the second runs openAddress, through popstate
   }
 
-  // Shows what the address asks for: map.html#BJC. True if it asks for something.
+  // Airports open on an enroute chart: IFR low, or IFR high if that was the last one chosen. Another map chosen
+  // earlier stays saved for the next visit.
+  function useEnrouteChart() {
+    if (ENROUTE_LAYERS.includes(layer.code)) return;
+    const next = findLayer(DEFAULT_LAYER);
+    if (tiles) { showLayer(next); return; }
+    layer = next; // the page is starting, and shows this layer itself
+    map.setZoom(next.zoom, { animate: false });
+  }
+
+  // Shows what the address asks for: map.html#BJC, or map.html#DEN/airport. True if it asks for something.
   function openAddress() {
     let wanted;
     try { wanted = decodeURIComponent(location.hash.slice(1)); } catch { return false; }
     const [code, name, type] = wanted.split("/");
     if (!code) return false;
-    const found = [...navaids, ...fixes].filter(({ id }) => id === code.toUpperCase());
+    const isAirport = name === "airport";
+    const found = (isAirport ? airports : [...navaids, ...fixes]).filter(({ id }) => id === code.toUpperCase());
     const named = found.filter((one) => name && linkText(one.name) === name);
     const point = named.find((one) => linkText(one.type) === type) ?? named[0] ?? found[0];
     if (!point) {
       shown = undefined;
       marks.clearLayers();
       document.title = pageTitle;
-      byId("found").replaceChildren(make("span", "", `There is no VOR or fix ${code.slice(0, 20)} in this cycle.`));
+      byId("found").replaceChildren(make("span", "", `There is no ${isAirport ? "airport" : "VOR or fix"} ${code.slice(0, 20)} in this cycle.`));
       return false;
     }
     show(point);
+    if (isAirport) useEnrouteChart();
     return true;
   }
 
@@ -281,6 +298,7 @@
   map.setView(home(), layer.zoom);
   openAddress(); // before the pictures, so that none are loaded for a place that is left at once
   showLayer(layer);
-  window.addEventListener("hashchange", openAddress);
+  // Not "hashchange", which stays away when the M key asks for the same airport again after the map was moved.
+  window.addEventListener("popstate", openAddress);
   if (!shown) input.focus();
 })();

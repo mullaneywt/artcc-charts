@@ -54,6 +54,7 @@ The build gets these once per cycle, and they become part of the site:
 | The boundaries of the centers | The same (`ARB`), and `APT` for where the airports are | `boundaries.py` |
 | The routes of arrivals and departures, and where their points are, for the directions on their buttons | The same (`STAR`, `DP`, `FIX` and `NAV`), and `APT` for where the airports are | `directions.py` |
 | VORs and other navaids, and fixes, for the map | The same (`NAV` and `FIX`) | `read_navaids` and `read_fixes` in `parse.py` |
+| Where the airports are, for the map icon beside their names | The same (`APT`). They come with the boundaries, so without those there is no icon | `add_boundaries` in `boundaries.py`, `airport_places` in `render.py` |
 | Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
 
 These do not change with the cycle, and are updated by hand. See "Update the aircraft and the wake minimums":
@@ -164,6 +165,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
 | How the wind picks runways in **Set up session**, the 5 knots below which it does not, or the 20 degrees within which two directions count as one | `readWind`, `CALM_KNOTS` and `SAME_WAY` in `static/app.js`, and the text in `README.md` and `WARNINGS.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
+| The map icon beside the windsock, or its M key | "Enroute map" in `static/app.js`, and `useEnrouteChart` in `static/map.js` for the chart it opens on |
 | Inbound and departing aircraft in the airport row: how often VATSIM is asked, how long an airport stays after its last aircraft, the speed below which one counts as on the ground, or how close to the airport a departing one must be | The numbers under "Inbound and departing aircraft" in `static/app.js`, and the texts that say "2½ minutes" or "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html`, `README.md` and `WARNINGS.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | When an arrival or departure shows a direction, such as NE | The numbers at the top of `directions.py`. For how it looks, `.compass` in `static/style.css` |

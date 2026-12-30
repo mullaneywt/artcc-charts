@@ -76,6 +76,15 @@ class BoundariesTest(unittest.TestCase):
             line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[3]
             self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), expected)
 
+    def test_airports_on_the_map(self):
+        """data/map.js has where the airports of the site are, in the order that map.js reads them."""
+        data = load(self.files)
+        cli.read_areas(data, self.files["boundaries"], self.files["airports"])
+        render.write_site(data, self.folder / "site")
+        line = (self.folder / "site" / "data" / "map.js").read_text(encoding="utf-8").splitlines()[3]
+        places = json.loads(line.removeprefix("window.AIRPORT_PLACES=").rstrip(";"))
+        self.assertIn(["DEN", "KDEN", "DENVER INTL", *PLACES["DEN"], "ZDV"], places)
+
     def test_site_is_built_without_boundaries(self):
         """A missing or changed file only leaves a note, because the charts do not depend on it."""
         for old, new, message in (("LAT_DECIMAL", "LATITUDE", "no longer has columns: LAT_DECIMAL"),

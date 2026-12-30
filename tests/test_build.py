@@ -425,6 +425,7 @@ class ParseTest(unittest.TestCase):
         self.assertIn('["DEN","VOR/DME","DENVER","117.9 CH 126X",39.8125,-104.6607,"DENVER, CO","ZDV",0]', text)
         self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["AALLE",40.45,-103.75,"ZDV"],["BAYLR",39.5533,-105.6183,"ZDV"],', text)
         self.assertIn('window.MAP_LAYERS=[["street","World",', text)
+        self.assertIn("window.AIRPORT_PLACES=[];", text)  # the places come with the boundaries, which were not read
 
     def test_site_is_built_without_the_map_files(self):
         """A navaid or fix file that is missing or changed leaves an empty list and a note, and does not stop the build."""

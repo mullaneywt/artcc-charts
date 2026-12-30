@@ -64,6 +64,8 @@ flying or air traffic control.
   Enter opens the first chart, and Escape or the **×** clears it.
 - **Weather.** Click the windsock beside the airport name for its METAR and TAF, from the
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
+- **Enroute chart.** Click the map icon beside the windsock, or press **M**, to see where the airport is on the IFR
+  low enroute chart, in a tab of its own. If you chose IFR high last time, it opens that one.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
   The site asks again every five minutes. A report over 90 minutes old is marked as old.
 - **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
@@ -102,7 +104,8 @@ A few more things:
   copy and share.
 - The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, or a fix by
   its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
-  chart. Add one to the address to open with it, such as `map.html#BAYLR`. The wrench's menu
+  chart. Add one to the address to open with it, such as `map.html#BAYLR`, or
+  `map.html#DEN/airport` for an airport. The wrench's menu
   has it too.
 - **Preferences**, at the bottom of every page, has the colors, the text size, the airport
   codes, the charts to show first and the ARTCC menu.
@@ -121,7 +124,7 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | Each airport's ARTCC, airspace class, approach control and runway directions, and the directions of arrivals and departures | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
 | Inbound and departing aircraft | [VATSIM](https://vatsim.net/)'s data feed, and the boundaries of the ARTCCs and places of the airports from the FAA's airport data (NASR) |
-| VORs and fixes on the map | The same FAA airport data |
+| VORs, fixes and airports on the map | The same FAA airport data |
 | The maps | The FAA's sectional and enroute charts, [OpenStreetMap](https://www.openstreetmap.org/copyright) (World) and the US Geological Survey's [National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) (Satellite) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
 | Aircraft in the tools | The FAA's [Aircraft Type Designators](https://www.faa.gov/regulations_policies/orders_notices/index.cfm/go/document.current/documentNumber/7360.1) (JO 7360.1K), and its [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database) (October 2024) for approach categories, sizes and weights |
