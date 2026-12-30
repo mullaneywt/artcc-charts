@@ -147,11 +147,11 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab { padding: calc(3px + 2 * var(--step)) calc(6px + 2 * var(--step)) calc(2px + 2 * var(--step)); border-bottom: calc(3px + var(--step)) solid transparent; line-height: calc(20px + var(--grow)); }
 .tab:hover, .tab.active { background: var(--page); }
 .tab.active { border-bottom-color: var(--mark); }
-/* Behind the code of an airport: its active runways, and in brackets its inbound aircraft. A little space after them
+/* Behind the code of an airport: its active runways, and in brackets its inbound and departing aircraft. A little space after them
    shows where the next airport starts. */
 .tab-runways, .tab-inbound { font-size: calc(13px + var(--step)); line-height: 1; color: var(--bright); }
 .tab:has(span) { margin-right: 6px; }
-/* An airport without inbound aircraft, while those are shown: 65% of its color. Less would be hard to read (3 to 1 is
+/* An airport without aircraft, while those are shown: 65% of its color. Less would be hard to read (3 to 1 is
    the least contrast on the darkest and lightest backgrounds). The open one, or one under the mouse, is not dimmed. */
 .tab.quiet { --dim: var(--text); }
 .tab.quiet.class-b { --dim: var(--class-b); }
@@ -159,10 +159,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab.quiet.class-d { --dim: var(--class-d); }
 .tab.quiet:not(.active, :hover, :focus-visible) { color: color-mix(in srgb, var(--dim) 65%, var(--bar-background)); }
 .tab.quiet:not(.active, :hover, :focus-visible) span { color: var(--muted); }
-/* The button − or +17, which hides the airports without inbound aircraft or brings them back. */
+/* The button − or +17, which hides the airports without aircraft or brings them back. */
 #quiet-toggle { min-width: 34px; min-height: 24px; margin: 0 6px; padding: 0 6px; border: 1px solid var(--line); font-family: var(--codes); font-size: calc(13px + var(--step)); color: var(--bright); text-align: center; }
 #quiet-toggle:hover { background: var(--hover); }
-/* The end of the row: when the numbers of inbound aircraft are from, or what went wrong. A button, in the color of links. */
+/* The end of the row: when the numbers of aircraft are from, or what went wrong. A button, in the color of links. */
 #inbound-note { align-self: stretch; min-height: 24px; margin-left: auto; padding: 0 6px; font-size: calc(13px + var(--step)); }
 #inbound-note.old { color: var(--warn); }
 #inbound-note:disabled { text-decoration: none; cursor: default; white-space: normal; }
@@ -496,7 +496,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .airport-line .who { min-width: 0; }
 .airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
 #session-wind { margin: 4px 0 0; }
-/* The switch for the inbound aircraft in the airport row, between the positions and the runways. */
+/* The switch for the inbound and departing aircraft in the airport row, between the positions and the runways. */
 #session-inbound { margin-bottom: 10px; }
 #session-hide-quiet { margin-bottom: 18px; }
 #session-inbound .hint, #session-hide-quiet .hint { margin: 2px 0 0; padding: 0; font-size: calc(13px + var(--step)); }

@@ -1,4 +1,4 @@
-"""The areas of the centers, for the inbound aircraft in the airport row."""
+"""The areas of the centers, and the places of their airports, for the aircraft in the airport row."""
 
 import contextlib
 import io
@@ -15,6 +15,7 @@ from . import sample
 from .test_build import load
 
 SQUARE = [(41.0, -109.0), (41.0, -104.0), (37.0, -104.0), (37.0, -109.0)]
+PLACES = {"DEN": [39.8617, -104.6732], "COS": [38.8058, -104.7008], "AKO": [40.1756, -103.222], "9V5": [42.7375, -102.4447]}
 
 
 class BoundariesTest(unittest.TestCase):
@@ -49,12 +50,12 @@ class BoundariesTest(unittest.TestCase):
                 self.assertEqual(boundaries.is_inside(place, areas[center]), expected)
 
     def test_data_file(self):
-        """A center's data file has its area and the airports outside it. One without a boundary has null."""
+        """A center's data file has its area, where its airports are and which are outside. One without a boundary has null."""
         data = load(self.files)
         cli.read_areas(data, self.files["boundaries"], self.files["airports"])
         render.write_site(data, self.folder / "site")
         for center, expected in (("ZDV", {"areas": [[list(point) for point in SQUARE]],
-                                          "outside": {"AKO": [40.1756, -103.222], "9V5": [42.7375, -102.4447]}}), ("ZOB", None)):
+                                          "places": PLACES, "outside": ["AKO", "9V5"]}), ("ZOB", None)):
             line = (self.folder / "site" / "data" / f"{center}.js").read_text(encoding="utf-8").splitlines()[3]
             self.assertEqual(json.loads(line.partition(f".{center}=")[2].rstrip(";")), expected)
 

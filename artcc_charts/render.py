@@ -11,7 +11,7 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
-                              window.BOUNDARIES.ZDV: its area, for the inbound aircraft in the airport row
+                              window.BOUNDARIES.ZDV: its area and where its airports are, for the aircraft in the airport row
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -112,7 +112,7 @@ def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
     """List a center's approach controls, as [code, name, airports, ECHO airports], with the one with the most airports first.
 
     Only the airports in the row at the top of the page are in the session window: Class B, C and D, and those with
-    a tower. An approach control without any is left out. The ECHO airports are for the inbound aircraft.
+    a tower. An approach control without any is left out. The ECHO airports are for the inbound and departing aircraft.
     """
     by_code: dict[str, list[str]] = {}
     echo: dict[str, list[str]] = {}

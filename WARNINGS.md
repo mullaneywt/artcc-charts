@@ -210,17 +210,17 @@ You added the tower of an airport that the open ARTCC does not have.
 
 **What to do:** Check the code, or open the ARTCC that has it first.
 
-## Inbound airports
+## Inbound and departing aircraft
 
-### Inbound airports need more than a tower
+### Aircraft need more than a tower
 
-<img src="docs/warnings/inbound-tower-only.png" width="660" alt="The session window with a message under Inbound airports">
+<img src="docs/warnings/inbound-tower-only.png" width="660" alt="The session window with a message under Inbound and departing aircraft">
 
-> Pick ZDV or an approach facility above too. Inbound aircraft do not show for a tower alone.
+> Pick ZDV or an approach facility above too. Aircraft do not show for a tower alone.
 
-Inbound airports is switched on in **Set up session**, but only towers are picked.
+Inbound and departing aircraft is set to **Arrival** or **Both** in **Set up session**, but only towers are picked.
 
-**What to do:** Pick the center or an approach facility as well, or leave it. The session works without the inbound aircraft.
+**What to do:** Pick the center or an approach facility as well, or leave it. The session works without them.
 
 ### VATSIM did not answer
 
@@ -228,9 +228,9 @@ Inbound airports is switched on in **Set up session**, but only towers are picke
 
 > VATSIM did not answer. From 0553Z
 
-The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Inbound aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
+The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
 
-**What to do:** Nothing, because the site tries again every 5 minutes. To try sooner, click the message.
+**What to do:** Nothing, because the site tries again every 2½ minutes. To try sooner, click the message.
 
 ## Questions before something is deleted
 

@@ -18,7 +18,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | Folder or file | Holds | Language |
 | --- | --- | --- |
 | `artcc_charts/config.py` | Settings: centers, chart types, limits | Python |
-| `artcc_charts/boundaries.py` | The area of each center, for the inbound aircraft in the airport row | Python |
+| `artcc_charts/boundaries.py` | The area of each center and the places of its airports, for the inbound and departing aircraft in the airport row | Python |
 | `artcc_charts/directions.py` | Which side of an airport each arrival comes from and each departure goes to. Its first lines explain how | Python |
 | `artcc_charts/*.py` | The build. `__main__.py` runs the steps in order | Python |
 | `artcc_charts/templates/` | The fixed parts of each page | HTML with Jinja |
@@ -68,7 +68,7 @@ The visitor's browser gets these itself, while the site is in use:
 | --- | --- | --- |
 | Chart PDFs | `aeronav.faa.gov`. An offline copy has its own | `CHART_BASE` in `config.py`, "Chart viewer" in `static/app.js` |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | `metar.vatsim.net`, VATSIM's METAR service | `askReports` in `static/app.js` |
-| Aircraft online, for the inbound aircraft in the airport row. Only while that is switched on (in Preferences or **Set up session**) and the session includes the center or an approach control | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 5 minutes, when a page opens and when the visitor clicks the time, but at most every 15 seconds | "Inbound airports" in `static/app.js` |
+| Aircraft online, for the inbound and departing aircraft in the airport row. Only while that is not off (in Preferences or **Set up session**) and the session includes the center or an approach control | `data.vatsim.net`, VATSIM's data feed. It renews every 15 seconds, and we ask every 2½ minutes, up to 30 seconds late so that not every browser asks at once, when a page opens and when the visitor clicks the time, but at most every 15 seconds | "Inbound and departing aircraft" in `static/app.js` |
 | METAR and TAF window | `aviationweather.gov`, whose own page is shown in a frame | "Weather" in `static/app.js` |
 | Pictures of the map: World | `tile.openstreetmap.org`, [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/). It must see the name of our site, and its credit must stay visible | `MAP_LAYERS` in `config.py`, `static/map.js` |
 | Pictures of the map: Satellite | `basemap.nationalmap.gov`, the US Geological Survey. The United States only when zoomed in | The same |
@@ -154,7 +154,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How long runways stay switched off | `RUNWAYS_OFF_MS` in `static/app.js`, `SHORT_MS` in `static/backup.js`, and the texts that say "12 hours" in `runwayPanel` there and in `templates/center.html`. A session lasts as long |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How long **Undo** shows after the recent charts are cleared | `UNDO_MS` in `static/app.js`, and the text that says "10 seconds" in `README.md` |
-| What the airport row shows behind a code, or which airports without inbound aircraft are dimmed or hidden | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound`, `#quiet-toggle` and `.tab.quiet` in `static/style.css` |
+| What the airport row shows behind a code, or which airports without aircraft are dimmed or hidden | `drawAirportRow` in `static/app.js`, and `.tab-runways`, `.tab-inbound`, `#quiet-toggle` and `.tab.quiet` in `static/style.css` |
 | How long and how many opened airports stay in the airport row while others are hidden | `OPENED_MS` and `OPENED_SHOWN` in `static/app.js`, and the texts that say "10 minutes" in `templates/preferences.html`, `templates/center.html` and `README.md` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
@@ -163,7 +163,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
 | How the wind picks runways in **Set up session**, or the 5 knots below which it does not | `readWind` and `CALM_KNOTS` in `static/app.js`, and the text in `README.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
-| Inbound aircraft in the airport row: how often VATSIM is asked, how long an airport stays after its last aircraft, or the speed below which one counts as landed | The numbers under "Inbound airports" in `static/app.js`, and the texts that say "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html` and `README.md` |
+| Inbound and departing aircraft in the airport row: how often VATSIM is asked, how long an airport stays after its last aircraft, the speed below which one counts as on the ground, or how close to the airport a departing one must be | The numbers under "Inbound and departing aircraft" in `static/app.js`, and the texts that say "2½ minutes" or "5 minutes" there, in `templates/preferences.html`, `templates/center.html`, `templates/about.html`, `README.md` and `WARNINGS.md` |
 | How many charts an airport needs for the "Find chart" box | `FEW_CHARTS` in `static/app.js` |
 | When an arrival or departure shows a direction, such as NE | The numbers at the top of `directions.py`. For how it looks, `.compass` in `static/style.css` |
 | Which arrivals and departures show their short code, such as DEN3 | `_chart_parts` in `render.py`: those whose name does not give it away. `code_from_name` in `parse.py` and `wordsOf` in `static/app.js` must agree on what a name gives away |
@@ -243,10 +243,10 @@ open center.
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed. `ALL` is added when all are on |
 | `artcc.runways-off.DEN` | Runways switched off with the wheel, for each airport where some are. Holds the ones that are off, so that a new runway shows, and when the choice runs out, 12 hours after the last change. `FIELD` stands for approaches without a runway, such as VOR-A |
 | `artcc.session.ZDV` | The session set with **Set up session**, for each center: its positions and when it runs out, 12 hours after it was set. A position is a center (`ZDV`), an approach control (`D01`) or a tower (`DEN_TWR`). Its runways are in `artcc.runways-off.` |
-| `artcc.inbound` | `on` or `off`: the inbound aircraft in the airport row. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
-| `artcc.hide-quiet` | `on` or `off`: hide the airports without inbound aircraft and the ECHO button. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
-| `artcc.inbound-airports.ZDV` | Those numbers, for each center: when VATSIM was asked, when it answered or that it did not, and for each airport how many aircraft are inbound, or when the last one was gone. Never who is flying |
-| `artcc.opened-airports.ZDV` | The airports opened while the ones without inbound aircraft are hidden, for each center, and when each was left. They stay in the airport row for 10 minutes after that |
+| `artcc.inbound` | `off`, `on` (**Arrival**, only the inbound aircraft) or `both`: the aircraft in the airport row. Set on the Preferences page and in the **Set up session** window. Off when nothing is saved |
+| `artcc.hide-quiet` | `on` or `off`: hide the airports that show no aircraft and the ECHO button. Set in the same two places, and with the − or + button in the airport row. It has no effect while `artcc.inbound` is off. Off when nothing is saved |
+| `artcc.inbound-airports.ZDV` | Those numbers, for each center: when VATSIM was asked, when it answered or that it did not, and for each airport how many aircraft are inbound (`count`) and departing, or when the last inbound (`gone`) or departing one (`left`) was gone. Never who is flying |
+| `artcc.opened-airports.ZDV` | The airports opened while the ones without aircraft are hidden, for each center, and when each was left. They stay in the airport row for 10 minutes after that |
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
@@ -377,12 +377,12 @@ What to do about an issue:
 | `runway directions`, `pointing to ... degrees` | `read_runway_headings` in `parse.py`. Until it is fixed, **Set up session** does not pick runways by the wind |
 | `no positions of runways` | The same function. Until it is fixed, parallel runways are listed by number |
 | `approach controls`, `approach control file` | `read_approach_controls` in `parse.py`. Until it is fixed, **Set up session** offers only the center and towers |
-| `boundary`, `boundary file` | `boundaries.py`. Until it is fixed, the airport row says that inbound aircraft are not available |
+| `boundary`, `boundary file` | `boundaries.py`. Until it is fixed, the airport row says that aircraft are not available |
 | `have a route`, `points in the routes`, `has the direction`, `does not say where` | `directions.py`. Until it is fixed, directions may be missing from the arrival and departure buttons. A known procedure that the FAA moved for good needs its new direction in `KNOWN_DIRECTIONS` in `check_formats.py` |
 | `navaid`, `fix` | `read_navaids` and `read_fixes` in `parse.py`. Until it is fixed, the map finds only the others |
 | `The map ...` | `MAP_LAYERS` in `config.py`. Its owner may have moved it. For the date of the charts, `showEdition` in `static/map.js` |
 | `VATSIM's METAR service` | `fetchReports` and `readReport` in `static/app.js`. Until it is fixed, the wind and altimeter may be missing, and **Set up session** may not pick runways by the wind |
-| `VATSIM's data feed` | `askInbound` and `countInbound` in `static/app.js`. Until it is fixed, the airport row may say that there are no inbound aircraft |
+| `VATSIM's data feed` | `askInbound` and `countAircraft` in `static/app.js`. Until it is fixed, the airport row may say that there is no traffic |
 | `The weather page` | `drawWeather` and `fillWeather` in `static/app.js`. The window's link to a new tab may still work |
 | `Wikimedia Commons` | "Choose a photo of an aircraft" below, for the aircraft it names. If it is not about certain aircraft, `fetchPhoto` in `static/aircraft.js` and `PHOTO_HOSTS` in `config.py`. Until it is fixed, the lookup shows only the facts |
 | `has a new edition`, `has a new file`, `has a new notice` | "Update the aircraft and the wake minimums" below. If it changes nothing for this site, add the file or notice to the lists in `check_others.py` |
@@ -451,7 +451,7 @@ It gets no comment when the next try fails too, and closes by itself once one wo
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `Note: the site is built without approach controls: ...`, or a `Note:` that `atc.zip` or its address could not be downloaded | Not a failure. **Set up session** offers only the center and towers until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of runways: ...` | Not a failure. **Set up session** does not pick runways by the wind until the code reads the FAA's new form |
-| `Note: the site is built without the boundaries of centers: ...`, or a `Note:` that `arb.zip` or its address could not be downloaded | Not a failure. The airport row says that inbound aircraft are not available until the FAA's file is back, or the code reads its new form |
+| `Note: the site is built without the boundaries of centers: ...`, or a `Note:` that `arb.zip` or its address could not be downloaded | Not a failure. The airport row says that aircraft are not available until the FAA's file is back, or the code reads its new form |
 | `Note: the site is built without the directions of arrivals and departures...` | Not a failure. The buttons show no NE, SW and so on until the FAA's file is back, or the code reads its new form |
 | `Note: the map is built without ...` | Not a failure. The VOR and fix map does not find the navaids or fixes until the code reads the FAA's new form |
 | `Note: approach-overrides.csv has a line for ...` | Not a failure. Check the airport and the approach control in that line. One that the FAA does not have needs a name there |

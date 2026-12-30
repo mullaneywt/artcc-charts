@@ -35,17 +35,23 @@ flying or air traffic control.
   runways where every one is on. A session lasts 12 hours. To change or end it, click the same button, which now has its name. Typing a position such as D01 in the search opens it too.
   The sectors of D01 (Denver, Grand Junction and Pueblo) are separate positions, so pick one or more.
   Elsewhere, the airports of each approach control come from the FAA, so they may differ from VATSIM's.
-- **Inbound airports.** Switch this on in Preferences or in **Set up session**, with a session that includes the center,
-  such as ZDV, or one or more approach facilities, such as D01. The row of airports then shows in brackets how many VATSIM
-  aircraft inside the center are flying to each one, and airports without any are dimmer. Without the center in the session,
-  only the airports of your positions count, and the others are dimmer too. A tower alone is not enough. `DEN 16R 17L (2)` has two active runways and 2 inbound. ECHO airports join the
-  row while they have an inbound. It is checked every 5 minutes (0500Z, 0505Z and so on) and when you open or reload the page. The end of the
-  row says when, and a click there checks again. Aircraft on the ground do not count. After a check finds that the last one landed or
-  disconnected, the airport shows (0) for 5 more minutes. It goes by the destination in the flight plan.
-  The **−** button in the row hides the dimmer airports and the **ECHO** button, also airports with active runways, and then becomes a
-  button such as **+17** that brings them back. It is the same setting as **Hide airports without inbound aircraft** in Preferences and
-  **Set up session**, and it is kept. The airport you have open stays in the row, and so do the last 8 others you
-  opened, for 10 minutes after you left each one. Search finds them all.
+- **Inbound and departing aircraft.** Pick **Arrival** or **Both** in Preferences or in **Set up session**, with a session that
+  includes the center, such as ZDV, or one or more approach facilities, such as D01. The row of airports then shows in
+  brackets how many VATSIM aircraft are flying to each one. `DEN 16R 17L (2)` has two active runways and 2 inbound. **Both**
+  also shows how many are on the ground there before they depart: `DEN 16R 17L (↓2 ↑3)` has 2 inbound and 3 departing.
+  Airports without any are dimmer, and ECHO airports join the row while they have some.
+  - Without the center in the session, only the airports of your positions count, and the others are dimmer too. A tower
+    alone is not enough.
+  - An inbound aircraft is flying inside the center, with that airport as the destination in its flight plan. A departing
+    one is on the ground within 5 miles of the airport that its flight plan starts from. Aircraft without a flight plan,
+    or on the ground after landing, do not count.
+  - It is checked every 2½ minutes, counted from the full hour, and when you open or reload the page. The end of the row says
+    when, and a click there checks again. After a check finds that the last aircraft landed, took off or left, the airport
+    shows (0) for 5 more minutes.
+  - The **−** button in the row hides the dimmer airports and the **ECHO** button, also airports with active runways, and
+    then becomes a button such as **+17** that brings them back. It is the same setting as **Hide airports without
+    traffic** in Preferences and **Set up session**, and it is kept. The airport you have open stays in the row, and so do
+    the last 8 others you opened, for 10 minutes after you left each one. Search finds them all.
 - **Directions.** The small letters on an arrival's button, such as NE, are the side of the airport it
   comes from. On a departure's, they are the side it goes to. They are worked out from the FAA's routes, about
   40 miles from the airport. A procedure without a clear direction has none, such as a radar vector
@@ -114,7 +120,7 @@ New cycles take effect at 0901Z every 28 days, and the site picks them up soon a
 | Charts, and the names and codes of airports | The FAA's [terminal charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) and their index |
 | Each airport's ARTCC, airspace class, approach control and runway directions, and the directions of arrivals and departures | The FAA's [airport data (NASR)](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/), with a few changes made by hand, such as the sectors of D01 that VATSIM uses |
 | Wind and altimeter beside the airport name, and the wind in **Set up session** | [VATSIM](https://vatsim.net/)'s METAR service |
-| Inbound airports | [VATSIM](https://vatsim.net/)'s data feed, and the boundaries of the ARTCCs from the FAA's airport data (NASR) |
+| Inbound and departing aircraft | [VATSIM](https://vatsim.net/)'s data feed, and the boundaries of the ARTCCs and places of the airports from the FAA's airport data (NASR) |
 | VORs and fixes on the map | The same FAA airport data |
 | The maps | The FAA's sectional and enroute charts, [OpenStreetMap](https://www.openstreetmap.org/copyright) (World) and the US Geological Survey's [National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) (Satellite) |
 | METAR and TAF behind the windsock | The National Weather Service's [Aviation Weather Center](https://aviationweather.gov/) |
