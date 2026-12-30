@@ -40,6 +40,10 @@ flying or air traffic control.
   brackets how many VATSIM aircraft are flying to each one. `DEN 16R 17L (2)` has two active runways and 2 inbound. **Both**
   also shows how many are on the ground there before they depart: `DEN 16R 17L (↓2 ↑3)` has 2 inbound and 3 departing.
   Airports without any are dimmer, and ECHO airports join the row while they have some.
+  - When you open one of these airports, the arrivals that its inbound aircraft filed are highlighted in the chart list,
+    with their number, such as ↓2. With **Both**, so are the departures that its departing aircraft filed, such as ↑1.
+    This is what the pilots planned, which may differ from what they are cleared for. An aircraft that filed no
+    procedure highlights none, and one that filed an older or newer revision highlights the current chart.
   - Without the center in the session, only the airports of your positions count, and the others are dimmer too. A tower
     alone is not enough.
   - An inbound aircraft is flying inside the center, with that airport as the destination in its flight plan. A departing
