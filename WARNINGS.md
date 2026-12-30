@@ -69,6 +69,8 @@ The browser cannot show a PDF inside a page. Chrome on Android tablets is one of
 
 **What to do:** Use **Open at FAA**, or open the site in Firefox.
 
+In an offline copy, the message has a link, **Open the saved chart**, which works without the internet.
+
 ### The chart is not in this cycle
 
 <img src="docs/warnings/chart-withdrawn-link.png" width="720" alt="A message that the chart is not in this cycle">
@@ -185,7 +187,7 @@ The first line shows while some runways are switched off. The second shows when 
 
 > VATSIM's wind picked the runways at 3 airports. Check them, because the others are hidden once you start.
 
-The runways closest to the wind start out picked. Where the wind picks none, every runway stays on, and the line under the airport says why:
+The runways closest to the wind start out picked, with any others that point within 20 degrees of them. Where the wind picks none, every runway stays on, and the line under the airport says why:
 
 | Words | Meaning |
 | --- | --- |

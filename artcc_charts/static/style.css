@@ -546,6 +546,8 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .pdf.kept { visibility: hidden; }
 .pdf object { flex: 1; width: 100%; background: #fff; }
 .pdf object p { color: #111827; padding: 16px; }
+/* The same dark text, underlined, because the link color of the dark design is too pale on white. */
+.pdf object p a { color: inherit; text-decoration: underline; }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
    it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
    Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.

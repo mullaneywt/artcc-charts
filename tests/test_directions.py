@@ -53,6 +53,11 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(self.side([around(0.7, 0), around(0.7, 5)]), "N")  # bends, but not that far
         self.assertEqual(self.side([around(0.67, 0), around(-0.6, 1.2)]), "")
 
+    def test_a_point_in_the_wrong_place(self):
+        """A point that the FAA places across the country is left out, at the start of a route and later on."""
+        self.assertEqual(self.side([around(0, 40), around(1, 0)]), "N")
+        self.assertEqual(self.side([around(0.1, 0), around(0, 40), around(1, 0)]), "N")
+
     def test_short_routes(self):
         """A route that ends early can show that there is no single side. One that ends at the airport cannot."""
         self.assertEqual(self.side([around(1, 0)], [around(0, 0.4)]), "")
@@ -107,6 +112,23 @@ class FilesTest(unittest.TestCase):
         procedure = directions.read_procedures(self.files["arrivals"], "star")["AALLE4"]
         self.assertEqual(procedure.routes_for("DEN"), [[("CRUNK", ""), ("AALLE", "")]])
         self.assertEqual(procedure.routes_for("COS"), [])
+
+    def test_far_too_many_routes_are_refused(self):
+        """A small file can describe more combinations of routes than a computer can work through."""
+        bodies = "".join(f'"AALLE.AALLE4","BODY","B{i}",1,"",{n},"{point}","WP",""\n'
+                         for i in range(20) for n, point in ((10, "AALLE"), (20, "CRUNK")))
+        branches = "".join(f'"AALLE.AALLE4","TRANSITION","T{i}",1,"T{i}",10,"AALLE","WP",""\n' for i in range(20))
+        with zipfile.ZipFile(self.files["arrivals"], "w") as archive:
+            archive.writestr("STAR_RTE.csv", sample.ARRIVALS + bodies + branches)
+        found, log = self.found()
+        self.assertEqual(found, {})
+        self.assertIn("far more routes or points for AALLE4", log)
+
+    def test_far_too_many_points_with_one_name_are_refused(self):
+        """Each point of a route is compared with every place of that name."""
+        fixes = [parse.Fix("AALLE", 40, -104, "ZDV")] * (directions.MAX_SAME_NAME + 1)
+        with self.assertRaisesRegex(RuntimeError, "called AALLE"):
+            directions.point_places(fixes, [])
 
     def test_site_is_built_without_directions(self):
         """A file that is gone or changed only leaves a note, because the charts do not depend on it."""

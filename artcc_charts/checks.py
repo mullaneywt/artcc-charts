@@ -60,9 +60,33 @@ def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[s
         # A center without airports has already failed the minimum above, unless a test set that to 0.
         if data.centers[center]:
             found += find_odd_data(center, data.centers[center])
+            # Counted in boundaries.py, and missing if the FAA's file with the boundaries was.
+            elsewhere = data.in_other_areas.get(center, 0)
+            if elsewhere > len(data.centers[center]) * config.MAX_IN_OTHER_AREAS:
+                found.append(f"{elsewhere} of the {len(data.centers[center])} airports of {center} lie in other centers. "
+                             "The FAA's airport file may have centers mixed up")
+    found += find_missing_charts(data, counts, previous)
     if len(data.unplaced) > MAX_UNPLACED_AIRPORTS:
         names = ", ".join(ident for ident, _ in data.unplaced[:20])
         found.append(f"{len(data.unplaced)} airports have no center: {names}")
+    return found
+
+
+def find_missing_charts(data: SiteData, counts: dict, previous: dict | None) -> list[str]:
+    """List signs that charts are missing in many centers at once, with too few in each to notice there."""
+    found = []
+    # Only with every center, because a single one can change more than the whole country does.
+    if len(data.centers) == len(config.CENTERS):
+        before = sum(center.get("charts", 0) for center in (previous or {}).get("centers", {}).values())
+        now = sum(center["charts"] for center in counts.values())
+        if now < before * (1 - config.MAX_TOTAL_SHRINK):
+            found.append(f"all centers together dropped from {before} charts to {now}")
+    # Every large airport has approaches and a diagram, so one without them has lost charts.
+    incomplete = [airport.ident for airports in data.centers.values() for airport in airports
+                  if airport.airspace_class in ("B", "C") and not {"iap", "apd"} <= {chart.type for chart in airport.charts}]
+    if len(incomplete) > config.MAX_INCOMPLETE_AIRPORTS:
+        found.append(f"{len(incomplete)} Class B and C airports have no approach or no airport diagram, "
+                     f"such as {', '.join(sorted(incomplete)[:10])}")
     return found
 
 
@@ -88,6 +112,9 @@ def find_odd_data(center: str, airports: list) -> list[str]:
             ("Class B airports", class_b, config.MAX_CLASS_B_PER_CENTER)):
         if count > limit:
             found.append(f"{center} has {count} {what}, expected at most {limit}")
+    misplaced = sum(chart.is_misplaced for chart in charts)
+    if misplaced > len(charts) * config.MAX_MISPLACED_CHARTS:
+        found.append(f"{center} has {misplaced} charts that seem to belong to another airport or type")
     different = len({chart.pdf for chart in charts})
     if different < len(charts) * config.MIN_DIFFERENT_PDFS:
         found.append(f"{center} has {len(charts)} charts but only {different} different PDFs")

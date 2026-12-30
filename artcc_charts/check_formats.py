@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INDEX_ATTRIBUTES = {
     "state_code": ["ID"],
     "city_name": ["ID"],
-    "airport_name": ["ID", "apt_ident", "icao_ident"],
+    "airport_name": ["ID", "apt_ident", "icao_ident", "alnum"],
 }
 RECORD_PARTS = ["chart_code", "chart_name", "useraction", "pdf_name", "faanfd18"]
 
@@ -278,6 +278,11 @@ def check_index(path: Path, cycle: Cycle) -> list[str]:
     with_icao = sum(bool(airport.icao) for airport in airports)
     if with_icao < len(airports) * MIN_WITH_ICAO:
         found.append(f"only {with_icao} of {len(airports)} airports have an ICAO code, such as KDEN")
+    # The build stops at this too (MAX_MISPLACED_CHARTS in config.py), but this check sees the coming cycle days before.
+    misplaced = [f"{airport.ident} {chart.name}" for airport in airports for chart in airport.charts if chart.is_misplaced]
+    if misplaced:
+        found.append(f"charts that seem to belong to another airport or type: {_examples(misplaced)}. The site is not "
+                     f"updated if a center has too many")
     known = index.airports.get(KNOWN_AIRPORT)
     if not known or known.icao != KNOWN_ICAO:
         found.append(f"the chart index has no airport {KNOWN_AIRPORT} with the ICAO code {KNOWN_ICAO}")

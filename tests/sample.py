@@ -1,5 +1,6 @@
 """Small made-up FAA files, for tests that must run without the network."""
 
+import os
 import zipfile
 from pathlib import Path
 
@@ -135,12 +136,23 @@ DEPARTURES = f""""DP_COMPUTER_CODE",{ROUTE_COLUMNS}
 """
 
 
+def link_folder(link: Path, target: Path):
+    """Make a link to a folder that belongs to an ordinary user, also when root runs the tests.
+
+    The build trusts links that root made, because some systems have them by design. The tests that
+    expect a link to be refused would fail as root without this.
+    """
+    link.symlink_to(target, target_is_directory=True)
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        os.chown(link, 65534, -1, follow_symlinks=False)  # 65534 is usually called "nobody"
+
+
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
     """Write made-up versions of the FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
-        f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
+        f'icao_ident="{icao}" alnum="{9077 if ident == "DEN" else ""}">{"".join(records)}</airport_name></city_name></state_code>\n'
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip",
              "control": folder / "atc.zip", "boundaries": folder / "arb.zip", "fixes": folder / "fix.zip",

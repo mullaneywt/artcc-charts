@@ -187,7 +187,7 @@ class OfflineTest(unittest.TestCase):
         old = self.folder / "old"
         old.mkdir()
         try:
-            (old / "charts").symlink_to(outside, target_is_directory=True)
+            sample.link_folder(old / "charts", outside)
         except (OSError, NotImplementedError):
             self.skipTest("symlinks are unavailable")
         previous = {"cycle": FIRST.id, "offline": {"carried": []}}

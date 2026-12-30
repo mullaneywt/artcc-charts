@@ -115,6 +115,16 @@ class SourceTest(unittest.TestCase):
         with answer("<html>"), self.assertRaises(Changed):
             check_others.ask_photos(["Old.jpg"])
 
+    def test_aircraft_that_share_a_photo(self):
+        """One photo for two aircraft is asked for once, and the check ends."""
+        photo = {"thumburl": "https://upload.wikimedia.org/a.jpg",
+                 "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Someone"}}}
+        # A second question would fail, where it once went on forever.
+        with mock.patch.object(check_others, "ask_photos", side_effect=[(True, {"Same.jpg": photo})]) as asked, \
+                mock.patch.object(check_others, "read_photos", return_value={"E75L": "Same.jpg", "E75S": "Same.jpg"}):
+            self.assertEqual(check_others.check_photos(), [])
+        asked.assert_called_once_with(["Same.jpg"])
+
     def test_photos_are_asked_for_again(self):
         """Commons often refuses for a moment, so the check waits, but not forever."""
         with mock.patch.object(check_others, "ask", side_effect=NotReached("429")) as asked, \

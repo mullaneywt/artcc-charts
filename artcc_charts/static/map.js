@@ -126,9 +126,15 @@
     return `${value < 0 ? negative : positive}${String(Math.floor(minutes / 60)).padStart(digits, "0")} ${(minutes % 60).toFixed(2).padStart(5, "0")}`;
   }
   const placeText = ({ at: [latitude, longitude] }) => `${degrees(latitude, "N", "S", 2)} ${degrees(longitude, "E", "W", 3)}`;
-  // Fixes have codes of their own. Some navaids share one, and then the link has the name too: #AA/kenie.
+  // Fixes have codes of their own. Some navaids share one, and then the link has the name too: #AA/kenie. A few even
+  // share both, such as the NDB and the TACAN at Lakehurst, NJ. Then it also has the type: #NEL/lakehurst/ndb.
   const sameCode = (point) => [...navaids, ...fixes].filter(({ id }) => id === point.id);
-  const linkOf = (point) => `#${point.id}${point.name && sameCode(point).length > 1 ? `/${linkText(point.name)}` : ""}`;
+  function linkOf(point) {
+    const others = sameCode(point).filter((other) => other !== point);
+    if (!point.name || !others.length) return `#${point.id}`;
+    const isShared = others.some(({ name }) => linkText(name) === linkText(point.name));
+    return `#${point.id}/${linkText(point.name)}${isShared ? `/${linkText(point.type)}` : ""}`;
+  }
 
   // Shows a point on the map, and what is known about it in the row above.
   function show(point) {
@@ -164,10 +170,11 @@
   function openAddress() {
     let wanted;
     try { wanted = decodeURIComponent(location.hash.slice(1)); } catch { return false; }
-    const [code, name] = wanted.split("/");
+    const [code, name, type] = wanted.split("/");
     if (!code) return false;
     const found = [...navaids, ...fixes].filter(({ id }) => id === code.toUpperCase());
-    const point = found.find((one) => name && linkText(one.name) === name) ?? found[0];
+    const named = found.filter((one) => name && linkText(one.name) === name);
+    const point = named.find((one) => linkText(one.type) === type) ?? named[0] ?? found[0];
     if (!point) {
       shown = undefined;
       marks.clearLayers();

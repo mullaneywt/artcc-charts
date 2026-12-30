@@ -49,6 +49,23 @@ class BoundariesTest(unittest.TestCase):
             with self.subTest(center=center, place=place):
                 self.assertEqual(boundaries.is_inside(place, areas[center]), expected)
 
+    def test_a_boundary_with_far_too_many_points_is_refused(self):
+        """Working through such a file would hold up the build for minutes."""
+        rows = "".join(f'"ZDV","LOW","ARTCC","{i}","{40 + i % 2}","-105"\n' for i in range(boundaries.MAX_POINTS + 1))
+        with zipfile.ZipFile(self.files["boundaries"], "w") as archive:
+            archive.writestr("ARB_SEG.csv", sample.BOUNDARIES + rows)
+        with self.assertRaisesRegex(RuntimeError, "far more than ever"):
+            boundaries.read_boundaries(self.files["boundaries"])
+
+    def test_airports_in_the_area_of_another_center_are_counted(self):
+        """The checks use this to notice two centers that were swapped. Airports in no area at all do not count."""
+        data = load(self.files)
+        boundaries.add_boundaries(data, self.files["boundaries"], self.files["airports"])
+        self.assertEqual(data.in_other_areas, {"ZAN": 0, "ZDV": 0})
+        data.centers["ZDV"], data.centers["ZAN"] = data.centers["ZAN"], data.centers["ZDV"]
+        boundaries.add_boundaries(data, self.files["boundaries"], self.files["airports"])
+        self.assertEqual(data.in_other_areas, {"ZAN": 2, "ZDV": 1})  # DEN and COS, and ANC
+
     def test_data_file(self):
         """A center's data file has its area, where its airports are and which are outside. One without a boundary has null."""
         data = load(self.files)
