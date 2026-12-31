@@ -301,6 +301,9 @@
   window.addEventListener("hashchange", openAddress);
   // The address does not change when an airport's page asks for the same airport again, after the map was moved or
   // another map chosen. So that page also says what it asked for. See "Enroute map" in app.js.
-  new BroadcastChannel(`${STORAGE_PREFIX}map`).onmessage = ({ data }) => { if (data === location.hash) openAddress(); };
+  // Firefox refuses the channel where the visitor has blocked cookies.
+  try {
+    new BroadcastChannel(`${STORAGE_PREFIX}map`).onmessage = ({ data }) => { if (data === location.hash) openAddress(); };
+  } catch {}
   if (!shown) input.focus();
 })();

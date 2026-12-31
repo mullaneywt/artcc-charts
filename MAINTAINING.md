@@ -314,6 +314,10 @@ page with an old script, or the other way round, and the page would not work. Tw
 - `data/site.js` names its build too. Each page compares that with its own (`checkVersion` in
   `templates/head.html`), and an old page that was sent new files loads itself again, once.
 
+GitHub's own servers can keep an old page for up to ten minutes too. Then the page is still old after it loaded itself
+again, and works with the new scripts until GitHub sends the new one. So a script must not stop when an element that is
+new in a template is missing, as with the map icon in `static/app.js`.
+
 ## Leaflet
 
 `static/leaflet.js` and `static/leaflet.css` are exact copies from the npm package `leaflet` 1.9.4, `dist` folder.
