@@ -769,27 +769,31 @@
   // a page of its own because only that page may load maps (see _add_policy in render.py). Its tab has a name, in
   // "target" in center.html, so the next airport opens in the same tab.
   const MAP_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>';
-  byId("map-link").innerHTML = MAP_ICON;
+  // Just after an update, the server may send the page of the version before for some minutes, with these new files (see
+  // checkVersion in templates/head.html). That page has no place for the icon, and must still show its charts.
+  const mapLink = byId("map-link") ?? make("a");
+  mapLink.innerHTML = MAP_ICON;
   // Shows the icon for the open airport, if the FAA's data says where it is.
   function drawMapLink() {
-    const link = byId("map-link");
-    link.hidden = !airportId || !window.BOUNDARIES?.[CENTER]?.places[airportId];
-    if (link.hidden) return;
-    link.href = `map.html#${airportId}/airport`;
+    mapLink.hidden = !airportId || !window.BOUNDARIES?.[CENTER]?.places[airportId];
+    if (mapLink.hidden) return;
+    mapLink.href = `map.html#${airportId}/airport`;
     const label = `${displayCode(CENTER, airportId)} on the enroute chart`;
-    link.title = `${label}. Press M to open it`;
-    link.setAttribute("aria-label", label);
+    mapLink.title = `${label}. Press M to open it`;
+    mapLink.setAttribute("aria-label", label);
   }
   // Tells a map that is open already, which may be at this address but moved elsewhere. See the end of map.js.
-  const mapChannel = new BroadcastChannel(`${STORAGE_PREFIX}map`);
-  byId("map-link").addEventListener("click", () => mapChannel.postMessage(byId("map-link").hash));
+  // Firefox refuses this channel where the visitor has blocked cookies. Then only that is missing.
+  let mapChannel;
+  try { mapChannel = new BroadcastChannel(`${STORAGE_PREFIX}map`); } catch {}
+  mapLink.addEventListener("click", () => mapChannel?.postMessage(mapLink.hash));
   // The M key does the same, unless something is being typed or the session window is open. Like the / key, it cannot
   // work while the keyboard is in the PDF.
   document.addEventListener("keydown", (event) => {
     if (event.key.toLowerCase() !== "m" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (byId("map-link").hidden || document.querySelector("dialog:modal") || event.target.closest?.("input, select, textarea")) return;
+    if (!mapLink.isConnected || mapLink.hidden || document.querySelector("dialog:modal") || event.target.closest?.("input, select, textarea")) return;
     event.preventDefault();
-    byId("map-link").click();
+    mapLink.click();
   });
 
   // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.
