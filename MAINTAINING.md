@@ -54,7 +54,7 @@ The build gets these once per cycle, and they become part of the site:
 | The boundaries of the centers | The same (`ARB`), and `APT` for where the airports are | `boundaries.py` |
 | The routes of arrivals and departures, and where their points are, for the directions on their buttons | The same (`STAR`, `DP`, `FIX` and `NAV`), and `APT` for where the airports are | `directions.py` |
 | VORs and other navaids, and fixes, for the map | The same (`NAV` and `FIX`) | `read_navaids` and `read_fixes` in `parse.py` |
-| Where the airports are, for the map icon beside their names | The same (`APT`). They come with the boundaries, so without those there is no icon | `add_boundaries` in `boundaries.py`, `airport_places` in `render.py` |
+| Where the airports are, for the map's search and the map icon beside their names | The same (`APT`). They come with the boundaries, so without those the map finds no airports and there is no icon | `add_boundaries` in `boundaries.py`, `airport_places` in `render.py` |
 | Changes to the FAA's data | Our own `overrides.csv`, `approach-overrides.csv` and `CENTER_FOR_OTHER_FAA_CODE` in `config.py` | `read_overrides` and `read_approach_overrides` in `parse.py` |
 
 These do not change with the cycle, and are updated by hand. See "Update the aircraft and the wake minimums":

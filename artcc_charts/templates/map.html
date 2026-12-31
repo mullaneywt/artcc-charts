@@ -1,4 +1,4 @@
-{# The VOR and fix map: a search for a VOR or fix, and a map that shows where it is. static/map.js runs it,
+{# The VOR and fix map: a search for a VOR, fix or airport, and a map that shows where it is. static/map.js runs it,
    and finds the elements by their id. The maps to choose from are MAP_LAYERS in config.py.
    It is a page of its own because it loads pictures from other websites, which the other pages may not
    (see _add_policy in render.py). map.html#BJC opens with BJC on the map. #}
@@ -18,7 +18,7 @@
     <a class="back" href="index.html">&lsaquo; Charts</a>
     <h1>VOR and fix map</h1>
     <div class="search">
-      <input id="search" type="search" placeholder="VOR name or code, or fix" aria-label="Find a VOR by name or code, or a fix by its code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="search" type="search" placeholder="VOR, fix or airport" aria-label="Find a VOR or airport by name or code, or a fix by its code" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button id="search-clear" class="clear" title="Clear the search" aria-label="Clear the search">×</button>
       <div id="results" hidden></div>
     </div>
@@ -27,7 +27,7 @@
 {% include "clock.html" %}
   </div>
   {# What was found. map.js fills it in. #}
-  <div class="bar" id="found" role="status"><span class="hint">Type a VOR or fix above, such as DEN, Mile High or BAYLR.</span></div>
+  <div class="bar" id="found" role="status"><span class="hint">Type a VOR, fix or airport above, such as DEN, Mile High, BAYLR or Centennial.</span></div>
 </header>
 <main>
   <div id="map" role="region" aria-label="Map"></div>

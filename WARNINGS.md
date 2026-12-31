@@ -31,7 +31,7 @@ The site could not get the time from its web server, so the Zulu clock shows you
 
 <img src="docs/warnings/old-metar.png" width="360" alt="The time of the weather report in red, with the word old">
 
-> 0953Z old
+> 0622Z old
 
 VATSIM's latest report for this airport is more than 90 minutes old. After a day it shows the age instead, such as **3d old**. The arrow for the wind is left out. Point at the report to see the whole METAR. A part that the report does not have shows as **wind n/a** or **alt n/a**.
 
@@ -149,13 +149,13 @@ No chart of the open airport has those words in its name.
 
 ### The map finds or shows nothing
 
-> No VOR or fix matches.
+> No VOR, fix or airport matches.
 
-> There is no VOR or fix ABCDE in this cycle.
+> There is no VOR, fix or airport ABCDE in this cycle.
 
 > There is no airport ABC in this cycle.
 
-The FAA lists no navaid or fix with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR. Airports open from the map icon beside their name, and the search here does not find them.
+The site has no navaid, fix or airport with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR. The map has the same airports as the rest of the site, so the site for one ARTCC finds only the airports there, and says so.
 
 > The IFR low map has nothing here, or could not load. Try another map.
 
