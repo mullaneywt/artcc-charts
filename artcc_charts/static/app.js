@@ -2320,7 +2320,8 @@
 
   // The full screen button, for tablets, whose browsers have no such command of their own. Computers have F11.
   // The browser leaves full screen by itself when another page opens, such as another center.
-  const fullScreenButton = byId("full-screen");
+  // As with the map icon, a page of the version before has no such button, and must still show its charts.
+  const fullScreenButton = byId("full-screen") ?? make("button");
   fullScreenButton.hidden = !document.fullscreenEnabled || !matchMedia("(hover: none)").matches;
   fullScreenButton.onclick = () => {
     const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" });
