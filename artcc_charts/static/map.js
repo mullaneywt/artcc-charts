@@ -13,9 +13,13 @@
 // Navaids and fixes cover the whole country, also on a site for one center. The airports are those of the site.
 // The map icon beside an airport's name on the chart pages opens an address like map.html#DEN/airport.
 (() => {
-  // The map icon opens this page in a tab that the chart page can use again, which "noopener" would prevent. The way back
-  // to the chart page is not needed, so it is dropped, also for whatever is opened in this tab later.
-  window.opener = null;
+  // The map icon opens this page in a tab that the chart page can use again, which "noopener" would prevent. Another page
+  // opened in this tab later must have no way back to the chart page, so a click on a link away from here drops it. Not
+  // sooner, because Safari would then open a new tab for each airport.
+  document.addEventListener("click", ({ target }) => {
+    const link = target.closest?.("a[href]");
+    if (link && !link.getAttribute("href").startsWith("#")) window.opener = null;
+  }, true);
   const byId = (id) => document.getElementById(id);
   const LAYER_KEY = `${STORAGE_PREFIX}map-layer`; // the map chosen last
   const DEFAULT_LAYER = "low";

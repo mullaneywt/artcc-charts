@@ -174,17 +174,19 @@ class OtherPagesTest(PageTest):
         self.assertRegex(opened.value.url, r"map\.html#DEN/airport$")
 
     def test_map_icon(self):
-        """The icon opens the map in a tab of its own, uses that tab again, and leaves it no way back to the first page."""
+        """The icon opens the map in a tab of its own, uses that tab again, and leaves a later page there no way back."""
         self.open("ZDV.html#DEN")
         with self.context.expect_page() as opened:
             self.page.click("#map-link")
         tab = opened.value
         self.wait_until(lambda: tab.url.endswith("#DEN/airport") and tab.locator("#found b").count(), "the map")
-        self.assertTrue(tab.evaluate("window.opener === null"))
         self.page.click('[data-airport="COS"]')
         self.page.click("#map-link")
         self.wait_until(lambda: tab.url.endswith("#COS/airport"), "the map of COS in the same tab")
         self.assertEqual(len(self.context.pages), 2)
+        tab.click("a[href='about.html']")
+        tab.wait_for_url("**/about.html")
+        self.assertTrue(tab.evaluate("window.opener === null"))
 
     def test_map_before_the_fixes(self):
         """The map shows and finds airports before its list of fixes is there, and a fix as soon as it is."""
