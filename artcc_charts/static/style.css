@@ -274,6 +274,8 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #wind > * { white-space: nowrap; }
 #wind small { font-size: inherit; color: var(--muted); }
 #wind small.old { color: var(--warn); }
+/* The arrow in front of the wind, no taller than the text. app.js turns it. */
+.wind-arrow svg { width: calc(12px + var(--step)); height: calc(12px + var(--step)); margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 #weather svg, #map-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 #heading { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */

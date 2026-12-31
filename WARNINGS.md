@@ -33,7 +33,7 @@ The site could not get the time from its web server, so the Zulu clock shows you
 
 > 0953Z old
 
-VATSIM's latest report for this airport is more than 90 minutes old. After a day it shows the age instead, such as **3d old**. Point at it to see the whole METAR. A part that the report does not have shows as **wind n/a** or **alt n/a**.
+VATSIM's latest report for this airport is more than 90 minutes old. After a day it shows the age instead, such as **3d old**. The arrow for the wind is left out. Point at the report to see the whole METAR. A part that the report does not have shows as **wind n/a** or **alt n/a**.
 
 **What to do:** Click the windsock for the METAR and TAF from the Aviation Weather Center.
 

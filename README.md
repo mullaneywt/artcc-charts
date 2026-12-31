@@ -71,6 +71,7 @@ flying or air traffic control.
 - **Enroute chart.** Click the map icon beside the windsock, or press **M**, to see where the airport is on the IFR
   low enroute chart, in a tab of its own. If you chose IFR high last time, it opens that one.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
+  The small arrow points where the wind blows, with north up. It is left out when the wind is calm or variable, or the report is old.
   The site asks again every ten minutes. A report over 90 minutes old is marked as old.
 - **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
   or name, and shows a photo, its engines, CWT category, approach category, size and more. **Wake separation (CWT)**
