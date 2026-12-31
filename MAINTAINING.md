@@ -83,6 +83,7 @@ the names of the charts.
 
 When a source is added or changed, update this list, the shorter ones in `README.md` and
 `templates/about.html`, and the Privacy paragraph on the About page if browsers contact it.
+That paragraph is also in offline copies, with another start.
 
 ## Try a change
 
