@@ -74,14 +74,16 @@ class HostileTest(PageTest):
                 "menu-centers": [text, "ZDV"], "default-approaches": [text], "approaches.DEN": [text],
                 "runways-off.DEN": {"off": [text], "expires": in_ms(hours=5)},
                 "session.ZDV": {"positions": ["ZDV", text, f"{text}_TWR"], "expires": in_ms(hours=5)},
-                "inbound-airports.ZDV": {"counts": {"DEN": text, text: [1, 1]}, "airports": {"DEN": text}, "time": in_ms()},
-                "opened-airports.ZDV": {"DEN": text, text: in_ms()},
+                "inbound-airports.ZDV": {"asked": in_ms(), "checked": in_ms(), "airports": {
+                    "DEN": {"count": 1, "departing": 1, "filed": {"star": {text: 1, "AALLE4": text}, "dp": text}},
+                    "COS": {"count": text, "filed": text}, text: {"count": 1}}},
+                "opened-airports.ZDV": [{"airport": text, "left": in_ms()}, {"airport": "DEN", "left": text}, text],
             }
-            plain = ("codes.ZDV", "map-layer", "dark-charts", "center", "flyer", "expired-closed", "colors", "inbound", "clock", "weather")
+            plain = ("codes.ZDV", "map-layer", "dark-charts", "center", "flyer", "expired-closed", "colors", "clock", "weather")
             for what, saved in (("in the right shape", {name: json.dumps(value) for name, value in values.items()}),
                                 ("by itself", {name: text for name in values}), ("as JSON", {name: json.dumps(text) for name in values})):
                 with self.subTest(text=text, what=what):
-                    self.save({f"artcc.{name}": value for name, value in {**saved, **dict.fromkeys(plain, text)}.items()})
+                    self.save({f"artcc.{name}": value for name, value in {**saved, **dict.fromkeys(plain, text), "inbound": "both"}.items()})
                     self.open("ZDV.html#DEN")
                     self.assertEqual(len(self.texts("#charts h2")), 6)
                     self.check("the page of ZDV")
