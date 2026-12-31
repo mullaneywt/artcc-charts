@@ -1073,8 +1073,11 @@
       viewer.append(charts);
       keptCharts = [];
     }
-    // "navpanes=0" leaves out the list of pages at the side, in Chrome and Edge.
-    const shown = chartBoxFor(`${url}${url.includes("#") ? "&" : "#"}navpanes=0`, chartTitle());
+    // "navpanes=0" leaves out the list of pages at the side, in Chrome and Edge. "Fit" opens the PDF with the
+    // whole page in view: Chrome and Edge read it from "view", and Firefox from "zoom". An address that already
+    // names a bookmark goes to that place in a long PDF instead, as before (see `bookmark`).
+    const options = url.includes("#") ? "&navpanes=0" : "#navpanes=0&view=Fit&zoom=Fit";
+    const shown = chartBoxFor(url + options, chartTitle());
     if (!shown.box.isConnected) charts.append(shown.box);
     showChartBox(shown);
     drawDarkChart();
