@@ -71,7 +71,7 @@ flying or air traffic control.
 - **Enroute chart.** Click the map icon beside the windsock, or press **M**, to see where the airport is on the IFR
   low enroute chart, in a tab of its own. If you chose IFR high last time, it opens that one.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
-  The site asks again every five minutes. A report over 90 minutes old is marked as old.
+  The site asks again every ten minutes. A report over 90 minutes old is marked as old.
 - **Full screen on a tablet.** Tap the button with four corners beside the wrench to hide the browser's bars. Tap it
   again to bring them back. Opening another center ends full screen.
 - **Rotate a chart on a tablet.** Tap **Rotate** above an open chart to turn it to the right, such as a chart printed
