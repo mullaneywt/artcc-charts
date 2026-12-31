@@ -83,7 +83,7 @@ class BoundariesTest(unittest.TestCase):
         render.write_site(data, self.folder / "site")
         line = (self.folder / "site" / "data" / "map.js").read_text(encoding="utf-8").splitlines()[3]
         places = json.loads(line.removeprefix("window.AIRPORT_PLACES=").rstrip(";"))
-        self.assertIn(["DEN", "KDEN", "DENVER INTL", *PLACES["DEN"], "ZDV"], places)
+        self.assertIn(["DEN", "KDEN", "DENVER INTL", *PLACES["DEN"], "ZDV", "DENVER, CO"], places)
 
     def test_site_is_built_without_boundaries(self):
         """A missing or changed file only leaves a note, because the charts do not depend on it."""

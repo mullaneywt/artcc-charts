@@ -267,13 +267,16 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 /* The windsock and the map icon beside the airport name. Drawn like the wheel further down. */
 #weather, #map-link { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
 #weather:hover, #map-link:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
-/* The windsock and the map icon with the time, wind and altimeter after it, on one line unless the list is very narrow. */
-#weather-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
+/* The windsock and the map icon, with the time, wind and altimeter at the right edge, or left of the pin at an ECHO airport.
+   All on one line unless the list is very narrow. */
+#weather-line { display: flex; flex: auto; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
 #weather-line:not(:has(> :not([hidden]))) { display: none; }
-#wind { font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
+#wind { margin-left: auto; text-align: right; font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
 #wind > * { white-space: nowrap; }
 #wind small { font-size: inherit; color: var(--muted); }
 #wind small.old { color: var(--warn); }
+/* The arrow in front of the wind, no taller than the text. app.js turns it. */
+.wind-arrow svg { width: calc(12px + var(--step)); height: calc(12px + var(--step)); margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 #weather svg, #map-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 #heading { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */

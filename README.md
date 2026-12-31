@@ -70,7 +70,8 @@ flying or air traffic control.
   [Aviation Weather Center](https://aviationweather.gov/). Charts stay clickable while it is open.
 - **Enroute chart.** Click the map icon beside the windsock, or press **M**, to see where the airport is on the IFR
   low enroute chart, in a tab of its own. If you chose IFR high last time, it opens that one.
-- **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
+- **Wind and altimeter.** They are at the right edge of the windsock's line, with the time of the report, from VATSIM's METARs.
+  The small arrow points where the wind blows, with north up. It is left out when the wind is calm or variable, or the report is old.
   The site asks again every ten minutes. A report over 90 minutes old is marked as old.
 - **Full screen on a tablet.** Tap the button with four corners beside the wrench to hide the browser's bars. Tap it
   again to bring them back. Opening another center ends full screen.
@@ -111,8 +112,8 @@ A few more things:
   <https://artcc-charts.com/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
-- The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, or a fix by
-  its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
+- The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, a fix by
+  its code, or an airport by its code, name or city, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
   chart. Add one to the address to open with it, such as `map.html#BAYLR`, or
   `map.html#DEN/airport` for an airport. The wrench's menu
   has it too.

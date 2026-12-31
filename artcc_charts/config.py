@@ -112,7 +112,9 @@ FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/service
 #   1. Our own code. Visitors' browsers save it, so do not rename one.
 #   2. The name on the button.
 #   3. The address of its pictures (tiles). The browser fills in z (zoom), y and x.
-#   4. The smallest and the largest zoom that it has pictures for.
+#   4. The smallest and the largest zoom to show it at. The largest is the last one that it has pictures for. The
+#      smallest of IFR high is not the first, 5, because the FAA's pictures for 5 and 6 leave out the middle of the
+#      country. At 6 the map shows those for 7 (see "finer" in static/map.js), which are complete.
 #   5. The zoom that the map starts at. One less shows twice as many miles. On a normal window, 8 is about
 #      350 miles wide, and 9 about 170. After that, the map stays at the zoom the visitor picked.
 #   6. Whose map it is, and a page about it. This must stay visible on the map.
@@ -127,7 +129,7 @@ MAP_LAYERS = [
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"),
     ("low", "IFR low", FAA_TILES + "IFR_AreaLow/MapServer/tile/{z}/{y}/{x}", 7, 12, 9,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
-    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 5, 9, 8,
+    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 6, 9, 8,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
 ]
 

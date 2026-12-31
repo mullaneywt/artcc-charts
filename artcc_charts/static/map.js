@@ -2,15 +2,15 @@
 // The VOR and fix map. The page is templates/map.html, and its looks are under "VOR and fix map" in style.css.
 //
 // Leaflet (leaflet.js, not our own code) draws the map: https://leafletjs.com/reference.html
-// shared.js has make, store, announce and linkText.
+// shared.js has make, store, announce, linkText, plainText and shortenWords.
 //
 // THE DATA is in data/map.js, written by render.py, with the parts read by position:
 //   MAP_LAYERS   the maps, as in config.py: [code, name, address, smallest zoom, largest zoom, zoom to start at, credit, page about it]
 //   NAVAIDS      VORs and the like: [code, type, name, signal, latitude, longitude, place, center, shut down]
 //   FIXES        [code, latitude, longitude, center]
-//   AIRPORT_PLACES   [code, ICAO code or "", name, latitude, longitude, center]
-// Navaids and fixes cover the whole country, also on a site for one center. The airports are those of the site. They
-// are not in the search. The map icon beside an airport's name opens them, with an address like map.html#DEN/airport.
+//   AIRPORT_PLACES   [code, ICAO code or "", name, latitude, longitude, center, city and state]
+// Navaids and fixes cover the whole country, also on a site for one center. The airports are those of the site.
+// The map icon beside an airport's name on the chart pages opens an address like map.html#DEN/airport.
 (() => {
   const byId = (id) => document.getElementById(id);
   const LAYER_KEY = `${STORAGE_PREFIX}map-layer`; // the map chosen last
@@ -27,8 +27,8 @@
     ({ id, type, name, signal, at: [latitude, longitude], place, center, shut }));
   const fixes = (window.FIXES ?? []).map(([id, latitude, longitude, center]) =>
     ({ id, type: "Fix", name: "", at: [latitude, longitude], center }));
-  const airports = (window.AIRPORT_PLACES ?? []).map(([id, icao, name, latitude, longitude, center]) =>
-    ({ id, type: "Airport", name, place: icao, at: [latitude, longitude], center }));
+  const airports = (window.AIRPORT_PLACES ?? []).map(([id, icao, name, latitude, longitude, center, place]) =>
+    ({ id, icao, type: "Airport", name, place, at: [latitude, longitude], center }));
 
   // ---- The map and its layers ----
   // OpenStreetMap refuses a page opened from a folder, because it cannot see which site asks.
@@ -37,7 +37,7 @@
   const findLayer = (code) => layers.find((layer) => layer.code === code);
   let layer = findLayer(store.get(LAYER_KEY)) ?? findLayer(DEFAULT_LAYER);
   let tiles; // the pictures on the map now
-  let shown; // the VOR or fix on the map, if any
+  let shown; // the VOR, fix or airport on the map, if any
 
   const map = L.map("map", { zoomControl: false });
   L.control.zoom({ position: "topright" }).addTo(map);
@@ -130,7 +130,7 @@
     byId("layers").append(label);
   }
 
-  // ---- One VOR or fix ----
+  // ---- One VOR, fix or airport ----
   // 39.9130 becomes N39 54.78, as in flight plans and on charts.
   function degrees(value, positive, negative, digits) {
     const minutes = Math.round(Math.abs(value) * 6000) / 100;
@@ -139,8 +139,10 @@
   const placeText = ({ at: [latitude, longitude] }) => `${degrees(latitude, "N", "S", 2)} ${degrees(longitude, "E", "W", 3)}`;
   // Fixes have codes of their own. Some navaids share one, and then the link has the name too: #AA/kenie. A few even
   // share both, such as the NDB and the TACAN at Lakehurst, NJ. Then it also has the type: #NEL/lakehurst/ndb.
+  // An airport has the word airport: #DEN/airport. Most share their code with a VOR nearby.
   const sameCode = (point) => [...navaids, ...fixes].filter(({ id }) => id === point.id);
   function linkOf(point) {
+    if (point.type === "Airport") return `#${point.id}/airport`;
     const others = sameCode(point).filter((other) => other !== point);
     if (!point.name || !others.length) return `#${point.id}`;
     const isShared = others.some(({ name }) => linkText(name) === linkText(point.name));
@@ -158,11 +160,11 @@
       .setLatLng(point.at).setContent(make("b", "", point.id)).addTo(marks);
     map.setView(point.at, map.getZoom(), { animate: false }); // the zoom stays as the visitor left it
 
-    const facts = [point.type, point.signal, point.place, point.center, placeText(point)].filter(Boolean).join(" · ");
+    const facts = [point.type, point.icao, point.signal, point.place, point.center, placeText(point)].filter(Boolean).join(" · ");
     byId("found").replaceChildren(make("b", "", point.id), make("span", "", [point.name, facts].filter(Boolean).join(" · ")));
     if (point.shut) byId("found").append(make("span", "shut", "Shut down"));
     // The others with this code, to switch to.
-    const others = sameCode(point).filter((other) => other !== point);
+    const others = [...sameCode(point), ...airports.filter(({ id }) => id === point.id)].filter((other) => other !== point);
     if (others.length) byId("found").append(make("span", "also", `Also ${point.id}:`), ...others.map((other) => {
       const button = make("button", "text-button", [other.name, other.type, other.place].filter(Boolean).join(", "));
       button.onclick = () => open(other);
@@ -173,11 +175,14 @@
   const pageTitle = document.title;
 
   // Shows a point and puts it in the address, so that Back works and the address can be shared.
+  // "keepMap" goes with the address, also for Back and Reload: an airport found here stays on the map that is chosen,
+  // while one that the chart pages ask for opens on the enroute chart.
   function open(point) {
-    if (location.hash === linkOf(point)) show(point); else location.hash = linkOf(point); // the second runs openAddress
+    history[location.hash === linkOf(point) ? "replaceState" : "pushState"]({ keepMap: true }, "", linkOf(point));
+    show(point);
   }
 
-  // Airports open on an enroute chart: IFR low, or IFR high if that was the last one chosen. Another map chosen
+  // Airports open from the chart pages on an enroute chart: IFR low, or IFR high if that was the last one chosen. Another map chosen
   // earlier stays saved for the next visit.
   function useEnrouteChart() {
     if (ENROUTE_LAYERS.includes(layer.code)) return;
@@ -187,47 +192,60 @@
     map.setZoom(next.zoom, { animate: false });
   }
 
-  // Shows what the address asks for: map.html#BJC, or map.html#DEN/airport. True if it asks for something.
+  // Shows what the address asks for: map.html#BJC, or map.html#DEN/airport.
+  // KDEN works for DEN, and an airport without a VOR of its code needs only that: map.html#APA. True if it asks for something.
   function openAddress() {
     let wanted;
     try { wanted = decodeURIComponent(location.hash.slice(1)); } catch { return false; }
     const [code, name, type] = wanted.split("/");
     if (!code) return false;
+    const hasCode = ({ id, icao }) => [id, icao].includes(code.toUpperCase());
     const isAirport = name === "airport";
-    const found = (isAirport ? airports : [...navaids, ...fixes]).filter(({ id }) => id === code.toUpperCase());
+    const points = isAirport ? [] : [...navaids, ...fixes].filter(hasCode);
+    const found = points.length ? points : airports.filter(hasCode);
     const named = found.filter((one) => name && linkText(one.name) === name);
     const point = named.find((one) => linkText(one.type) === type) ?? named[0] ?? found[0];
     if (!point) {
       shown = undefined;
       marks.clearLayers();
       document.title = pageTitle;
-      byId("found").replaceChildren(make("span", "", `There is no ${isAirport ? "airport" : "VOR or fix"} ${code.slice(0, 20)} in this cycle.`));
+      byId("found").replaceChildren(make("span", "", `There is no ${isAirport ? "airport" : "VOR, fix or airport"} ${code.slice(0, 20)} in this cycle.`));
       return false;
     }
     show(point);
-    if (isAirport) useEnrouteChart();
+    if (point.type === "Airport" && !history.state?.keepMap) useEnrouteChart();
     return true;
   }
 
   // ---- Search ----
   const input = byId("search");
   const results = byId("results");
-  const plain = (text) => text.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
   results.setAttribute("role", "listbox");
   results.setAttribute("aria-label", "Search results");
   for (const [name, value] of Object.entries({ role: "combobox", "aria-controls": "results", "aria-autocomplete": "list", "aria-expanded": "false" })) {
     input.setAttribute(name, value);
   }
 
-  // The points that match, best first: whole codes, starts of navaid codes, of their names, of fixes, and
-  // then names with the words anywhere in them.
+  // The names of the airports as they are compared, worked out once here and not at every key press.
+  const airportWords = airports.map(({ name, place }) => [name, place].map((text) => shortenWords(plainText(text))));
+
+  // The points that match, best first: whole codes, starts of the codes of navaids and airports, of their names, of
+  // fixes, and then names with the words anywhere in them. An airport is also found by its city. Of equal matches,
+  // navaids come before airports.
   function find(query) {
     const ranked = [[], [], [], [], []];
     for (const one of navaids) {
-      const name = plain(one.name);
+      const name = plainText(one.name);
       const rank = one.id === query ? 0 : one.id.startsWith(query) ? 1 : name.startsWith(query) ? 2 : name.includes(query) ? 4 : -1;
       if (rank >= 0) ranked[rank].push(one);
     }
+    const words = shortenWords(query);
+    airports.forEach((one, index) => {
+      const codes = [one.id, one.icao], names = airportWords[index];
+      const rank = codes.includes(query) ? 0 : codes.some((code) => code.startsWith(query)) ? 1
+        : names.some((name) => name.startsWith(words)) ? 2 : names.some((name) => name.includes(words)) ? 4 : -1;
+      if (rank >= 0) ranked[rank].push(one);
+    });
     for (const one of fixes) {
       if (one.id.startsWith(query)) ranked[one.id === query ? 0 : 3].push(one);
     }
@@ -250,14 +268,14 @@
   }
 
   input.oninput = () => {
-    const query = plain(input.value);
+    const query = plainText(input.value);
     if (!query) { hide(); return; }
     const links = find(query).map((point, index) => {
       const link = make("a");
       link.href = linkOf(point);
       link.id = `result-${index}`;
       link.setAttribute("role", "option");
-      link.append(make("b", "", point.id), ` ${point.name} `, make("small", "", [point.type, point.signal, point.place, point.center].filter(Boolean).join(" · ")));
+      link.append(make("b", "", point.id), ` ${point.name} `, make("small", "", [point.type, point.icao, point.signal, point.place, point.center].filter(Boolean).join(" · ")));
       link.onclick = (event) => {
         event.preventDefault();
         input.value = "";
@@ -271,7 +289,10 @@
     input.setAttribute("aria-expanded", "true");
     if (links.length) select(links[0]);
     else {
-      const nothing = navaids.length || fixes.length ? "No VOR or fix matches." : "The list of VORs and fixes is missing from this update of the site.";
+      // A site for one center has only the airports of that center, but every VOR and fix.
+      const [only, ...more] = Object.keys(SITE.centers);
+      const nothing = navaids.length || fixes.length || airports.length ? `No VOR, fix or airport matches.${more.length ? "" : ` This site has only the airports in ${only}.`}`
+        : "The list of VORs, fixes and airports is missing from this update of the site.";
       results.append(make("p", "", nothing));
       input.removeAttribute("aria-activedescendant");
       announce(nothing);
@@ -309,7 +330,7 @@
   // another map chosen. So that page also says what it asked for. See "Enroute map" in app.js.
   // Firefox refuses the channel where the visitor has blocked cookies.
   try {
-    new BroadcastChannel(`${STORAGE_PREFIX}map`).onmessage = ({ data }) => { if (data === location.hash) openAddress(); };
+    new BroadcastChannel(`${STORAGE_PREFIX}map`).onmessage = ({ data }) => { if (data === location.hash) { history.replaceState(null, ""); openAddress(); } };
   } catch {}
   if (!shown) input.focus();
 })();

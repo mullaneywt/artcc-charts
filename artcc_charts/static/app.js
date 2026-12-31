@@ -642,7 +642,7 @@
     if (byId("weather-window").open) fillWeather();
   }
 
-  // The wind and altimeter beside the windsock, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
+  // The wind and altimeter on the windsock's line, at the right edge, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
   // service, so they are what VATSIM's pilots and controllers get, and that service lets other websites read it.
   // "reports" holds the last one of each airport: { asked, metar }, where metar is empty if there is none.
   // How often to ask again while an airport is open: every 10 minutes, as README.md says. VATSIM lets the browser keep
@@ -711,6 +711,19 @@
       age: time && rightNow() - reportTime(time),
     };
   }
+  // Points up, and is turned with a style: to where the wind blows here, and to where aircraft land in the session window.
+  const ARROW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2M3 7l5-5 5 5"/></svg>';
+  // A small arrow that points where the wind blows, with north at the top: 34005KT points down and a little to the
+  // right. Both a METAR's wind and the arrows of the session window go by true north, so the two can be compared.
+  // None for a calm or variable wind, which has no direction. Screen readers skip it, because the text says the same.
+  function makeWindArrow(wind = "") {
+    const from = parseInt(wind.slice(0, 3), 10); // not a number for VRB
+    if (!(from >= 1 && from <= 360) || !parseInt(wind.slice(3), 10)) return [];
+    const arrow = make("span", "wind-arrow");
+    arrow.innerHTML = ARROW_ICON;
+    arrow.firstChild.style.transform = `rotate(${from + 180}deg)`;
+    return [arrow];
+  }
   // Shows the open airport's wind and altimeter, or nothing if there is no report.
   function drawWind() {
     const box = byId("wind");
@@ -722,9 +735,12 @@
     const days = Math.floor(age / (24 * 60 * 60 * 1000));
     const zulu = `${time.slice(1).map((part) => String(part).padStart(2, "0")).join("")}Z`;
     // In the order of a METAR, with spaces between, so that it can also be copied or wrap where there is no room.
+    // The arrow is inside the wind's part, so that they stay on one line. An old report gets none: that wind is gone.
+    const windPart = make("span", "", wind ?? "wind n/a");
+    if (!old) windPart.prepend(...makeWindArrow(wind));
     box.replaceChildren(make("small", old ? "old" : "", days >= 1 ? `${days}d old` : old ? `${zulu} old` : zulu),
-      " ", make("span", "", wind ?? "wind n/a"), " ", make("span", "", altimeter ?? "alt n/a"));
-    box.title = `From VATSIM${old ? ". This report is old" : ""}: ${metar}`;
+      " ", windPart, " ", make("span", "", altimeter ?? "alt n/a"));
+    box.title = `From VATSIM${old ? ". This report is old" : ""}: ${metar}${windPart.firstElementChild ? "\nThe arrow points where the wind blows, with north up" : ""}`;
   }
   // Keeps them current while the page is seen, and catches up when it is seen again.
   const refreshWind = () => { if (!document.hidden) drawWeather(); };
@@ -1724,7 +1740,6 @@
       : isSouth && parseInt(a, 10) === parseInt(b, 10) ? side(b) - side(a) : 0); // 0 leaves them by number
   });
   const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
-  const ARROW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2M3 7l5-5 5 5"/></svg>';
 
   // An airport's code in the color of its airspace, taken from its button in the rows at the top.
   const coloredCode = (airport) => make("b",
