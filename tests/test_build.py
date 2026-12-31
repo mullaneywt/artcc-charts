@@ -419,14 +419,14 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(fixes[2], parse.Fix("BAYLR", 39.5533, -105.6183, "ZDV"))
 
     def test_map_data_file(self):
-        """data/map.js has the maps, navaids and fixes, in the order that map.js reads them."""
+        """data/map.js has the maps and navaids, and data/fixes.js the fixes, in the order that map.js reads them."""
         data = load(sample.write(self.folder))
         files = sample.write(self.folder)
         cli.read_map_points(data, files["navaids"], files["fixes"])
         render.write_site(data, self.folder / "site")
         text = (self.folder / "site" / "data" / "map.js").read_text()
         self.assertIn('["DEN","VOR/DME","DENVER","117.9 CH 126X",39.8125,-104.6607,"DENVER, CO","ZDV",0]', text)
-        self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["AALLE",40.45,-103.75,"ZDV"],["BAYLR",39.5533,-105.6183,"ZDV"],', text)
+        self.assertIn('window.FIXES=[["AAALL",42.1202,-71.1418,"ZBW"],["AALLE",40.45,-103.75,"ZDV"],["BAYLR",39.5533,-105.6183,"ZDV"],', (self.folder / "site" / "data" / "fixes.js").read_text())
         self.assertIn('window.MAP_LAYERS=[["street","World",', text)
         self.assertIn("window.AIRPORT_PLACES=[];", text)  # the places come with the boundaries, which were not read
 

@@ -20,8 +20,9 @@ name: Update and publish charts
 on:
   schedule:
     # Minute, hour, then * for every day, month and weekday. Times are UTC.
-    # FAA cycles take effect at 0901Z. GitHub often starts a scheduled run hours late, and may skip
-    # it, so there is a try every hour. A late one from before 0901Z then still finds the new cycle.
+    # FAA cycles take effect at 0901Z, and new-cycle.yml starts this workflow then. The schedule is for
+    # when it did not. GitHub often starts a scheduled run hours late, and may skip it, so there is a
+    # try every hour. A late one from before 0901Z then still finds the new cycle.
     # A try that finds nothing new stops within about a minute. The first one each day asks the FAA
     # one question, whether its chart list changed. The others do not contact the FAA.
     - cron: "17 * * * *"
@@ -238,7 +239,7 @@ jobs:
       - name: Keep the schedules on
         continue-on-error: true  # the site is already up
         run: |
-          for workflow in publish.yml check-formats.yml; do
+          for workflow in publish.yml new-cycle.yml check-formats.yml codeql.yml; do
             gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
           done
         env:

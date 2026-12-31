@@ -7,7 +7,8 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
     data/aircraft.js          window.AIRCRAFT: every aircraft type, and AIRCRAFT_PHOTOS, for the tools
-    data/map.js               window.MAP_LAYERS, NAVAIDS, FIXES and AIRPORT_PLACES: for the VOR and fix map
+    data/map.js               window.MAP_LAYERS, NAVAIDS and AIRPORT_PLACES: for the VOR and fix map
+    data/fixes.js             window.FIXES: also for that map, which loads it once it shows, because it is large
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
@@ -258,9 +259,11 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
     _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft), ("window.AIRCRAFT_PHOTOS=", data.photos))
     written.add("data/aircraft.js")
-    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes),
+    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids),
             ("window.AIRPORT_PLACES=", airport_places))
     written.add("data/map.js")
+    _script(out / "data" / "fixes.js", ("window.FIXES=", fixes))
+    written.add("data/fixes.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is

@@ -4,14 +4,22 @@
 // Leaflet (leaflet.js, not our own code) draws the map: https://leafletjs.com/reference.html
 // shared.js has make, store, announce, linkText, plainText and shortenWords.
 //
-// THE DATA is in data/map.js, written by render.py, with the parts read by position:
+// THE DATA is in data/map.js and data/fixes.js, written by render.py, with the parts read by position:
 //   MAP_LAYERS   the maps, as in config.py: [code, name, address, smallest zoom, largest zoom, zoom to start at, credit, page about it]
 //   NAVAIDS      VORs and the like: [code, type, name, signal, latitude, longitude, place, center, shut down]
-//   FIXES        [code, latitude, longitude, center]
 //   AIRPORT_PLACES   [code, ICAO code or "", name, latitude, longitude, center, city and state]
+//   FIXES        [code, latitude, longitude, center]
+// The 70,000 fixes are in data/fixes.js, 850 kB, so that the map does not wait for them. See "The fixes".
 // Navaids and fixes cover the whole country, also on a site for one center. The airports are those of the site.
 // The map icon beside an airport's name on the chart pages opens an address like map.html#DEN/airport.
 (() => {
+  // The map icon opens this page in a tab that the chart page can use again, which "noopener" would prevent. Another page
+  // opened in this tab later must have no way back to the chart page, so a click on a link away from here drops it. Not
+  // sooner, because Safari would then open a new tab for each airport.
+  document.addEventListener("click", ({ target }) => {
+    const link = target.closest?.("a[href]");
+    if (link && !link.getAttribute("href").startsWith("#")) window.opener = null;
+  }, true);
   const byId = (id) => document.getElementById(id);
   const LAYER_KEY = `${STORAGE_PREFIX}map-layer`; // the map chosen last
   const DEFAULT_LAYER = "low";
@@ -20,13 +28,14 @@
   const DENVER = [39.81, -104.66]; // the same, if there is no data
   const MAX_RESULTS = 12; // lines in the list
   const FAA_TILES = "arcgis.com/tiles/"; // in the addresses of the FAA's charts
+  const FIXES_FAILED = "The list of fixes could not load. Reload the page to try again.";
+  const FIXES_WAIT_MS = 3000; // the fixes load once the pictures are there, or after this
   const EDITION_DAYS = 63; // the FAA replaces its sectionals and enroute charts every 56 days, give or take a few
 
   // Both kinds of point in one form. A fix has only a code, a place and a center.
   const navaids = (window.NAVAIDS ?? []).map(([id, type, name, signal, latitude, longitude, place, center, shut]) =>
     ({ id, type, name, signal, at: [latitude, longitude], place, center, shut }));
-  const fixes = (window.FIXES ?? []).map(([id, latitude, longitude, center]) =>
-    ({ id, type: "Fix", name: "", at: [latitude, longitude], center }));
+  let fixes = []; // filled by loadFixes
   const airports = (window.AIRPORT_PLACES ?? []).map(([id, icao, name, latitude, longitude, center, place]) =>
     ({ id, icao, type: "Airport", name, place, at: [latitude, longitude], center }));
 
@@ -192,6 +201,29 @@
     map.setZoom(next.zoom, { animate: false });
   }
 
+  // ---- The fixes ----
+  let fixesState = "waiting"; // then "here", or "failed" if the file could not be loaded
+  let openWhenFound = false; // Enter was pressed for something that may be a fix, before they were here
+  // Loads the fixes, once. After that, the search and the address are looked at again, if they had found nothing yet.
+  async function loadFixes() {
+    try {
+      await loadScript("data/fixes.js");
+      if (fixesState === "here") return;
+      fixes = (window.FIXES ?? []).map(([id, latitude, longitude, center]) =>
+        ({ id, type: "Fix", name: "", at: [latitude, longitude], center }));
+      fixesState = "here";
+    } catch { fixesState = "failed"; }
+    if (!shown && location.hash) openAddress();
+    if (!results.hidden && input.value) {
+      const enter = openWhenFound;
+      const chosen = results.querySelector(".selected")?.getAttribute("href");
+      input.oninput();
+      const again = [...results.querySelectorAll("a")].find((link) => link.getAttribute("href") === chosen);
+      if (again) select(again); // the highlight stays where it was
+      else if (enter) results.querySelector("a")?.click();
+    }
+  }
+
   // Shows what the address asks for: map.html#BJC, or map.html#DEN/airport.
   // KDEN works for DEN, and an airport without a VOR of its code needs only that: map.html#APA. True if it asks for something.
   function openAddress() {
@@ -209,7 +241,8 @@
       shown = undefined;
       marks.clearLayers();
       document.title = pageTitle;
-      byId("found").replaceChildren(make("span", "", `There is no ${isAirport ? "airport" : "VOR, fix or airport"} ${code.slice(0, 20)} in this cycle.`));
+      byId("found").replaceChildren(make("span", "", isAirport || fixesState === "here" ? `There is no ${isAirport ? "airport" : "VOR, fix or airport"} ${code.slice(0, 20)} in this cycle.`
+        : fixesState === "failed" ? FIXES_FAILED : `Looking for ${code.slice(0, 20)}…`));
       return false;
     }
     show(point);
@@ -268,8 +301,10 @@
   }
 
   input.oninput = () => {
+    openWhenFound = false; // typing on takes back an Enter that is still waiting
     const query = plainText(input.value);
     if (!query) { hide(); return; }
+    if (fixesState === "waiting") loadFixes(); // without waiting for the pictures any longer
     const links = find(query).map((point, index) => {
       const link = make("a");
       link.href = linkOf(point);
@@ -291,7 +326,7 @@
     else {
       // A site for one center has only the airports of that center, but every VOR and fix.
       const [only, ...more] = Object.keys(SITE.centers);
-      const nothing = navaids.length || fixes.length || airports.length ? `No VOR, fix or airport matches.${more.length ? "" : ` This site has only the airports in ${only}.`}`
+      const nothing = fixesState === "waiting" ? "Loading the list of fixes…" : fixesState === "failed" ? FIXES_FAILED : navaids.length || fixes.length || airports.length ? `No VOR, fix or airport matches.${more.length ? "" : ` This site has only the airports in ${only}.`}`
         : "The list of VORs, fixes and airports is missing from this update of the site.";
       results.append(make("p", "", nothing));
       input.removeAttribute("aria-activedescendant");
@@ -304,7 +339,10 @@
     const links = results.hidden ? [] : [...results.querySelectorAll("a")];
     const at = links.findIndex((link) => link.classList.contains("selected"));
     if (event.key === "Escape") { input.value = ""; hide(); }
-    else if (event.key === "Enter") { event.preventDefault(); links[at]?.click(); }
+    else if (event.key === "Enter") {
+      event.preventDefault();
+      if (links.length) links[at]?.click(); else openWhenFound = fixesState === "waiting";
+    }
     else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
       event.preventDefault();
       select(links[(at + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length]);
@@ -323,8 +361,14 @@
     return places.length ? [middle(0), middle(1)] : DENVER;
   }
   map.setView(home(), layer.zoom);
-  openAddress(); // before the pictures, so that none are loaded for a place that is left at once
-  showLayer(layer);
+  // Before the pictures, so that none are loaded for a place that is left at once. For the same reason, an address that
+  // is not a VOR or an airport, and so may be a fix, waits for the fixes.
+  const start = () => {
+    showLayer(layer);
+    tiles.once("load", loadFixes);
+    setTimeout(loadFixes, FIXES_WAIT_MS);
+  };
+  if (openAddress() || location.hash.length < 2) start(); else loadFixes().then(start);
   window.addEventListener("hashchange", openAddress);
   // The address does not change when an airport's page asks for the same airport again, after the map was moved or
   // another map chosen. So that page also says what it asked for. See "Enroute map" in app.js.

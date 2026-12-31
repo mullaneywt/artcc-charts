@@ -254,7 +254,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         centers = (summary or {}).get("centers", site.get("centers", {}))
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
-        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "data/map.js", "index.html", *OTHER_PAGES}
+        allowed = {"data/", "data/site.js", "data/airports.js", "data/aircraft.js", "data/map.js", "data/fixes.js", "index.html", *OTHER_PAGES}
         if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
