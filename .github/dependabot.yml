@@ -6,9 +6,10 @@
 # To stop the pull requests, delete this file.
 version: 2
 updates:
-  # Jinja and MarkupSafe in requirements.txt, and zizmor in .github/requirements.txt.
+  # Jinja and MarkupSafe in requirements.txt, and zizmor in .github/requirements.txt, and Playwright for the
+  # browser tests in tests/browser/requirements.txt.
   - package-ecosystem: pip
-    directories: [/, /.github]
+    directories: [/, /.github, /tests/browser]
     target-branch: dev
     schedule:
       interval: monthly

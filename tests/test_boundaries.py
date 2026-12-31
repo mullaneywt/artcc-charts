@@ -81,7 +81,7 @@ class BoundariesTest(unittest.TestCase):
         data = load(self.files)
         cli.read_areas(data, self.files["boundaries"], self.files["airports"])
         render.write_site(data, self.folder / "site")
-        line = (self.folder / "site" / "data" / "map.js").read_text(encoding="utf-8").splitlines()[3]
+        line = (self.folder / "site" / "data" / "map.js").read_text(encoding="utf-8").splitlines()[2]
         places = json.loads(line.removeprefix("window.AIRPORT_PLACES=").rstrip(";"))
         self.assertIn(["DEN", "KDEN", "DENVER INTL", *PLACES["DEN"], "ZDV", "DENVER, CO"], places)
 

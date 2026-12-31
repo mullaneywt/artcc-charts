@@ -1,0 +1,41 @@
+# Publishes a new FAA cycle soon after it takes effect at 0901Z, which is always on a Thursday.
+#
+# GitHub starts scheduled runs hours late and leaves many out: 14 of 96 ran in the last days of
+# December 2026, up to 11 hours apart. So this one starts trying the day before, and whichever try
+# does run waits until 0901Z. Then it starts publish.yml, which does all the work. The waiting is not
+# done there, because a change to the site would have to wait in line behind it.
+#
+# If no try starts in time, the hourly schedule of publish.yml still finds the new cycle, only later.
+# Like every schedule, it runs only from main.
+name: Wait for a new FAA cycle
+
+on:
+  schedule:
+    # Minute, hour, then * for every day and month, then the weekday. Wednesday 1717Z to Thursday 0817Z.
+    # In the three weeks out of four without a new cycle, a try stops within seconds.
+    - cron: "17 17-23 * * 3"
+    - cron: "17 0-8 * * 4"
+  workflow_dispatch:
+
+# One waits at a time. Another try stays in line behind it, and then finds that there is nothing to do.
+concurrency:
+  group: new-cycle
+
+permissions: {}
+
+jobs:
+  wait:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340  # GitHub stops every job after 360
+    permissions:
+      actions: write  # to start a workflow
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: bash .github/wait-for-cycle.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

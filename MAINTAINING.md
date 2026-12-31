@@ -34,7 +34,8 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `aircraft.csv` | Every aircraft type, for the tools. `artcc_charts/aircraft.py` reads it, and `update_aircraft.py` makes it from the FAA's files | CSV |
 | `aircraft-photos.csv` | The name of a photo on Wikimedia Commons for each common aircraft type | CSV |
 | `artcc_charts/check_formats.py`, `check_others.py` | What the FAA's files and the other sources must look like, checked every day. See "If a data source changes" | Python |
-| `tests/` | Tests of the Python code | Python |
+| `tests/` | Tests of the Python code, and in `test_limits.py` of how much a page may weigh | Python |
+| `tests/browser/` | Tests of the pages in real browsers: clicks, speed limits, and hostile text | Python |
 | `LICENSE` | The MIT License for our own code. "License" in README.md lists what it does not cover: add to it when you add someone else's code or pictures, and keep their license with them | Text |
 | `.github/` | Publishing, testing, security scans and failure reports on GitHub | YAML and shell |
 
@@ -97,10 +98,22 @@ That paragraph is also in offline copies, with another start.
    the ZDV version of the site. Leave out `--centers ZDV` to see the full one.
 6. Commit, and open a pull request against `dev`.
 
-The tests cover little of the browser code. Only `backup.js` has tests of its own, in `tests/backup_checks.js`,
-which need [Node.js](https://nodejs.org/) and are skipped without it. After changing JavaScript, HTML or CSS, click through a page
-yourself: open an airport and a chart, pin it, search, and reload. Press F12 and look
-at the Console tab, where a JavaScript error shows its file and line.
+`python -m unittest` covers little of the browser code. Only `backup.js` has tests there, in `tests/backup_checks.js`,
+which need [Node.js](https://nodejs.org/) and are skipped without it. The browser tests click through a small site with
+made-up charts, and fail if a page or a click takes far too long. GitHub runs them on every pull request, in Chromium,
+Firefox and WebKit (the engine of Safari). To run them yourself:
+
+    pip install -r tests/browser/requirements.txt
+    playwright install chromium
+    python -m tests.browser
+
+`python -m tests.browser chromium hostile` puts hostile text into links, searches, saved data, backups, the FAA's names
+and what VATSIM and Wikimedia answer. GitHub does not run it. Run it before each release, in all three browsers.
+
+If a page grows past its limit in `tests/test_limits.py`, look at what was added, and raise the limit if it is worth it.
+
+After changing JavaScript, HTML or CSS, still click through a page yourself: open an airport and a chart, pin it,
+search, and reload. Press F12 and look at the Console tab, where a JavaScript error shows its file and line.
 
 ## Branches and sites
 
@@ -127,7 +140,7 @@ To make a change, branch from `dev` and open a pull request against `dev`. Do no
 1. Bring `main` into `dev`, so that the release holds only new work. Open a
    [pull request from `main` to `dev`](https://github.com/mullaneywt/artcc-charts/compare/dev...main),
    and merge it with **Create a merge commit**. Skip this if GitHub says there is nothing to compare.
-2. Try the changes on the dev copy.
+2. Try the changes on the dev copy, and run the hostile text tests (see "Try a change") in all three browsers.
 3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
    and list what changes for visitors.
 4. The site's owner approves it, and it is merged with **Create a merge commit**. Squashing
@@ -189,7 +202,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | Use another FAA file, column or pattern in a chart name | Also add it to `artcc_charts/check_formats.py`, so that a change to it is noticed |
 | Use another website or publication as a source | Also add it to `SOURCES` in `artcc_charts/check_others.py`, and to the three lists of sources: "Where the data comes from" above, `README.md` and `templates/about.html` |
 | The address of the site | `SITE_URL` in `config.py`. Read "The move to artcc-charts.com" first, because visitors' saved data stays behind |
-| When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
+| When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml`, and in `new-cycle.yml` for the hours before one |
 | Which languages are scanned for security flaws, and when | `.github/workflows/codeql.yml` |
 
 Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
@@ -482,6 +495,12 @@ late. On December 23, 2026, two runs started 5 to 7 hours after their time. A tr
 new stops within about a minute and publishes nothing. The first one each day (by UTC date) also
 asks the FAA whether it changed the chart list since the site was built, and updates the site if it
 did. The others contact only our own site. If the FAA does not answer, that waits for the next day.
+
+**Wait for a new FAA cycle** (`new-cycle.yml`) makes a new cycle appear on time in spite of that. It tries every
+hour from the Wednesday afternoon before a Thursday, and the first try that GitHub does start waits until 0901Z and then
+starts the publishing. It looks as if it hangs for hours on that night, which is meant to be. In weeks without a new cycle
+it stops within seconds. If it fails or never starts, the hourly check above still finds the new cycle.
+
 To see only the other runs, filter the list under Actions by event. To publish a new cycle without
 waiting, open Actions, choose **Update and publish charts**, then **Run workflow** on `main`.
 
