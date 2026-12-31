@@ -642,7 +642,7 @@
     if (byId("weather-window").open) fillWeather();
   }
 
-  // The wind and altimeter beside the windsock, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
+  // The wind and altimeter on the windsock's line, at the right edge, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
   // service, so they are what VATSIM's pilots and controllers get, and that service lets other websites read it.
   // "reports" holds the last one of each airport: { asked, metar }, where metar is empty if there is none.
   // How often to ask again while an airport is open: every 10 minutes, as README.md says. VATSIM lets the browser keep
