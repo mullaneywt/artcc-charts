@@ -239,7 +239,7 @@ jobs:
       - name: Keep the schedules on
         continue-on-error: true  # the site is already up
         run: |
-          for workflow in publish.yml check-formats.yml; do
+          for workflow in publish.yml new-cycle.yml check-formats.yml codeql.yml; do
             gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
           done
         env:

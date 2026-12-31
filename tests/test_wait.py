@@ -1,6 +1,7 @@
 """The wait for a new cycle, .github/wait-for-cycle.sh, with stand-ins for sleep, gh and the time that is left."""
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -48,6 +49,13 @@ class WaitTest(unittest.TestCase):
     def test_reads_the_time_left(self):
         """With the real clock and cycle.py, it works out how long the cycle still lasts."""
         self.assertIn(len(self.run_script(None)), (0, 2))
+
+    def test_every_schedule_is_kept_on(self):
+        """GitHub pauses schedules after 60 days without activity. Publishing a cycle switches every one of them on again."""
+        folder = ROOT / ".github" / "workflows"
+        scheduled = {file.name for file in folder.glob("*.yml") if re.search(r"^  schedule:", file.read_text(encoding="utf-8"), re.M)}
+        kept = re.search(r"for workflow in (.+); do", (folder / "publish.yml").read_text(encoding="utf-8"))
+        self.assertEqual(set(kept[1].split()), scheduled)
 
 
 if __name__ == "__main__":
