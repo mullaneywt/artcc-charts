@@ -95,6 +95,15 @@ const setUpBackups = (choices, kinds) => {
       (/^[A-Z0-9]{2,5}\/[a-z]{2,5}\/[a-z0-9-]{1,200}$/.test(chart) && Number.isInteger(page) && page >= 2 && page <= 99) || note.bad());
     return kept.length ? Object.fromEntries(kept) : undefined;
   };
+  // The charts turned with the "Rotate" button, by file name: { "09077SSKII_C.PDF": 90 }. The name as in PDF_NAME in parse.py.
+  const turned = (value, note) => {
+    if (!isObject(value)) return note.bad();
+    const entries = Object.entries(value);
+    if (entries.length > MAX_ENTRIES) note.bad();
+    const kept = entries.slice(-MAX_ENTRIES).filter(([file, degrees]) =>
+      (/^[A-Za-z0-9_-][\w.-]{0,195}\.pdf$/i.test(file) && [90, 180, 270].includes(degrees)) || note.bad());
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  };
   // The runways switched off at an airport. For a few hours in December 2026 this was a list without a time, which has run out.
   const runwaysOff = (value, note) => Array.isArray(value) ? undefined : parts({ off: list(runway), expires: expiry })(value, note);
 
@@ -106,6 +115,7 @@ const setUpBackups = (choices, kinds) => {
     "echo.": { end: center, json: true, check: list(airport) },
     "echo-pins.": { end: center, json: true, check: list(parts({ airport, expires: pinExpiry })) },
     pages: { json: true, check: pages },
+    turned: { json: true, check: turned },
     "codes.": { end: center, check: oneOf(["faa", "icao"]) },
     "menu-centers": { json: true, check: list(center) },
     "default-approaches": { json: true, check: list(kind, true) },

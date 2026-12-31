@@ -397,6 +397,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #tools-button { display: grid; place-items: center; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); border: 1px solid var(--line); background: var(--page); }
 #tools-button:hover, #tools-button[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
 #tools-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+/* The full screen button has the look of the wrench beside it, and its icon turns inward while it is on. */
+#full-screen { display: grid; place-items: center; flex: none; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); margin-left: 8px; border: 1px solid var(--line); background: var(--page); }
+#full-screen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#full-screen[aria-pressed="true"] .enter, #full-screen[aria-pressed="false"] .leave { display: none; }
 #tools-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 250px; border: 1px solid var(--line); background: var(--panel-background); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow)); }
 #tools-menu > * { display: block; width: 100%; padding: 6px 12px; color: var(--text); text-decoration: none; }
 #tools-menu > :is(:hover, :focus) { background: var(--page); }
@@ -542,12 +546,14 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #viewer .title { display: flex; align-items: center; gap: 6px 12px; padding: 5px 12px; font-size: calc(14px + var(--step)); color: var(--bright); border-bottom: 1px solid var(--line); }
 #viewer .title small { color: var(--muted); }
 #viewer .page-label { color: var(--text); margin-right: -6px; }
+#viewer .title .pages { flex: none; }
 #viewer .title .pages a { padding: 0 9px; }
-/* The "Dark chart" button and the "Open at FAA" link, at the right end. */
-#dark-chart-button { margin-left: auto; padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
-#dark-chart-button:hover { color: var(--bright); }
+/* The "Dark chart" and "Rotate" buttons and the "Open at FAA" link, at the right end. */
+#dark-chart-button { margin-left: auto; }
+#dark-chart-button, #turn-button { padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
+#dark-chart-button:hover, #turn-button:hover { color: var(--bright); }
 #dark-chart-button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
-#dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#dark-chart-button[hidden] ~ .at-faa { margin-left: auto; }
 #viewer .title.missing .at-faa { margin-left: auto; }
 #viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
@@ -563,6 +569,13 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .pdf object p { color: #111827; padding: 16px; }
 /* The same dark text, underlined, because the link color of the dark design is too pale on white. */
 .pdf object p a { color: inherit; text-decoration: underline; }
+/* A chart turned with the "Rotate" button: the whole PDF viewer is turned, with its toolbar, if it has one. On its side,
+   the viewer's width and height trade places. */
+.pdf[data-turned] { container-type: size; overflow: hidden; --turn: 180deg; --wide: 100cqw; --high: 100cqh; }
+.pdf[data-turned="90"] { --turn: 90deg; }
+.pdf[data-turned="270"] { --turn: 270deg; }
+.pdf:is([data-turned="90"], [data-turned="270"]) { --wide: 100cqh; --high: 100cqw; }
+.pdf[data-turned] object { position: absolute; left: 50%; top: 50%; width: var(--wide); height: var(--high); transform: translate(-50%, -50%) rotate(var(--turn)); }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
    it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
    Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.
@@ -576,6 +589,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 /* The toolbar is 56px high. The last 12px are plain gray, which lets the filter find the thin gap below it. */
 .dark-chart[data-browser="chrome"] .pdf::after { top: 44px; backdrop-filter: url("#dark-chart"); }
 .dark-chart[data-browser="edge"] .pdf::after { top: 41px; backdrop-filter: url("#dark-chart"); }
+/* On a turned chart, that toolbar is at the right, the bottom or the left. */
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="90"]::after { inset: 0 44px 0 0; }
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="180"]::after { inset: 0 0 44px; }
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="270"]::after { inset: 0 0 0 44px; }
 .dark-chart[data-browser="firefox"] .pdf::after { content: none; }
 .dark-chart[data-browser="firefox"] .pdf object { background: #fff; color-scheme: light; filter: invert(0.91) hue-rotate(180deg); }
 
@@ -787,7 +804,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
   #clock { padding-left: 4px; }
   #list { width: 100%; }
-  #viewer, #weather-window { display: none !important; }
+  /* No full screen here: the row has no room, and a chart opens in its own tab, which would end it. */
+  #viewer, #weather-window, #full-screen { display: none !important; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }

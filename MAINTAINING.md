@@ -255,6 +255,7 @@ open center.
 | `artcc.map-layer` | The map chosen last on the VOR and fix map: a code from `MAP_LAYERS` in `config.py`, such as `low` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |
+| `artcc.turned` | Charts turned with the "Rotate" button, by file name, and by how many degrees: 90, 180 or 270. The 1,000 turned last are kept |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened. The first page ignores one that this site does not have |
 | `artcc.flyer` | Which flyer was hidden with "Don't show again": a code for its pictures (`_flyer_code` in `render.py`). When the flyer changes, it shows again. Older versions saved `hidden`, which counts as an older flyer |

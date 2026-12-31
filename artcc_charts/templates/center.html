@@ -38,6 +38,10 @@
     {# Opens the window at the end of this page. app.js writes its text, which names the session while one runs. #}
     <button id="session-button" aria-haspopup="dialog">Set up session</button>
 {% include "tools.html" %}
+    {# Hides the browser's own bars. Only on touch screens, where app.js shows it. #}
+    <button id="full-screen" title="Full screen" aria-label="Full screen" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="leave" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+    </button>
 {% include "clock.html" %}
   </div>
   <nav class="bar" aria-label="Airports">
