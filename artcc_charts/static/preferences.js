@@ -24,7 +24,7 @@
     order: { key: `${STORAGE_PREFIX}center-order`, fallback: "code" },
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },
-    inbound: { key: `${STORAGE_PREFIX}inbound`, fallback: "off" }, // off, because on makes the browser ask VATSIM
+    inbound: { key: `${STORAGE_PREFIX}inbound`, fallback: "off" }, // off, because the others make the browser ask VATSIM. "on" is Arrival
     "hide-quiet": { key: `${STORAGE_PREFIX}hide-quiet`, fallback: "off" },
   };
   // byId("saved") is short for document.getElementById("saved").
@@ -135,9 +135,9 @@
       input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); allowHideQuiet(); byId("clear-done").textContent = ""; };
     });
   }
-  // Airports without inbound aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
+  // Airports without aircraft can only be hidden while those are looked up. The choice stays saved meanwhile.
   function allowHideQuiet() {
-    const isOff = [...document.getElementsByName("inbound")].find((input) => input.checked)?.value !== "on";
+    const isOff = [...document.getElementsByName("inbound")].find((input) => input.checked)?.value === "off";
     document.getElementsByName("hide-quiet").forEach((input) => { input.disabled = isOff; });
   }
   // "Use the default for every center" forgets those choices.

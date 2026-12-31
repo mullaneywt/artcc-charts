@@ -31,9 +31,9 @@ The site could not get the time from its web server, so the Zulu clock shows you
 
 <img src="docs/warnings/old-metar.png" width="360" alt="The time of the weather report in red, with the word old">
 
-> 0953Z old
+> 0622Z old
 
-VATSIM's latest report for this airport is more than 90 minutes old. After a day it shows the age instead, such as **3d old**. Point at it to see the whole METAR. A part that the report does not have shows as **wind n/a** or **alt n/a**.
+VATSIM's latest report for this airport is more than 90 minutes old. After a day it shows the age instead, such as **3d old**. The arrow for the wind is left out. Point at the report to see the whole METAR. A part that the report does not have shows as **wind n/a** or **alt n/a**.
 
 **What to do:** Click the windsock for the METAR and TAF from the Aviation Weather Center.
 
@@ -68,6 +68,8 @@ The browser does not let the site save anything, or its storage is full.
 The browser cannot show a PDF inside a page. Chrome on Android tablets is one of these.
 
 **What to do:** Use **Open at FAA**, or open the site in Firefox.
+
+In an offline copy, the message has a link, **Open the saved chart**, which works without the internet.
 
 ### The chart is not in this cycle
 
@@ -147,11 +149,13 @@ No chart of the open airport has those words in its name.
 
 ### The map finds or shows nothing
 
-> No VOR or fix matches.
+> No VOR, fix or airport matches.
 
-> There is no VOR or fix ABCDE in this cycle.
+> There is no VOR, fix or airport ABCDE in this cycle.
 
-The FAA lists no navaid or fix with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR.
+> There is no airport ABC in this cycle.
+
+The site has no navaid, fix or airport with that code or name. Test signals (VOT) are left out, because some have the code of a real VOR. The map has the same airports as the rest of the site, so the site for one ARTCC finds only the airports there, and says so.
 
 > The IFR low map has nothing here, or could not load. Try another map.
 
@@ -185,7 +189,7 @@ The first line shows while some runways are switched off. The second shows when 
 
 > VATSIM's wind picked the runways at 3 airports. Check them, because the others are hidden once you start.
 
-The runways closest to the wind start out picked. Where the wind picks none, every runway stays on, and the line under the airport says why:
+The runways closest to the wind start out picked, with any others that point within 20 degrees of them. Where the wind picks none, every runway stays on, and the line under the airport says why:
 
 | Words | Meaning |
 | --- | --- |
@@ -210,17 +214,17 @@ You added the tower of an airport that the open ARTCC does not have.
 
 **What to do:** Check the code, or open the ARTCC that has it first.
 
-## Inbound airports
+## Inbound and departing aircraft
 
-### Inbound airports need more than a tower
+### Aircraft need more than a tower
 
-<img src="docs/warnings/inbound-tower-only.png" width="660" alt="The session window with a message under Inbound airports">
+<img src="docs/warnings/inbound-tower-only.png" width="660" alt="The session window with a message under Inbound and departing aircraft">
 
-> Pick ZDV or an approach facility above too. Inbound aircraft do not show for a tower alone.
+> Pick ZDV or an approach facility above too. Aircraft do not show for a tower alone.
 
-Inbound airports is switched on in **Set up session**, but only towers are picked.
+Inbound and departing aircraft is set to **Arrival** or **Both** in **Set up session**, but only towers are picked.
 
-**What to do:** Pick the center or an approach facility as well, or leave it. The session works without the inbound aircraft.
+**What to do:** Pick the center or an approach facility as well, or leave it. The session works without them.
 
 ### VATSIM did not answer
 
@@ -228,9 +232,9 @@ Inbound airports is switched on in **Set up session**, but only towers are picke
 
 > VATSIM did not answer. From 0553Z
 
-The list of aircraft did not arrive, so the numbers are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Inbound aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
+The list of aircraft did not arrive, so the numbers and the highlighted arrivals and departures are from the time shown. After 15 minutes without an answer they are taken away, and no airport is dimmed. If it says **Aircraft not available. The FAA's center boundaries are missing**, the site was built without them, and it comes back with a later update.
 
-**What to do:** Nothing, because the site tries again every 5 minutes. To try sooner, click the message.
+**What to do:** Nothing, because the site tries again every 2½ minutes. To try sooner, click the message.
 
 ## Questions before something is deleted
 

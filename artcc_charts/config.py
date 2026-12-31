@@ -112,7 +112,9 @@ FAA_TILES = "https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/service
 #   1. Our own code. Visitors' browsers save it, so do not rename one.
 #   2. The name on the button.
 #   3. The address of its pictures (tiles). The browser fills in z (zoom), y and x.
-#   4. The smallest and the largest zoom that it has pictures for.
+#   4. The smallest and the largest zoom to show it at. The largest is the last one that it has pictures for. The
+#      smallest of IFR high is not the first, 5, because the FAA's pictures for 5 and 6 leave out the middle of the
+#      country. At 6 the map shows those for 7 (see "finer" in static/map.js), which are complete.
 #   5. The zoom that the map starts at. One less shows twice as many miles. On a normal window, 8 is about
 #      350 miles wide, and 9 about 170. After that, the map stays at the zoom the visitor picked.
 #   6. Whose map it is, and a page about it. This must stay visible on the map.
@@ -127,7 +129,7 @@ MAP_LAYERS = [
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"),
     ("low", "IFR low", FAA_TILES + "IFR_AreaLow/MapServer/tile/{z}/{y}/{x}", 7, 12, 9,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
-    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 5, 9, 8,
+    ("high", "IFR high", FAA_TILES + "IFR_High/MapServer/tile/{z}/{y}/{x}", 6, 9, 8,
      "FAA", "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/"),
 ]
 
@@ -135,7 +137,10 @@ MAP_LAYERS = [
 # which, and the existing site stays up. Look at the FAA's data before loosening a limit.
 MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomplete
 MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
-MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
+# Shares of the charts that may disappear in one cycle, from a center and from the whole country. From cycle 2612 to
+# 2613, the largest losses were 2% (ZDV) and less than 0.1%.
+MAX_CENTER_SHRINK = 0.15
+MAX_TOTAL_SHRINK = 0.05  # only checked in a build of every center
 # The next limits catch FAA files that are complete enough to count, but wrong. Each is for one
 # center, and far from the real numbers, which are given for cycle 2613 (December 2026).
 MAX_CENTER_GROWTH = 0.25  # share of charts a center may gain in one cycle. Doubled records would double it
@@ -147,6 +152,14 @@ MIN_DIFFERENT_PDFS = 0.4  # different PDFs as a share of a center's charts. Real
 # Every center has at least one such airport (ZAN has only Anchorage), and at most four in Class B.
 MIN_CLASS_B_OR_C_PER_CENTER = 1
 MAX_CLASS_B_PER_CENTER = 10
+# Charts whose own record says that they belong to another airport or type, as a share of a center's charts. Really 0.
+# See _is_misplaced in parse.py.
+MAX_MISPLACED_CHARTS = 0.05
+# Airports that lie in the area of another center, as a share of a center's airports. Really up to 0.26 (ZNY, which
+# has PHL and others by agreement). If the FAA's file swaps two centers, it is nearly all of them.
+MAX_IN_OTHER_AREAS = 0.5
+# Class B and C airports without any approach or without an airport diagram, in the whole country. Really 0 of 157.
+MAX_INCOMPLETE_AIRPORTS = 3
 CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
 # The build asks the FAA for about 8 sample charts of each center. A few that do not open are only noted,
 # one for every 4 centers, so that one missing PDF does not keep the whole site on old charts.

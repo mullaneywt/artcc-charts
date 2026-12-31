@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import __main__ as cli
+from tests import sample
 
 
 class SwapTest(unittest.TestCase):
@@ -79,7 +80,7 @@ class SwapTest(unittest.TestCase):
         self.make(external, "2613")
         entries = cli.checked_site_entries(site)
         parent.rename(self.out.parent / "holding")
-        parent.symlink_to(outside, target_is_directory=True)
+        sample.link_folder(parent, outside)
 
         with self.assertRaises(OSError):
             cli.remove_generated(site, entries)
@@ -128,7 +129,7 @@ class SwapTest(unittest.TestCase):
             entries = real_entries(folder)
             if folder == site:
                 parent.rename(self.out.parent / "holding")
-                parent.symlink_to(outside, target_is_directory=True)
+                sample.link_folder(parent, outside)
             return entries
 
         with mock.patch.object(cli, "site_entries", side_effect=swap_after_scan):
@@ -147,7 +148,7 @@ class SwapTest(unittest.TestCase):
         external = outside / "site.old"
         self.make(external, "2613")
         parent.rename(self.out.parent / "holding")
-        parent.symlink_to(outside, target_is_directory=True)
+        sample.link_folder(parent, outside)
 
         with self.assertRaises(OSError):
             cli.rename(site, parent / "site")

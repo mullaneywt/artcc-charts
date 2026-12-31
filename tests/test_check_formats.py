@@ -37,7 +37,7 @@ CHARTS = "".join([
 ])
 INDEX = XML.format(cycle="2612", cycle_name="cycle", states=(
     '<state_code ID="CO"><city_name ID="DENVER"><airport_name ID="DENVER INTL" apt_ident="DEN" '
-    f'icao_ident="KDEN">{CHARTS}</airport_name></city_name></state_code>'))
+    f'icao_ident="KDEN" alnum="9077">{CHARTS}</airport_name></city_name></state_code>'))
 AIRPORTS = ('"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE","LAT_DECIMAL","LONG_DECIMAL"\n'
             '"DEN","A","ZDV","ATCT","39.86","-104.67"\n"CLE","A","ZOB","ATCT-TRACON","41.41","-81.85"\n'
             '"9V5","A","ZDV","NON-ATCT","42.74","-102.44"\n')
@@ -143,6 +143,8 @@ class CheckFormatsTest(unittest.TestCase):
                 ("faanfd18", "faa_nfd", "no <faanfd18>"),
                 ("useraction", "action", "no <useraction>"),
                 ("icao_ident", "icao", "no icao_ident attribute"),
+                (' alnum="9077"', "", "no alnum attribute"),
+                (">IL16L.PDF<", ">00237IL16L.PDF<", "another airport or type: 'DEN ILS OR LOC RWY 16L' (1)"),
                 ('apt_ident="DEN"', 'apt_ident="DENVER1"', "'DENVER1'"),
                 ('icao_ident="KDEN"', 'icao_ident=""', "ICAO code"),
                 ("<state_code", "<region><state_code", "cannot be read"),

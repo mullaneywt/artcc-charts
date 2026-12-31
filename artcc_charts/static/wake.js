@@ -9,12 +9,12 @@ const ORDER = { name: "FAA Order JO 7110.65CC", date: "December 24, 2026" };
 // The first four are the answer for two aircraft, and the others are listed below it.
 const WAKE_TABLES = [
   { id: "behind", tab: "Following, miles", unit: "NM", title: "Directly behind", source: "5-5-4h, TBL 5-5-1",
-    note: "With radar, following an aircraft on an instrument approach, or within 2,500 feet of its flight path and less than 1,000 feet below it (500 feet for a leader in category E).",
+    note: "With terminal radar, following an aircraft on an instrument approach, or within 2,500 feet of its flight path and less than 1,000 feet below it (500 feet for a leader in category E). En route, a center has other minimums, by weight class, in paragraph 5-5-4g.",
     rules: [["A", "B", 5], ["A", "CD", 6], ["A", "EFG", 7], ["A", "HI", 8],
       ["BD", "B", 3], ["BD", "CD", 4], ["BD", "EFGHI", 5],
       ["C", "EFG", 3.5], ["C", "HI", 5], ["E", "I", 4]] },
   { id: "approach", tab: "On approach, miles", unit: "NM", title: "On approach", source: "5-5-4i, TBL 5-5-2",
-    note: "With radar, landing behind an aircraft on the same runway, or on parallel runways less than 2,500 feet apart. It must exist when the leader is over the landing threshold.",
+    note: "With terminal radar, landing behind an aircraft on the same runway, or on parallel runways less than 2,500 feet apart. It must exist when the leader is over the landing threshold. En route, a center has other minimums, by weight class, in paragraph 5-5-4g.",
     rules: [["A", "B", 5], ["A", "CD", 6], ["A", "EFG", 7], ["A", "HI", 8],
       ["BD", "B", 3], ["BD", "CD", 4], ["BD", "EFG", 5], ["B", "H", 5], ["D", "H", 6], ["BD", "I", 6],
       ["C", "EFG", 3.5], ["C", "H", 5], ["C", "I", 6], ["EF", "I", 4]] },
@@ -22,7 +22,7 @@ const WAKE_TABLES = [
     note: "Taking off behind a departure on the same runway, or on parallel runways less than 2,500 feet apart (700 feet for I behind E). On other parallel runways only if the flight paths will cross. The miles for following may be used instead, if they exist when the follower becomes airborne.",
     rules: [["A", "BCDEFGHI", 3], ["BD", "BCDEFGHI", 2], ["C", "EFGHI", 2], ["E", "I", 2]] },
   { id: "arrival", tab: "On approach, minutes", unit: "min", title: "Landing behind", source: "6-1-5a",
-    note: "Without radar, landing behind an arrival on the same runway, on parallel runways less than 2,500 feet apart, or on a crossing runway if the flight paths cross.",
+    note: "At a terminal facility without radar, landing behind an arrival on the same runway, on parallel runways less than 2,500 feet apart, or on a crossing runway if the flight paths cross.",
     rules: [["A", "BCDEFG", 3], ["A", "HI", 4], ["BD", "BCDEFG", 2], ["BD", "HI", 3], ["C", "EFG", 2], ["C", "HI", 3], ["E", "I", 3]] },
   { id: "intersection", tab: "Intersection departure", unit: "min", title: "Departing from an intersection", source: "3-9-7a",
     note: "Taking off from an intersection behind a departure on the same runway, or on parallel runways less than 2,500 feet apart (700 feet for I behind E, and only the same runway for I behind F, G or H). For I behind F, G or H, the pilot may ask to go without it.",

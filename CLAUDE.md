@@ -17,6 +17,8 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
     python -m unittest                                    # all tests, no network needed
     python -m unittest tests.test_build                   # one file
     python -m unittest tests.test_build.CycleTest.test_known_cycles
+    python -m tests.browser                               # click through the pages. Needs tests/browser/requirements.txt
+    python -m tests.browser chromium hostile              # hostile text, before each release
     python -m artcc_charts.check_formats                  # do the site's sources still look as expected? Needs network
     python -m artcc_charts --centers ZDV --force          # quick build of one center, into site/
     python -m artcc_charts --force                        # all centers, plus the ZDV site in site/zdv/
@@ -26,10 +28,12 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
   first page or search in a full build too.
 - A build downloads about 16 MB from the FAA once per cycle, then reuses `cache/`. Keep requests to
   the FAA to a minimum.
-- The tests hardly touch the browser code. Only `backup.js` has tests of its own, in `tests/backup_checks.js`,
-  which need Node and are skipped without it. After changing JavaScript, HTML or CSS, open `site/index.html`
+- `python -m unittest` hardly touches the browser code. Only `backup.js` has tests there, in `tests/backup_checks.js`,
+  which need Node and are skipped without it. `tests/browser/` tests the pages in a real browser, with made-up charts. Add
+  a step there for a new feature. After changing JavaScript, HTML or CSS, still open `site/index.html`
   in a browser, use the affected feature, and look for errors in the console.
-- Pull requests run the tests on Linux and Windows, a CodeQL scan, and checks of `.github/` when it changes.
+- Pull requests run the tests on Linux and Windows, the browser tests in three browsers (not the hostile text),
+  a CodeQL scan, and checks of `.github/` when it changes.
 
 ## Branches
 
@@ -37,7 +41,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
   owner's approval, and never commit or merge to `main`.
 - `main` is the live site, and a push to it publishes. `dev` reaches it through a release pull request,
   which only the owner merges, with a merge commit and not a squash. MAINTAINING.md has the steps.
-- `publish.yml` on `main` publishes everything, including the dev copy (`dev.yml` only starts it). A
+- `publish.yml` on `main` publishes everything, including the dev copy (`dev.yml` and `new-cycle.yml` only start it). A
   change to the workflows or scripts in `.github/` on `dev` has no effect on publishing or on scheduled runs
   until it is released. A push that changes only `.md` files publishes nothing.
 - In `publish.yml`, the dev branch builds in its own job so that unreleased code cannot touch the live
@@ -71,7 +75,7 @@ then `data/site.js` (`window.SITE`), then:
 | A center, such as `ZDV.html` | `data/ZDV.js` (`window.CHARTS.ZDV` and more), `shared.js`, `clock.js`, `tools.js`, `app.js` |
 | `index.html` | `shared.js`, `tools.js`, `index.js`, `clock.js` |
 | `preferences.html` | `backup.js`, `preferences.js`, `clock.js`. It has its own storage code, not that of `shared.js` |
-| `map.html`, the VOR and fix map | `data/map.js`, `leaflet.js`, `shared.js`, `clock.js`, `map.js` |
+| `map.html`, the VOR and fix map | `data/map.js`, `leaflet.js`, `shared.js`, `clock.js`, `map.js`, which loads `data/fixes.js` once the map shows |
 | `about.html` | `clock.js` |
 
 `tools.js` is the wrench menu, and loads `aircraft.js`, `wake.js` and their data only when a tool is opened.
@@ -82,8 +86,8 @@ Our own data comes as script files, not with `fetch()`, because the site must al
 
 - `clock.js` asks our own server for the time, and falls back to the computer's clock.
 - `app.js` asks VATSIM for METARs, for the wind beside an airport and the runways that **Set up session** picks.
-- `app.js` asks VATSIM for the aircraft online, for the inbound aircraft in the airport row. Never do this unless
-  the preference is on and the session includes the center or an approach control, and not more often than now.
+- `app.js` asks VATSIM for the aircraft online, for the inbound and departing aircraft in the airport row and the procedures they filed, highlighted in the chart list. Never do this unless
+  the preference is not off and the session includes the center or an approach control, and not more often than now.
 - `map.js` asks for the date of the FAA's maps, and `aircraft.js` asks Wikimedia Commons for a photo and its credit.
 
 `app.js` keeps its state in localStorage and a few variables. A click changes the state, then a `draw...`
@@ -105,6 +109,8 @@ The site moved from `mullaneywt.github.io/artcc-charts/` to `artcc-charts.com`. 
 - **Files of two versions.** Browsers keep files for ten minutes, so pages ask for every script, style
   and data file by the build's version (`app.js?v=...`) and check it against `data/site.js`
   (`checkVersion` in `head.html`). Give a new file in a template the same `?v={{ version }}`. `loadScript` adds it by itself.
+  GitHub may still send the page of the version before for some minutes after a release, even after that check reloads it. So a
+  script must still show the charts if an element that is new in a template is missing.
 - **Data files are read by position**, such as `[type, name, pdf]`, with a fourth part like `"NE"` for an arrival
   or departure with a direction, and a fifth like `"DEN3"` for a short code that its name does not give away. Change `render.py` and the JavaScript together.
 - **Repeated values.** Approach kinds are in `app.js`, `preferences.js` and `preferences.html`, and the 12 hours of

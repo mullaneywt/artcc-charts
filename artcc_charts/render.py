@@ -7,11 +7,12 @@ What write_site() puts in the site folder, with ZDV as the example center:
     data/site.js              window.SITE: the cycle, the chart types and the centers
     data/airports.js          window.AIRPORTS: every airport, for the search
     data/aircraft.js          window.AIRCRAFT: every aircraft type, and AIRCRAFT_PHOTOS, for the tools
-    data/map.js               window.MAP_LAYERS, NAVAIDS and FIXES: for the VOR and fix map
+    data/map.js               window.MAP_LAYERS, NAVAIDS and AIRPORT_PLACES: for the VOR and fix map
+    data/fixes.js             window.FIXES: also for that map, which loads it once it shows, because it is large
     data/ZDV.js               window.CHARTS.ZDV: the charts of one center, and
                               window.APPROACHES.ZDV: its approach controls, for the session window
                               window.HEADINGS.ZDV: the true directions and places of its runways, for the same window
-                              window.BOUNDARIES.ZDV: its area, for the inbound aircraft in the airport row
+                              window.BOUNDARIES.ZDV: its area and where its airports are, for the aircraft in the airport row
     style.css, app.js ...     Copied from static/ as they are
     build.json                Summary of the build, for the next one to compare with
     zdv/                      The same again for one center (see SINGLE_CENTER_SITES)
@@ -112,7 +113,7 @@ def _approaches(airports: list[Airport], names: dict[str, str]) -> list[list]:
     """List a center's approach controls, as [code, name, airports, ECHO airports], with the one with the most airports first.
 
     Only the airports in the row at the top of the page are in the session window: Class B, C and D, and those with
-    a tower. An approach control without any is left out. The ECHO airports are for the inbound aircraft.
+    a tower. An approach control without any is left out. The ECHO airports are for the inbound and departing aircraft.
     """
     by_code: dict[str, list[str]] = {}
     echo: dict[str, list[str]] = {}
@@ -243,9 +244,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
+    # Where the airports of this site are, for the map's search and the map icon beside an airport's name. The places come with the
+    # boundaries, so without those the map finds none, and the icon stays away.
+    airport_places = [[a.ident, a.icao, a.name, *data.boundaries[center]["places"][a.ident], center, f"{a.city}, {a.state}"]
+                      for center, airports in data.centers.items() if center in data.boundaries
+                      for a in airports if a.ident in data.boundaries[center]["places"]]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
     version = _version(site, airport_list, charts, approaches, headings, boundaries, data.aircraft, data.photos,
-                       MAP_LAYERS, navaids, fixes)
+                       MAP_LAYERS, navaids, fixes, airport_places)
     _script(out / "data" / "site.js", ("window.SITE=", {**site, "version": version}))
     written.add("data/site.js")
     _script(out / "data" / "airports.js", ("window.AIRPORTS=", airport_list))
@@ -253,8 +259,11 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # The parts of each are named in aircraft.py. Only the tools load this file, once one is opened.
     _script(out / "data" / "aircraft.js", ("window.AIRCRAFT=", data.aircraft), ("window.AIRCRAFT_PHOTOS=", data.photos))
     written.add("data/aircraft.js")
-    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids), ("window.FIXES=", fixes))
+    _script(out / "data" / "map.js", ("window.MAP_LAYERS=", MAP_LAYERS), ("window.NAVAIDS=", navaids),
+            ("window.AIRPORT_PLACES=", airport_places))
     written.add("data/map.js")
+    _script(out / "data" / "fixes.js", ("window.FIXES=", fixes))
+    written.add("data/fixes.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is

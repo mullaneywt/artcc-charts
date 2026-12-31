@@ -71,6 +71,7 @@
   --chart: var(--panel-background); /* background */
   --chart-on: var(--panel-background); /* background when open or under the mouse, before the tint */
   --chart-tint: 24%; /* how much of the chart type's color is mixed into --chart-on */
+  --filed-tint: 42%; /* the same for a procedure that aircraft filed, into --panel-background */
   --chart-text: var(--text);
   --chart-edge: 50%; /* how much of the chart type's color is in the border */
   --page-number: var(--page); /* background of the small page numbers */
@@ -96,7 +97,7 @@
   --procedure: #754c00;
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
-  --chart: #dccca5; --chart-on: #c8b483; --chart-tint: 0%; --chart-text: #141c38;
+  --chart: #dccca5; --chart-on: #c8b483; --chart-tint: 0%; --filed-tint: 38%; --chart-text: #141c38;
   --chart-edge: 100%; --page-number: #efe3c8; --page-number-text: #2b3047;
   --switch-on: var(--on);
   --chart-shadow: 3px 3px 5px #3d2f0f66;
@@ -147,11 +148,11 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab { padding: calc(3px + 2 * var(--step)) calc(6px + 2 * var(--step)) calc(2px + 2 * var(--step)); border-bottom: calc(3px + var(--step)) solid transparent; line-height: calc(20px + var(--grow)); }
 .tab:hover, .tab.active { background: var(--page); }
 .tab.active { border-bottom-color: var(--mark); }
-/* Behind the code of an airport: its active runways, and in brackets its inbound aircraft. A little space after them
+/* Behind the code of an airport: its active runways, and in brackets its inbound and departing aircraft. A little space after them
    shows where the next airport starts. */
 .tab-runways, .tab-inbound { font-size: calc(13px + var(--step)); line-height: 1; color: var(--bright); }
 .tab:has(span) { margin-right: 6px; }
-/* An airport without inbound aircraft, while those are shown: 65% of its color. Less would be hard to read (3 to 1 is
+/* An airport without aircraft, while those are shown: 65% of its color. Less would be hard to read (3 to 1 is
    the least contrast on the darkest and lightest backgrounds). The open one, or one under the mouse, is not dimmed. */
 .tab.quiet { --dim: var(--text); }
 .tab.quiet.class-b { --dim: var(--class-b); }
@@ -159,10 +160,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .tab.quiet.class-d { --dim: var(--class-d); }
 .tab.quiet:not(.active, :hover, :focus-visible) { color: color-mix(in srgb, var(--dim) 65%, var(--bar-background)); }
 .tab.quiet:not(.active, :hover, :focus-visible) span { color: var(--muted); }
-/* The button − or +17, which hides the airports without inbound aircraft or brings them back. */
+/* The button − or +17, which hides the airports without aircraft or brings them back. */
 #quiet-toggle { min-width: 34px; min-height: 24px; margin: 0 6px; padding: 0 6px; border: 1px solid var(--line); font-family: var(--codes); font-size: calc(13px + var(--step)); color: var(--bright); text-align: center; }
 #quiet-toggle:hover { background: var(--hover); }
-/* The end of the row: when the numbers of inbound aircraft are from, or what went wrong. A button, in the color of links. */
+/* The end of the row: when the numbers of aircraft are from, or what went wrong. A button, in the color of links. */
 #inbound-note { align-self: stretch; min-height: 24px; margin-left: auto; padding: 0 6px; font-size: calc(13px + var(--step)); }
 #inbound-note.old { color: var(--warn); }
 #inbound-note:disabled { text-decoration: none; cursor: default; white-space: normal; }
@@ -263,17 +264,20 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #pin-airport { --side: calc(25.5px + 3.5 * var(--step)); display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--side); height: var(--side); margin-top: calc(9.75px + 0.25 * var(--step) + 1.25 * var(--grow)); padding: 0; border: 1px solid var(--line); color: var(--muted); }
 /* Pinned: a line below the pin, as on other buttons that are on. A long-term pin is also filled in. */
 #pin-airport.on { color: var(--bright); box-shadow: inset 0 -2px var(--mark); }
-/* The windsock beside the airport name. Drawn like the wheel further down. */
-#weather { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
-#weather:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
-/* The windsock with the time, wind and altimeter after it, on one line unless the list is very narrow. */
-#weather-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
+/* The windsock and the map icon beside the airport name. Drawn like the wheel further down. */
+#weather, #map-link { display: grid; flex: none; place-items: center; width: calc(28px + 2 * var(--step)); height: calc(28px + 2 * var(--step)); border: 1px solid var(--line); background: var(--bar-background); color: var(--text); }
+#weather:hover, #map-link:hover, #weather[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
+/* The windsock and the map icon, with the time, wind and altimeter at the right edge, or left of the pin at an ECHO airport.
+   All on one line unless the list is very narrow. */
+#weather-line { display: flex; flex: auto; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
 #weather-line:not(:has(> :not([hidden]))) { display: none; }
-#wind { font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
+#wind { margin-left: auto; text-align: right; font: calc(13px + var(--step))/calc(16px + var(--step)) var(--codes); color: var(--text); }
 #wind > * { white-space: nowrap; }
 #wind small { font-size: inherit; color: var(--muted); }
 #wind small.old { color: var(--warn); }
-#weather svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+/* The arrow in front of the wind, no taller than the text. app.js turns it. */
+.wind-arrow svg { width: calc(12px + var(--step)); height: calc(12px + var(--step)); margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#weather svg, #map-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 #heading { min-width: 0; overflow-wrap: anywhere; margin: 0; padding: calc(10px + 2 * var(--step)) 0 calc(2px + 2 * var(--step)); font-size: calc(20px + 2 * var(--grow)); line-height: 1.25; font-weight: 700; color: var(--bright); }
 /* Small buttons side by side: chart types, kinds of approach, and the pages of a chart. */
 #filters, .switches, .runways-row, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
@@ -338,6 +342,15 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .chart:hover { background: var(--lit); }
 .chart.active { background: var(--lit); border-color: var(--chart-color); box-shadow: inset 0 0 0 1px var(--chart-color), var(--chart-shadow); }
 .chart.active .open { font-weight: 700; color: var(--bright); }
+/* An arrival or departure that aircraft have in their flight plans: filled with the color of its type. While it is also
+   open, its border has the brightest color, because the usual one would hardly show. */
+.chart.filed {
+  --chart: color-mix(in srgb, var(--chart-color) var(--filed-tint), var(--panel-background));
+  --lit: color-mix(in srgb, var(--chart-color) calc(var(--filed-tint) + 12%), var(--panel-background));
+  border-color: var(--chart-color);
+}
+.chart.filed .open, .chart.filed .compass { color: var(--bright); }
+.chart.filed.active { border-color: var(--bright); box-shadow: inset 0 0 0 1px var(--bright), var(--chart-shadow); }
 /* The page numbers are on top of the link that covers the button, so that they can be clicked. */
 .chart .pages { display: inline-flex; position: relative; z-index: 1; vertical-align: top; font-size: calc(12px + var(--step)); line-height: calc(17px + 2 * var(--step)); }
 .chart .pages a { padding: 0 5px; background: var(--page-number); color: var(--page-number-text); text-decoration: none; }
@@ -346,9 +359,11 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .pages a[aria-current] { background: var(--mark) !important; border-color: var(--mark) !important; color: var(--bar-background) !important; }
 /* The direction of an arrival or departure, such as NE, at the left of the first line of the name. As a float
    it can never cover the name or the page numbers: a long name wraps around it. */
-.chart > div:has(.compass) { flex: 1; }
+.chart > div:has(.compass, .filed-count) { flex: 1; }
 .chart .compass { float: left; margin: 0 3px 0 -3px; font-size: calc(11px + var(--step)); line-height: calc(15px + var(--step)); color: color-mix(in srgb, var(--chart-text) 75%, var(--chart)); }
 .chart.active .compass { color: var(--bright); }
+/* The number of aircraft that filed it, such as ↓2, below the direction. */
+.chart .filed-count { float: left; clear: left; margin: 0 3px 0 -3px; font-size: calc(12px + var(--step)); line-height: calc(15px + var(--step)); font-weight: 700; color: var(--bright); }
 /* The pin in the corner, which shows only under the mouse or when the chart is pinned. */
 .chart .set-pin { position: absolute; z-index: 2; right: 2px; top: 2px; width: 17px; height: 17px; display: grid; place-items: center; color: var(--muted); opacity: 0; background: var(--chart); }
 .chart:hover .set-pin, .chart.active .set-pin { background: var(--lit); }
@@ -382,6 +397,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #tools-button { display: grid; place-items: center; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); border: 1px solid var(--line); background: var(--page); }
 #tools-button:hover, #tools-button[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
 #tools-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+/* The full screen button has the look of the wrench beside it, and its icon turns inward while it is on. */
+#full-screen { display: grid; place-items: center; flex: none; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); margin-left: 8px; border: 1px solid var(--line); background: var(--page); }
+#full-screen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#full-screen[aria-pressed="true"] .enter, #full-screen[aria-pressed="false"] .leave { display: none; }
 #tools-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 250px; border: 1px solid var(--line); background: var(--panel-background); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow)); }
 #tools-menu > * { display: block; width: 100%; padding: 6px 12px; color: var(--text); text-decoration: none; }
 #tools-menu > :is(:hover, :focus) { background: var(--page); }
@@ -496,7 +515,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .airport-line .who { min-width: 0; }
 .airport-line .wind { font-size: calc(12px + var(--step)); line-height: 1.3; color: var(--muted); }
 #session-wind { margin: 4px 0 0; }
-/* The switch for the inbound aircraft in the airport row, between the positions and the runways. */
+/* The switch for the inbound and departing aircraft in the airport row, between the positions and the runways. */
 #session-inbound { margin-bottom: 10px; }
 #session-hide-quiet { margin-bottom: 18px; }
 #session-inbound .hint, #session-hide-quiet .hint { margin: 2px 0 0; padding: 0; font-size: calc(13px + var(--step)); }
@@ -527,12 +546,14 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #viewer .title { display: flex; align-items: center; gap: 6px 12px; padding: 5px 12px; font-size: calc(14px + var(--step)); color: var(--bright); border-bottom: 1px solid var(--line); }
 #viewer .title small { color: var(--muted); }
 #viewer .page-label { color: var(--text); margin-right: -6px; }
+#viewer .title .pages { flex: none; }
 #viewer .title .pages a { padding: 0 9px; }
-/* The "Dark chart" button and the "Open at FAA" link, at the right end. */
-#dark-chart-button { margin-left: auto; padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
-#dark-chart-button:hover { color: var(--bright); }
+/* The "Dark chart" and "Rotate" buttons and the "Open at FAA" link, at the right end. */
+#dark-chart-button { margin-left: auto; }
+#dark-chart-button, #turn-button { padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
+#dark-chart-button:hover, #turn-button:hover { color: var(--bright); }
 #dark-chart-button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
-#dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#dark-chart-button[hidden] ~ .at-faa { margin-left: auto; }
 #viewer .title.missing .at-faa { margin-left: auto; }
 #viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
@@ -546,6 +567,15 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 .pdf.kept { visibility: hidden; }
 .pdf object { flex: 1; width: 100%; background: #fff; }
 .pdf object p { color: #111827; padding: 16px; }
+/* The same dark text, underlined, because the link color of the dark design is too pale on white. */
+.pdf object p a { color: inherit; text-decoration: underline; }
+/* A chart turned with the "Rotate" button: the whole PDF viewer is turned, with its toolbar, if it has one. On its side,
+   the viewer's width and height trade places. */
+.pdf[data-turned] { container-type: size; overflow: hidden; --turn: 180deg; --wide: 100cqw; --high: 100cqh; }
+.pdf[data-turned="90"] { --turn: 90deg; }
+.pdf[data-turned="270"] { --turn: 270deg; }
+.pdf:is([data-turned="90"], [data-turned="270"]) { --wide: 100cqh; --high: 100cqw; }
+.pdf[data-turned] object { position: absolute; left: 50%; top: 50%; width: var(--wide); height: var(--high); transform: translate(-50%, -50%) rotate(var(--turn)); }
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
    it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
    Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.
@@ -559,6 +589,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 /* The toolbar is 56px high. The last 12px are plain gray, which lets the filter find the thin gap below it. */
 .dark-chart[data-browser="chrome"] .pdf::after { top: 44px; backdrop-filter: url("#dark-chart"); }
 .dark-chart[data-browser="edge"] .pdf::after { top: 41px; backdrop-filter: url("#dark-chart"); }
+/* On a turned chart, that toolbar is at the right, the bottom or the left. */
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="90"]::after { inset: 0 44px 0 0; }
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="180"]::after { inset: 0 0 44px; }
+#viewer:is([data-browser="chrome"], [data-browser="edge"]) .pdf[data-turned="270"]::after { inset: 0 0 0 44px; }
 .dark-chart[data-browser="firefox"] .pdf::after { content: none; }
 .dark-chart[data-browser="firefox"] .pdf object { background: #fff; color-scheme: light; filter: invert(0.91) hue-rotate(180deg); }
 
@@ -770,7 +804,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
   #clock { padding-left: 4px; }
   #list { width: 100%; }
-  #viewer, #weather-window { display: none !important; }
+  /* No full screen here: the row has no room, and a chart opens in its own tab, which would end it. */
+  #viewer, #weather-window, #full-screen { display: none !important; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -793,7 +828,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #find-row { flex-basis: 120px; }
   #find { font-size: 16px; } /* with less, iPhones zoom in on the box */
   .chart { padding-right: 30px; }
-  #weather { width: 38px; height: 38px; }
+  #weather, #map-link { width: 38px; height: 38px; }
   .aircraft-box input, #backup-text { font-size: 16px; }
   .matches > div { padding-block: 9px; }
   .wake-tabs button { min-height: 34px; }

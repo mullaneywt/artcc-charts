@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 12, 29, 14, tzinfo=timezone.utc)
 METARS = ("KDEN 290453Z 21007KT 10SM BKN220 M02/M13 A3008 RMK AO2\n"
           "KJFK 290451Z 35022G32KT 10SM OVC036 06/02 A2944 RMK AO2 PK WND 35038/0415\n")
-PILOT = {"latitude": 39.8, "longitude": -104.6, "groundspeed": 250, "flight_plan": {"arrival": "KDEN"}}
+PILOT = {"latitude": 39.8, "longitude": -104.6, "groundspeed": 250, 
+         "flight_plan": {"arrival": "KDEN", "departure": "KASE", "route": "DBL LARKS3"}}
 ORDER = """<title>Order JO 7360.1K</title><dl class="documentInfoList"><dt>Number</dt> <dd>JO 7360.1K</dd>
 <dt>Content</dt><dd><a href="https://www.faa.gov/media/Order/Basic.pdf">JO 7360.1K</a></dd>
 <dt>Current notices</dt><dd><td>JO 7360.7</td></dd><dt>Cancels</dt><dd><td>JO 7360.1J</td></dd></dl>
@@ -67,6 +68,9 @@ class SourceTest(unittest.TestCase):
             self.assertIn(f"no {name}", check([{**PILOT, name: "1"}]))
         for plan in (None, {}, {"arrival": None}, {"destination": "KDEN"}):
             self.assertIn("arrival airport", check([{**PILOT, "flight_plan": plan}]))
+        self.assertIn("departure airport", check([{**PILOT, "flight_plan": {"arrival": "KDEN"}}]))
+        for route in (None, "DBL J60 LARKS"):
+            self.assertIn("in the route", check([{**PILOT, "flight_plan": {**PILOT["flight_plan"], "route": route}}]))
         self.assertIn("no list of pilots", check({"1": PILOT}))
         with answer("<html>"):
             self.assertEqual(len(check_others.check_feed()), 2)  # nor may a page read it
@@ -113,6 +117,16 @@ class SourceTest(unittest.TestCase):
                 self.assertIn(problem or "", "".join(found))
         with answer("<html>"), self.assertRaises(Changed):
             check_others.ask_photos(["Old.jpg"])
+
+    def test_aircraft_that_share_a_photo(self):
+        """One photo for two aircraft is asked for once, and the check ends."""
+        photo = {"thumburl": "https://upload.wikimedia.org/a.jpg",
+                 "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Someone"}}}
+        # A second question would fail, where it once went on forever.
+        with mock.patch.object(check_others, "ask_photos", side_effect=[(True, {"Same.jpg": photo})]) as asked, \
+                mock.patch.object(check_others, "read_photos", return_value={"E75L": "Same.jpg", "E75S": "Same.jpg"}):
+            self.assertEqual(check_others.check_photos(), [])
+        asked.assert_called_once_with(["Same.jpg"])
 
     def test_photos_are_asked_for_again(self):
         """Commons often refuses for a moment, so the check waits, but not forever."""

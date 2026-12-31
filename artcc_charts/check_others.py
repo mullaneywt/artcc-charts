@@ -152,7 +152,7 @@ def check_metars() -> list[str]:
 
 
 def check_feed() -> list[str]:
-    """Look for what the inbound aircraft in the airport row need from each aircraft online."""
+    """Look for what the inbound and departing aircraft and the procedures they filed need from each aircraft online."""
     headers, content = ask(FEED_URL)
     found = [] if is_readable(headers) else ["no longer lets other websites read it"]
     try:
@@ -167,8 +167,12 @@ def check_feed() -> list[str]:
         if not any(type(pilot.get(name)) in (int, float) for pilot in pilots):
             found.append(f"has no {name} for any pilot")
     plans = [plan for pilot in pilots if isinstance(plan := pilot.get("flight_plan"), dict)]
-    if not any(re.fullmatch("[A-Z]{4}", str(plan.get("arrival"))) for plan in plans):
-        found.append("has no flight_plan with an arrival airport for any pilot")
+    for name in ("arrival", "departure"):
+        if not any(re.fullmatch("[A-Z]{4}", str(plan.get(name))) for plan in plans):
+            found.append(f"has no flight_plan with {'an' if name == 'arrival' else 'a'} {name} airport for any pilot")
+    # The highlighted arrivals and departures. Someone always has one, such as LAWGR4, in the route.
+    if not any(re.search(r"\b[A-Z]{3,5}[0-9]\b", str(plan.get("route"))) for plan in plans):
+        found.append("has no flight_plan with an arrival or departure in the route for any pilot")
     return found
 
 
@@ -242,7 +246,8 @@ def check_photos() -> list[str]:
     """Look for every photo in aircraft-photos.csv, with its credit."""
     root = Path(__file__).resolve().parent.parent
     photos = read_photos(root / "aircraft-photos.csv", {aircraft[0] for aircraft in read_aircraft(root / "aircraft.csv")})
-    names, answers, readable, retries = list(photos.values()), {}, True, PHOTO_RETRIES
+    # Each name once. With one twice, there would never be as many answers as names, and this would ask forever.
+    names, answers, readable, retries = list(dict.fromkeys(photos.values())), {}, True, PHOTO_RETRIES
     while len(answers) < len(names):
         try:
             allowed, some = ask_photos(names[len(answers):len(answers) + PHOTOS_AT_ONCE])

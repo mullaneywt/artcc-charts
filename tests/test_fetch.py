@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import fetch
+from tests import sample
 
 # The file the server offers, and the dates of its first and second versions.
 BODY = b"<charts/>" * 1000
@@ -250,7 +251,7 @@ class InputGuardTest(unittest.TestCase):
             cache.mkdir()
             target = cache / "cycle" / "file"
             try:
-                target.parent.symlink_to(outside, target_is_directory=True)
+                sample.link_folder(target.parent, outside)
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks are unavailable")
             with mock.patch.object(fetch, "_open") as opened, \

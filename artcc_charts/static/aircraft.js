@@ -133,6 +133,8 @@ function askPhoto(file) {
   }
   return photoAnswers.get(file);
 }
+// The sites that license texts are on. A license on any other site is named without a link.
+const LICENSE_SITES = ["creativecommons.org", "www.creativecommons.org", "www.gnu.org", "artlibre.org", "commons.wikimedia.org", "en.wikipedia.org"];
 // Returns the address of a small copy, that of the photo's page, and the credit. The program interface of Commons is
 // described at https://www.mediawiki.org/wiki/API:Imageinfo. origin=* lets a page of another site read the answer.
 async function fetchPhoto(file) {
@@ -148,13 +150,21 @@ async function fetchPhoto(file) {
   // The credit is HTML that anyone may have written, so only its text is used, and only addresses that open a page.
   const text = (name) => {
     const written = info.extmetadata[name]?.value ?? "";
-    const plain = new DOMParser().parseFromString(written, "text/html").body.textContent.replace(/\s+/g, " ").trim();
+    // Without characters that do not print, some of which turn the direction of the text after them around.
+    const plain = new DOMParser().parseFromString(written, "text/html").body.textContent.replace(/[\s\p{C}]+/gu, " ").trim();
     return plain.length > 150 ? `${plain.slice(0, 150)}…` : plain;
   };
-  const webAddress = (url) => (/^https?:\/\//.test(url) ? url : "");
+  // The address, if it is a web page on one of these sites, or else nothing. Anyone may write the one of the license too.
+  const webAddress = (url, ...sites) => {
+    try {
+      const { protocol, hostname, href } = new URL(url.replace(/^\/\//, "https://"));
+      return /^https?:$/.test(protocol) && sites.includes(hostname) ? href : "";
+    } catch { return ""; }
+  };
   const found = {
-    photo: webAddress(info.thumburl), page: webAddress(info.descriptionurl), photographer: text("Attribution") || text("Artist"),
-    license: text("LicenseShortName"), licenseUrl: webAddress(info.extmetadata.LicenseUrl?.value ?? ""),
+    photo: webAddress(info.thumburl, "upload.wikimedia.org", "thumb.wikimedia.org"),
+    page: webAddress(info.descriptionurl, "commons.wikimedia.org"), photographer: text("Attribution") || text("Artist"),
+    license: text("LicenseShortName"), licenseUrl: webAddress(info.extmetadata.LicenseUrl?.value ?? "", ...LICENSE_SITES),
   };
   // Nobody has to be named for a photo in the public domain, and some do not say who took them.
   if (found.license === "Public domain") found.photographer ||= "photographer not named";

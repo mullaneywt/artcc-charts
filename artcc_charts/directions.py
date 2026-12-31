@@ -34,8 +34,15 @@ CIRCLE, OUTER_CIRCLE = 40, 60
 # Also in nautical miles from the airport. A procedure needs a route that reaches the first distance. Of its
 # other routes, those that end within the second one are left out, because they say little about where they lead.
 MIN_LENGTH, MIN_OTHER_LENGTH = 25, 10
+# A point further than this from the one before it is a mistake in the FAA's files, and is left out. In cycle 2613 they
+# place GWYNN, a point just off San Diego, in the east of the country. The longest real leg is 321.
+MAX_LEG = 600
 MAX_SPREAD = 60  # degrees between the outermost routes of one procedure
 MAX_BEND = 60  # degrees between the directions at the two circles
+# No procedure comes near these. Far more would take the build hours, or all of the computer's memory.
+MAX_ROUTES = 200  # of one procedure: its bodies times its transitions. The most is 80
+MAX_POINTS = 500  # in all bodies and transitions of one procedure. The most is 150
+MAX_SAME_NAME = 50  # fixes or navaids of one kind that share a name. The most is 4
 COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 EARTH_RADIUS = 3440  # nautical miles
 
@@ -81,6 +88,9 @@ def point_places(fixes: list[Fix], navaids: list[Navaid]) -> dict[Point, list[Pl
         places[fix.ident, ""].append((fix.latitude, fix.longitude))
     for navaid in navaids:
         places[navaid.ident, navaid.type].append((navaid.latitude, navaid.longitude))
+    for (ident, _), same in places.items():
+        if len(same) > MAX_SAME_NAME:
+            raise RuntimeError(f"{len(same)} fixes or navaids are called {ident}, far more than ever")
     return dict(places)
 
 
@@ -106,6 +116,10 @@ def read_procedures(zip_path: Path, chart_type: str) -> dict[str, Procedure]:
             procedure.bodies.append((points, airports - {""}))
         elif portion == "TRANSITION":
             procedure.transitions.append(points)
+    for code, procedure in procedures.items():
+        bodies = [points for points, _ in procedure.bodies]
+        if len(bodies) * len(procedure.transitions) > MAX_ROUTES or sum(map(len, bodies + procedure.transitions)) > MAX_POINTS:
+            raise RuntimeError(f"{file_name} has far more routes or points for {code} than any procedure has")
     return dict(procedures)
 
 
@@ -167,8 +181,10 @@ def direction_of(airport: Place, routes: list[list[Point]], places: dict[Point, 
         for point in route:
             if point in places:
                 # Of navaids that share a name, the one meant is the nearest to the point before it.
-                last = min(places[point], key=lambda place: distance(last, place))
-                found.append(last)
+                nearest = min(places[point], key=lambda place: distance(last, place))
+                if distance(last, nearest) <= MAX_LEG:
+                    last = nearest
+                    found.append(last)
         length = max((distance(airport, place) for place in found), default=0)
         if length >= MIN_OTHER_LENGTH:
             located.append(found)

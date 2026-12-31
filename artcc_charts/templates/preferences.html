@@ -109,19 +109,20 @@
 <section class="panel">
   <div class="split">
     <div>
-      <h2 id="inbound-title">Inbound airports</h2>
-      <p class="note">Shows how many VATSIM aircraft in your center are flying to each airport you work, in the row of airports, and dims the others. It works while your session includes the center or an approach facility, such as ZDV or D01. When on, your browser asks VATSIM every 5 minutes, when you open or reload the page, and when you click the time at the end of that row. You can also switch it in <b>Set up session</b>.</p>
+      <h2 id="inbound-title">Inbound and departing aircraft</h2>
+      <p class="note">Shows in the row of airports how many VATSIM aircraft in your center are flying to each airport you work, and dims the other airports. <b>Both</b> also shows how many are on the ground there before they depart, such as (↓2 ↑3). In the chart list of an airport, the arrivals those aircraft filed are highlighted, and with <b>Both</b> the departures too. It works while your session includes the center or an approach facility, such as ZDV or D01. When on, your browser asks VATSIM every 2½ minutes, when you open or reload the page, and when you click the time at the end of that row. You can also switch it in <b>Set up session</b>.</p>
     </div>
     <div class="choice-row" role="radiogroup" aria-labelledby="inbound-title">
       <label><input type="radio" name="inbound" value="off"><span>Off</span></label>
-      <label><input type="radio" name="inbound" value="on"><span>On</span></label>
+      <label><input type="radio" name="inbound" value="on"><span>Arrival</span></label>
+      <label><input type="radio" name="inbound" value="both"><span>Both</span></label>
     </div>
   </div>
   {# preferences.js switches these buttons off while the ones above say Off. #}
   <div class="split">
     <div>
-      <h2 id="hide-quiet-title">Hide airports without inbound aircraft</h2>
-      <p class="note">Leaves only the airports with inbound aircraft in the row of airports, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there and <b>Set up session</b> switch this too. Nothing is hidden while the inbound aircraft are not known. Needs Inbound airports to be on.</p>
+      <h2 id="hide-quiet-title">Hide airports without traffic</h2>
+      <p class="note">Leaves only the airports that show aircraft in the row of airports, the one you have open, and for 10 minutes the last ones you opened. ECHO is hidden too. The + or − button there and <b>Set up session</b> switch this too. Nothing is hidden while the aircraft are not known. Needs <b>Arrival</b> or <b>Both</b> above.</p>
     </div>
     <div class="choice-row" role="radiogroup" aria-labelledby="hide-quiet-title">
       <label><input type="radio" name="hide-quiet" value="off"><span>Off</span></label>
@@ -159,7 +160,11 @@
   <div class="split">
     <div>
       <h2>Stored data</h2>
-      <p class="note">Your pins, recent charts and airports, last center, approach switches and preferences.</p>
+      <p class="note">Your pins, recent charts and airports, last center, approach switches, turned charts and preferences.</p>
+      {# Not needed once the old address hands its data over. See "The move to artcc-charts.com" in MAINTAINING.md. #}
+      {% if not offline and not mover_url %}
+      <p class="note">Used this site before December 29, 2026? What it saved at its old address, mullaneywt.github.io, may still be in your browser. These buttons cannot reach it. To remove it, delete the data of mullaneywt.github.io in your browser's settings, under cookies and site data.</p>
+      {% endif %}
     </div>
     <div>
       {# What each one removes is in CLEARS in preferences.js, with the question it asks first. #}
