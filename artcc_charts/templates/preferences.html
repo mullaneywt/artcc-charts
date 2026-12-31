@@ -161,6 +161,10 @@
     <div>
       <h2>Stored data</h2>
       <p class="note">Your pins, recent charts and airports, last center, approach switches and preferences.</p>
+      {# Not needed once the old address hands its data over. See "The move to artcc-charts.com" in MAINTAINING.md. #}
+      {% if not offline and not mover_url %}
+      <p class="note">Used this site before December 29, 2026? What it saved at its old address, mullaneywt.github.io, may still be in your browser. These buttons cannot reach it. To remove it, delete the data of mullaneywt.github.io in your browser's settings, under cookies and site data.</p>
+      {% endif %}
     </div>
     <div>
       {# What each one removes is in CLEARS in preferences.js, with the question it asks first. #}
