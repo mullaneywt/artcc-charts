@@ -6,12 +6,15 @@ on:
     branches: [dev]
     paths-ignore: ["**.md"]
 
+# No job may do anything on GitHub unless it says so itself, below.
+permissions: {}
+
 jobs:
   start:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: write
+      actions: write  # to start a workflow
     steps:
       - run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f for_dev=true
         env:
