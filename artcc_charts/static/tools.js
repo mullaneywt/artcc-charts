@@ -11,7 +11,7 @@
 const TOOLS = [
   { id: "aircraft", name: "Aircraft lookup", note: "By type code or name", files: ["data/aircraft.js", "aircraft.js"] },
   { id: "wake", name: "Wake separation (CWT)", note: "Two aircraft, or the whole tables", files: ["data/aircraft.js", "aircraft.js", "wake.js"] },
-  { id: "map", name: "VOR and fix map", note: "Find a VOR or fix on a map", href: "map.html" },
+  { id: "map", name: "VOR and fix map", note: "Find a VOR, fix or airport on a map", href: "map.html" },
 ];
 
 // What each tool gave to defineTool, by its id.

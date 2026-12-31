@@ -107,8 +107,8 @@ A few more things:
   <https://artcc-charts.com/ZDV.html#DEN>. `#KDEN` works too.
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
-- The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, or a fix by
-  its code, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
+- The [VOR and fix map](https://artcc-charts.com/map.html) finds a VOR by its name or code, a fix by
+  its code, or an airport by its code, name or city, and shows it on a world map, satellite pictures, the VFR sectional, or the IFR low or high enroute
   chart. Add one to the address to open with it, such as `map.html#BAYLR`, or
   `map.html#DEN/airport` for an airport. The wrench's menu
   has it too.

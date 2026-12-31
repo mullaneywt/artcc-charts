@@ -88,6 +88,12 @@ function pickedCenters() {
 const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 // ---- Search ----
+// What is typed and what is found are compared in this form. It leaves out punctuation, so that OHARE finds O'HARE
+// and SEATTLE TACOMA finds SEATTLE-TACOMA. The map's search (map.js) uses it too, and the next one.
+const plainText = (text) => text.toUpperCase().replace(/['’.]/g, "").replace(/[^A-Z0-9]+/g, " ").trim();
+// Words the FAA writes both ways: FORT WORTH and FT WORTH, SAINT and ST, MOUNT and MT.
+const shortenWords = (text) => text.replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT");
+
 // Finds airports by code, name or city, and departures and arrivals by their short code, such as BAYLR6.
 // Those in "here" come first. Without it, as on the first page, centers are found too.
 // "findMore" can add lines above all others: it gets what was typed and returns a list of links.
@@ -127,11 +133,7 @@ function setUpSearch(here, findMore = () => []) {
     });
     input.setAttribute("aria-activedescendant", link.id);
   }
-  // Leaves out punctuation, so that OHARE finds O'HARE and SEATTLE TACOMA finds SEATTLE-TACOMA.
-  const plain = (text) => text.toUpperCase().replace(/['’.]/g, "").replace(/[^A-Z0-9]+/g, " ").trim();
-  const typed = () => plain(input.value);
-  // Words the FAA writes both ways: FORT WORTH and FT WORTH, SAINT and ST, MOUNT and MT.
-  const shorten = (text) => text.replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT");
+  const typed = () => plainText(input.value);
   let airports; // window.AIRPORTS with names for the parts, made at the first search
   const MIN_CODE_LETTERS = 3; // procedures are found from here on. Fewer letters would bury the airports
   const MAX_RESULTS = 12; // lines in the list
@@ -142,7 +144,7 @@ function setUpSearch(here, findMore = () => []) {
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
     if (here) return [];
-    return Object.entries(SITE.centers).filter(([id, name]) => id.startsWith(query) || plain(name).startsWith(query))
+    return Object.entries(SITE.centers).filter(([id, name]) => id.startsWith(query) || plainText(name).startsWith(query))
       .map(([id, name]) => {
         const link = make("a");
         link.href = `${id}.html`;
@@ -155,8 +157,8 @@ function setUpSearch(here, findMore = () => []) {
   function findAirports(query) {
     // The plain and shortened forms are worked out once here, not at every key press for all 3,000 airports.
     airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace, procedures]) => {
-      const plainName = plain(name), plainCity = plain(city);
-      return { id, icao, name, city, state, center, airspace, procedures, plainName, plainCity, shortName: shorten(plainName), shortCity: shorten(plainCity) };
+      const plainName = plainText(name), plainCity = plainText(city);
+      return { id, icao, name, city, state, center, airspace, procedures, plainName, plainCity, shortName: shortenWords(plainName), shortCity: shortenWords(plainCity) };
     });
     // How well an airport matches. Lower is better, and 9 means not at all.
     // For a name: the words as typed, or else with both sides shortened.
@@ -164,7 +166,7 @@ function setUpSearch(here, findMore = () => []) {
       city.startsWith(words) || name.startsWith(words) ? 2 // the start of the city or name
         : `${city} ${name}`.includes(words) ? 4 // anywhere in them, after procedures
           : 9;
-    const shortQuery = shorten(query);
+    const shortQuery = shortenWords(query);
     const rank = ({ id, icao, plainName, plainCity, shortName, shortCity }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code

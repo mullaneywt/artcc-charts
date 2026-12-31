@@ -243,9 +243,9 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     navaids = [[n.ident, n.type, n.name, n.signal, n.latitude, n.longitude, n.place, n.center, int(n.shut_down)]
                for n in data.navaids]
     fixes = [[f.ident, f.latitude, f.longitude, f.center] for f in data.fixes]
-    # Where the airports of this site are, for the map icon beside an airport's name. The places come with the
-    # boundaries, so without those the icon stays away too.
-    airport_places = [[a.ident, a.icao, a.name, *data.boundaries[center]["places"][a.ident], center]
+    # Where the airports of this site are, for the map's search and the map icon beside an airport's name. The places come with the
+    # boundaries, so without those the map finds none, and the icon stays away.
+    airport_places = [[a.ident, a.icao, a.name, *data.boundaries[center]["places"][a.ident], center, f"{a.city}, {a.state}"]
                       for center, airports in data.centers.items() if center in data.boundaries
                       for a in airports if a.ident in data.boundaries[center]["places"]]
     # Made from everything above, and then added to site.js for the pages to compare with their own.
