@@ -44,7 +44,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt -r tests/browser/requirements.txt
-      - run: playwright install --with-deps "$BROWSER"
+      # The download takes under a minute, but sometimes hangs, so there is a second try.
+      - run: timeout 180 playwright install --with-deps "$BROWSER" || playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
       - run: python -m tests.browser "$BROWSER"
