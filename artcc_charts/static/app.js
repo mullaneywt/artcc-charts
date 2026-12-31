@@ -999,6 +999,45 @@
     return button;
   }
 
+  // Turned charts, for tablets: the PDF viewer of Firefox there has no button for it, and the page cannot reach into
+  // that viewer. So the page turns the whole viewer, with style.css, and zooming and scrolling still work in it.
+  // Computers get no button, because the PDF viewers there have their own. Saved as { file name: degrees }.
+  // The FAA keeps the file name of a chart from cycle to cycle, so the chart opens turned again in the next one.
+  const TURNED_KEY = `${STORAGE_PREFIX}turned`;
+  const canTurn = matchMedia("(hover: none)"); // as for the full screen button
+  function readTurned() {
+    let saved;
+    try { saved = JSON.parse(store.get(TURNED_KEY)); } catch { /* unreadable, start again */ }
+    return new Map(saved && typeof saved === "object" ? Object.entries(saved) : []);
+  }
+  // Turns the open chart as saved. Its PDF stays loaded.
+  function drawTurned() {
+    byId("turn-button")?.toggleAttribute("hidden", !canTurn.matches || !canDarken);
+    const shown = byId("viewer").querySelector(".pdf:not(.kept)");
+    if (!shown || !openChart) return;
+    const degrees = canTurn.matches ? readTurned().get(openChart.chart.pdf) : 0;
+    if ([90, 180, 270].includes(degrees)) shown.dataset.turned = degrees; else delete shown.dataset.turned;
+  }
+  // Each press turns the chart a quarter to the right. The fourth one puts it back as printed.
+  function turnButton() {
+    const button = make("button", "", "Rotate");
+    button.id = "turn-button";
+    button.title = "Turn this chart to the right. It opens this way from now on";
+    button.onclick = () => {
+      const { pdf } = openChart.chart;
+      const turned = readTurned();
+      const degrees = ((turned.get(pdf) || 0) + 90) % 360;
+      turned.delete(pdf); // the one turned last goes last, so that the oldest ones are dropped
+      if (degrees) turned.set(pdf, degrees);
+      if (turned.size) store.set(TURNED_KEY, JSON.stringify(Object.fromEntries([...turned].slice(-MAX_STORED_ENTRIES))));
+      else store.remove(TURNED_KEY);
+      drawTurned();
+      announce(degrees ? `Chart turned ${degrees} degrees to the right.` : "Chart shown as printed.");
+    };
+    return button;
+  }
+  canTurn.addEventListener("change", drawTurned); // a tablet got a mouse, or lost it
+
   // The charts opened last stay loaded, each in its own box, with only the open one in view. The FAA forbids
   // browsers to keep its PDFs, so without this, going back to a chart would download it again and lose its
   // zoom and position. Each kept chart uses some of the browser's memory.
@@ -1054,7 +1093,7 @@
     link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
-    if (!missingOffline(chart)) title.append(darkChartButton());
+    if (!missingOffline(chart)) title.append(darkChartButton(), turnButton());
     title.append(link);
     // The viewer holds the title, then either a message or the box with the kept charts. Whatever is there
     // from the last chart is replaced, except that box, which must stay where it is (see showChartBox).
@@ -1085,6 +1124,7 @@
     if (!shown.box.isConnected) charts.append(shown.box);
     showChartBox(shown);
     drawDarkChart();
+    drawTurned();
   }
 
   // ---- Pins ----
@@ -2339,7 +2379,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionButton(); updateInbound(); readDarkChart(); checkExpiry(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); drawSessionButton(); updateInbound(); readDarkChart(); drawTurned(); checkExpiry(); };
   window.addEventListener("storage", (event) => {
     if (event.key === INBOUND_KEY) updateInbound(); // another tab asked VATSIM, and only this row and the highlighted procedures change
     else if (event.key !== `${STORAGE_PREFIX}center`) drawStored();

@@ -74,6 +74,9 @@ flying or air traffic control.
   The site asks again every five minutes. A report over 90 minutes old is marked as old.
 - **Full screen on a tablet.** Tap the button with four corners beside the wrench to hide the browser's bars. Tap it
   again to bring them back. Opening another center ends full screen.
+- **Rotate a chart on a tablet.** Tap **Rotate** above an open chart to turn it to the right, such as a chart printed
+  sideways. It opens that way from then on, also from pins and after FAA updates. On a computer, use the button of
+  the browser's own chart viewer.
 - **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
   or name, and shows a photo, its engines, CWT category, approach category, size and more. **Wake separation (CWT)**
   shows the wake minimums between two aircraft, in miles and minutes, following and on approach, with the
