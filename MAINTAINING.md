@@ -284,7 +284,7 @@ at `artcc-charts.com`, because that is the custom domain of this repository (**S
 Pins, recent charts and preferences saved at the old address do not show at the new one. The owner chose to leave it
 at that for now. The code to bring them over is there, but switched off with an empty `MOVER_URL` in `config.py`. To switch it
 on, publish the page described here and put its address in `MOVER_URL`. This also works later: nothing is deleted at the old
-address. This is how it then works.
+address. Until then, a note under "Stored data" on the Preferences page says how to delete that data by hand. This is how it then works.
 
 Browsers keep saved data for each address apart, and only a page at the old address can read what was saved there.
 That page is `old-address/index.html`. It belongs at `mullaneywt.github.io/artcc-charts-move/`, in a small public repository of its
