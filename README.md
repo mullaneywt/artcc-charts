@@ -72,6 +72,8 @@ flying or air traffic control.
   low enroute chart, in a tab of its own. If you chose IFR high last time, it opens that one.
 - **Wind and altimeter.** They are beside the windsock, with the time of the report, from VATSIM's METARs.
   The site asks again every five minutes. A report over 90 minutes old is marked as old.
+- **Full screen on a tablet.** Tap the button with four corners beside the wrench to hide the browser's bars. Tap it
+  again to bring them back. Opening another center ends full screen.
 - **Tools.** Click the wrench beside **Set up session**. **Aircraft lookup** finds an aircraft by type code
   or name, and shows a photo, its engines, CWT category, approach category, size and more. **Wake separation (CWT)**
   shows the wake minimums between two aircraft, in miles and minutes, following and on approach, with the

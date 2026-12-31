@@ -2318,6 +2318,20 @@
     announce("Warning hidden for 12 hours.");
   }
 
+  // The full screen button, for tablets, whose browsers have no such command of their own. Computers have F11.
+  // The browser leaves full screen by itself when another page opens, such as another center.
+  const fullScreenButton = byId("full-screen");
+  fullScreenButton.hidden = !document.fullscreenEnabled || !matchMedia("(hover: none)").matches;
+  fullScreenButton.onclick = () => {
+    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    change.catch(() => announce("This browser did not allow full screen."));
+  };
+  // Also when it was left another way, such as with the tablet's Back button.
+  document.addEventListener("fullscreenchange", () => {
+    fullScreenButton.setAttribute("aria-pressed", String(Boolean(document.fullscreenElement)));
+    fullScreenButton.title = document.fullscreenElement ? "Leave full screen" : "Full screen";
+  });
+
   // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
   byId("skip").onclick = () => byId("list").focus();
   // The part after # changed, by a link, by hand or by Back and Forward.

@@ -394,6 +394,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; border-top: 1p
 #tools-button { display: grid; place-items: center; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); border: 1px solid var(--line); background: var(--page); }
 #tools-button:hover, #tools-button[aria-expanded="true"] { background: var(--hover); color: var(--bright); }
 #tools-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+/* The full screen button has the look of the wrench beside it, and its icon turns inward while it is on. */
+#full-screen { display: grid; place-items: center; flex: none; width: calc(34px + 2 * var(--step)); height: calc(34px + 2 * var(--step)); margin-left: 8px; border: 1px solid var(--line); background: var(--page); }
+#full-screen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#full-screen[aria-pressed="true"] .enter, #full-screen[aria-pressed="false"] .leave { display: none; }
 #tools-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 250px; border: 1px solid var(--line); background: var(--panel-background); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow)); }
 #tools-menu > * { display: block; width: 100%; padding: 6px 12px; color: var(--text); text-decoration: none; }
 #tools-menu > :is(:hover, :focus) { background: var(--page); }
@@ -784,7 +788,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #center { flex: 1 1 80px; min-width: 0; max-width: max-content; }
   #clock { padding-left: 4px; }
   #list { width: 100%; }
-  #viewer, #weather-window { display: none !important; }
+  /* No full screen here: the row has no room, and a chart opens in its own tab, which would end it. */
+  #viewer, #weather-window, #full-screen { display: none !important; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
