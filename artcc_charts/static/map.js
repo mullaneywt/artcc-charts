@@ -19,6 +19,7 @@
   const DEFAULT_CENTER = "ZDV"; // where the map starts, until a center's page was opened
   const DENVER = [39.81, -104.66]; // the same, if there is no data
   const MAX_RESULTS = 12; // lines in the list
+  const FAA_TILES = "arcgis.com/tiles/"; // in the addresses of the FAA's charts
   const EDITION_DAYS = 63; // the FAA replaces its sectionals and enroute charts every 56 days, give or take a few
 
   // Both kinds of point in one form. A fix has only a code, a place and a center.
@@ -72,8 +73,13 @@
     map.setMinZoom(0).setMaxZoom(layer.max + 1);
     if (before) map.setView(before.center, Math.min(Math.max(before.zoom, layer.min), layer.max), { animate: false });
     map.setMinZoom(layer.min);
+    // The FAA made its pictures for the smaller zooms by leaving out dots, which breaks up lines and letters. So its
+    // charts use the pictures of one zoom further in, at half their size: four times as many, but much easier to read.
+    // At the largest zoom there are none further in, and those are shown at full size.
+    const finer = layer.url.includes(FAA_TILES) ? 1 : 0;
     tiles = L.tileLayer(layer.url, {
-      maxZoom: layer.max + 1, maxNativeZoom: layer.max, minZoom: layer.min, attribution: creditOf(layer),
+      tileSize: 256 / 2 ** finer, zoomOffset: finer,
+      maxZoom: layer.max + 1, maxNativeZoom: layer.max - finer, minZoom: layer.min, attribution: creditOf(layer),
       // Pages otherwise do not say where they are (see head.html), but OpenStreetMap requires the site's name.
       // This sends the name of the site alone, and not the page or the fix.
       referrerPolicy: layer.code === "street" ? "strict-origin" : "no-referrer",
@@ -101,7 +107,7 @@
   // The date is the server's, of the first picture that loads. The text that the FAA writes about each map also
   // has a date, but it does not always change with the charts. Without an answer, there is just no date.
   function showEdition(dated, { url }) {
-    if (!url.includes("arcgis.com/tiles/")) return;
+    if (!url.includes(FAA_TILES)) return;
     dated.once("tileload", async ({ tile }) => {
       try {
         const from = Date.parse((await fetch(tile.src, { method: "HEAD" })).headers.get("Last-Modified"));
