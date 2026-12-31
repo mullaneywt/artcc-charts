@@ -163,7 +163,7 @@ to merge. Then do step 1, so that `dev` has it too.
 | How many opened charts stay loaded, so that going back needs no download | `CHARTS_KEPT` in `static/app.js`. Each kept chart uses browser memory |
 | Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
 | How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
-| The wind and altimeter: how often they are asked for, when they count as old, or how they look | The numbers above `askWind` in `static/app.js`, and `#wind` in `static/style.css` |
+| The wind and altimeter: how often they are asked for, when they count as old, or how they look, with the arrow | The numbers above `askWind`, and `makeWindArrow`, in `static/app.js`, and `#wind` and `.wind-arrow` in `static/style.css` |
 | How the wind picks runways in **Set up session**, the 5 knots below which it does not, or the 20 degrees within which two directions count as one | `readWind`, `CALM_KNOTS` and `SAME_WAY` in `static/app.js`, and the text in `README.md` and `WARNINGS.md` |
 | The weather window: the address of its page, or the windsock | "Weather" in `static/app.js`. For another website, also `frame-src` in `_add_policy` in `render.py` |
 | The map icon beside the windsock, or its M key | "Enroute map" in `static/app.js`, and `useEnrouteChart` in `static/map.js` for the chart it opens on |
