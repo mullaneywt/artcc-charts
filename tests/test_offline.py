@@ -107,6 +107,16 @@ class OfflineTest(unittest.TestCase):
         self.assertIn('"base":"charts/"', (self.out / "data" / "site.js").read_text())
         self.assertEqual(self.run_command(FIRST), (0, set()))
 
+    def test_about_page_says_who_is_contacted(self):
+        """An offline copy still gets weather, maps and photos from others, and its About page says so."""
+        self.run_command(FIRST)
+        about = (self.out / "about.html").read_text(encoding="utf-8")
+        for words in ("<h2>Privacy</h2>", "open from your computer", "VATSIM", "Digital Analytics Program", "Wikimedia"):
+            self.assertIn(words, about)
+        self.assertNotIn("Your browser loads the pages from GitHub", about)
+        # An offline copy was never at the old address.
+        self.assertNotIn("mullaneywt.github.io", (self.out / "preferences.html").read_text(encoding="utf-8"))
+
     def test_next_cycle_downloads_only_changes(self):
         """Marked charts and shared PDFs are downloaded. The rest are kept and recorded."""
         self.run_command(FIRST)

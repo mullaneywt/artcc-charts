@@ -241,6 +241,9 @@ class ParseTest(unittest.TestCase):
                 self.assertEqual(" https://old.example;" in text, bool(address), page.name)
             about = (self.folder / f"site{number}" / "about.html").read_text(encoding="utf-8")
             self.assertEqual("old address, mullaneywt.github.io" in about, bool(address))
+            # Until the old address hands the data over, the Preferences page says how to delete it there.
+            preferences = (self.folder / f"site{number}" / "preferences.html").read_text(encoding="utf-8")
+            self.assertEqual("delete the data of mullaneywt.github.io" in preferences, not address)
 
     def test_pages_and_files_carry_the_same_version(self):
         """A page asks for its files by the build's version, which changes with the data and the scripts."""

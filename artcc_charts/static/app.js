@@ -645,7 +645,9 @@
   // The wind and altimeter beside the windsock, such as 1115Z 34005KT A3012. They come from VATSIM's METAR
   // service, so they are what VATSIM's pilots and controllers get, and that service lets other websites read it.
   // "reports" holds the last one of each airport: { asked, metar }, where metar is empty if there is none.
-  const WIND_AGAIN_MS = 5 * 60 * 1000; // how often to ask again while an airport is open
+  // How often to ask again while an airport is open: every 10 minutes, as README.md says. VATSIM lets the browser keep
+  // an answer that long, and the few seconds more make sure that the kept one has run out.
+  const WIND_AGAIN_MS = 10 * 60 * 1000 + 5000;
   const WIND_KEPT_MS = 60 * 1000; // going back to an airport within this time does not ask again
   const WIND_OLD_MS = 90 * 60 * 1000; // reports come every hour, or sooner. One older than this gets a warning color
   // "answer" is the request it comes with, so that others can wait for the same one, and "failed" is true if that
@@ -669,8 +671,8 @@
   }
   async function fetchReports(codes) {
     try {
-      // no-cache, because VATSIM lets browsers keep an answer for ten minutes, and that could be an older report.
-      const answer = await fetch(`https://metar.vatsim.net/${codes.map(encodeURIComponent).join(",")}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+      // VATSIM lets browsers keep an answer for ten minutes. Within that time, the browser uses the kept one by itself.
+      const answer = await fetch(`https://metar.vatsim.net/${codes.map(encodeURIComponent).join(",")}`, { signal: AbortSignal.timeout(10000) });
       if (!answer.ok) throw new Error(`VATSIM answered ${answer.status}`);
       // One line for each airport, without the word METAR in front. An airport without a report has no line, and
       // lines about other airports are not used.
