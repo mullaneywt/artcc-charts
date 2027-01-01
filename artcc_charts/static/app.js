@@ -370,7 +370,8 @@
   // stands for all sides: VISUAL RWY 16 belongs to 16L and 16R.
   const isForRunway = (name, button) =>
     runwayButtonsOf(name).some((runway) => runway === button || (/\d$/.test(runway) && button.startsWith(runway)));
-  // The buttons for these approaches, in order: 16L before 16R, L, C, R as they lie side by side, and FIELD last.
+  // The buttons for these approaches, by number: 16L before 16R, then L, C, R, and FIELD last. Nothing shows them
+  // in this order. It is what directionsOf groups, and the wheel and the session window put each group in map order.
   // A runway without a letter stands for all sides, so it gets no button if there are any with one.
   function runwaysIn(groups) {
     const all = [...new Set(groups.flatMap(([{ name }]) => runwayButtonsOf(name)))];
@@ -419,7 +420,11 @@
   //   on      the runways that are on, if some are off
   //   below   what goes under the heading: the open panel, or a line that says which are on
   function pickRunways(groups) {
-    const all = runwaysIn(groups);
+    // In the order of the session window and the airport row: each direction from left to right as on a map,
+    // 16R 16L 17R 17L at DEN. FIELD, which only the wheel has, stays last.
+    const onMap = directionsAt(airportId).flat();
+    const place = (runway) => onMap.includes(runway) ? onMap.indexOf(runway) : onMap.length;
+    const all = runwaysIn(groups).sort((a, b) => place(a) - place(b));
     if (countStrips(all) < 2) return { inUse: groups, below: [] };
     const saved = savedRunwaysOff();
     const off = all.filter((runway) => saved.includes(runway));
