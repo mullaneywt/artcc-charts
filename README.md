@@ -42,6 +42,7 @@ flying or air traffic control.
   Airports without any are dimmer, and ECHO airports join the row while they have some.
   - When you open one of these airports, the arrivals that its inbound aircraft filed are highlighted in the chart list,
     with their number, such as ↓2. With **Both**, so are the departures that its departing aircraft filed, such as ↑1.
+    A departure stays highlighted after takeoff, until the aircraft is 80 miles from the airport.
     This is what the pilots planned, which may differ from what they are cleared for. An aircraft that filed no
     procedure highlights none, and one that filed an older or newer revision highlights the current chart.
   - Without the center in the session, only the airports of your positions count, and the others are dimmer too. A tower

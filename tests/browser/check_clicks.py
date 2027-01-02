@@ -111,9 +111,12 @@ class TrafficTest(PageTest):
         self.assertEqual(turned, 160)
 
     def test_session_and_aircraft(self):
-        """A session with the center shows the inbound and departing aircraft, and the arrival that one filed."""
+        """A session with the center shows the inbound and departing aircraft, and the procedures they filed."""
         parked = pilot(latitude=39.8617, longitude=-104.6732, groundspeed=0, flight_plan={"departure": "KDEN", "arrival": "KCOS", "route": "PLAIN2"})
-        self.answers["data.vatsim.net"] = json.dumps({"pilots": [pilot(), pilot(), parked, pilot(latitude=10)]})
+        # Just took off from DEN: not in the row's number of departing aircraft, but its departure stays highlighted.
+        climbing = pilot(flight_plan={"departure": "KDEN", "arrival": "KCLE", "route": "PLAIN2 DCT"})
+        far = pilot(latitude=42, flight_plan={"departure": "KDEN", "arrival": "KCLE", "route": "PLAIN2 DCT"})  # 125 miles away
+        self.answers["data.vatsim.net"] = json.dumps({"pilots": [pilot(), pilot(), parked, climbing, far, pilot(latitude=10)]})
         self.open("ZDV.html#DEN")
         self.page.click("#session-button")
         self.page.click("#session-center button")
@@ -121,7 +124,7 @@ class TrafficTest(PageTest):
         self.page.click("#session-start")
         self.page.wait_for_selector(".tab-inbound")
         self.see('nav [data-airport="DEN"] .tab-inbound', "(↓2 ↑1)")
-        self.see("#charts .filed-count", "↓2", "↑1")
+        self.see("#charts .filed-count", "↓2", "↑2")
         self.assertEqual(json.loads(self.saved("session.ZDV"))["positions"], ["ZDV"])
         self.assertNotIn("KCLE", self.saved("inbound-airports.ZDV"))  # only numbers are kept
 

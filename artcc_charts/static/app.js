@@ -879,7 +879,8 @@
     if (filed) {
       const number = make("small", "filed-count", `${type === "star" ? "↓" : "↑"}${filed}`);
       number.setAttribute("aria-hidden", "true"); // the title says it in words
-      link.title = `Filed by ${filed} ${type === "star" ? "inbound" : "departing"} aircraft`;
+      link.title = type === "star" ? `Filed by ${filed} inbound aircraft`
+        : `Filed by ${filed} departing aircraft, on the ground or within ${CLIMB_MILES} miles after takeoff`;
       words.prepend(number);
     }
     // The side that an arrival comes from or a departure goes to, before the name. The build works it out (directions.py).
@@ -2066,6 +2067,9 @@
   // In the chart list of the open airport, the arrivals that its inbound aircraft filed are highlighted, and with Both
   // also the departures that its departing aircraft filed. That is what the pilots planned, not what they were cleared
   // for. Many departing pilots file none, as at New York, where their route starts at a fix.
+  // A departure stays highlighted after takeoff, while the aircraft is within CLIMB_MILES of the airport and still
+  // nearer to it than to where it is going. Such an aircraft is not in the airport row's number of departing ones,
+  // which are those on the ground. So an airport can have "filed" while both of its numbers are 0.
   //
   // Only the numbers are kept, never who is flying. They are stored for the whole center, so that a change of session
   // or from Arrival to Both needs no new ones, and all tabs share them:
@@ -2074,7 +2078,8 @@
   // "count" are the inbound ones, and "departing" counts as 0 where it is missing.
   // "asked" is when VATSIM was asked last, "checked" when it last answered, "failed" is there if it did not answer the
   // last time, and "gone" is when an airport's last inbound aircraft was found to have landed or left. "left" is the same for the
-  // departing ones. "filed" is how many of them filed each procedure, by chart type and code. It is missing if none did.
+  // departing ones. "filed" is how many aircraft filed each procedure, by chart type and code: the inbound ones for "star",
+  // and for "dp" those on the ground and those that just took off. It is missing if none did.
   const INBOUND_ON_KEY = `${STORAGE_PREFIX}inbound`; // "off", "on" (Arrival) or "both", from the Preferences page or the session window
   const INBOUND_KEY = `${STORAGE_PREFIX}inbound-airports.${CENTER}`;
   const INBOUND_AGAIN_MS = 2.5 * 60 * 1000; // how often to ask. A full hour must be a multiple of it. Many texts also say 2½ minutes
@@ -2087,6 +2092,9 @@
   const FLYING_KNOTS = 40; // slower than this over the ground is parked, taxiing or landed
   const NEAR_MILES = 50; // nautical. How close an aircraft counts as inbound to an airport outside the center's boundary
   const FIELD_MILES = 5; // nautical, from the middle of the airport. An aircraft on the ground closer than this is there
+  // Nautical. A departure that an aircraft filed stays highlighted until it is this far from the airport after takeoff.
+  // Most departures end within this, and it is about 15 minutes of flying. Also in README.md
+  const CLIMB_MILES = 80;
   // The area of this center, and where its airports are, from artcc_charts/boundaries.py: { areas, places, outside }. Missing if the FAA's file was.
   const boundary = window.BOUNDARIES?.[CENTER];
 
@@ -2113,7 +2121,8 @@
       const { count, departing = 0, gone, left } = entry ?? {};
       if (!airportIn(CENTER, id) || !Number.isInteger(count) || !Number.isInteger(departing) || count < 0 || departing < 0) continue;
       if (![gone, left].every((time) => time === undefined || isTime(time))) continue;
-      if (count || departing || gone || left) airports[id] = { count, departing, gone, left, filed: usableFiled(entry.filed) };
+      const filed = usableFiled(entry.filed);
+      if (count || departing || gone || left || filed) airports[id] = { count, departing, gone, left, filed };
     }
     const time = (value) => isTime(value) ? value : 0;
     return { asked: time(saved?.asked), checked: time(saved?.checked), failed: saved?.failed === true, airports };
@@ -2160,15 +2169,31 @@
 
   // How many of these pilots are inbound to each airport of the center, and on the ground there before departing, and
   // how many of them filed each procedure: { DEN: { count: 7, departing: 2, filed: { star: { LAWGR4: 3 } } } }.
+  // An aircraft that took off a moment ago is in neither number, but the departure it filed counts.
   function countAircraft(pilots) {
     // Pilots file ICAO codes, or the FAA identifier at an airport without one.
     const byCode = new Map(Object.entries(window.CHARTS[CENTER]).map(([id, { icao }]) => [icao || id, id]));
     const find = (code) => byCode.get(String(code ?? "").trim().toUpperCase());
     const counts = {};
+    // Adds one aircraft to the number of a procedure, if its route names one of that airport.
+    const addFiled = (airport, type, route) => {
+      const code = filedProcedure(airport, type, route);
+      if (!code) return;
+      const numbers = ((counts[airport] ??= { count: 0, departing: 0 }).filed ??= {})[type] ??= {};
+      numbers[code] = (numbers[code] ?? 0) + 1;
+    };
     for (const pilot of pilots) {
       const { latitude, longitude, groundspeed, flight_plan: plan } = pilot ?? {};
       if (![latitude, longitude, groundspeed].every(Number.isFinite)) continue;
       const isFlying = groundspeed >= FLYING_KNOTS;
+      // In the air and still near the airport it left: only its departure counts there. Not once it is nearer to
+      // where it is going, as on a short flight from APA to COS.
+      const from = isFlying ? find(plan?.departure) : undefined;
+      if (from) {
+        const miles = milesFrom(from, latitude, longitude);
+        const to = find(plan?.arrival);
+        if (miles <= CLIMB_MILES && !(to && milesFrom(to, latitude, longitude) < miles)) addFiled(from, "dp", plan.route);
+      }
       const airport = find(isFlying ? plan?.arrival : plan?.departure);
       if (!airport) continue;
       const miles = milesFrom(airport, latitude, longitude);
@@ -2177,11 +2202,7 @@
       if (!isCounted) continue;
       counts[airport] ??= { count: 0, departing: 0 };
       counts[airport][isFlying ? "count" : "departing"]++;
-      const type = isFlying ? "star" : "dp";
-      const code = filedProcedure(airport, type, plan.route);
-      if (!code) continue;
-      const numbers = (counts[airport].filed ??= {})[type] ??= {};
-      numbers[code] = (numbers[code] ?? 0) + 1;
+      addFiled(airport, isFlying ? "star" : "dp", plan.route);
     }
     return counts;
   }
@@ -2209,7 +2230,7 @@
         const left = old.departing ? noticed : old.left;
         if (!entry.count && isWithin(gone, INBOUND_GONE_MS)) entry.gone = gone;
         if (!entry.departing && isWithin(left, INBOUND_GONE_MS)) entry.left = left;
-        if (entry.count || entry.departing || entry.gone || entry.left) airports[id] = entry;
+        if (entry.count || entry.departing || entry.gone || entry.left || entry.filed) airports[id] = entry;
       }
       store.set(INBOUND_KEY, JSON.stringify({ asked, checked: now, airports }));
     } catch {
@@ -2272,12 +2293,17 @@
     for (const [id, { count, departing, gone, left, filed }] of Object.entries(airports)) {
       if (!isInSession(id, positions)) continue;
       const isShown = count || isWithin(gone, INBOUND_GONE_MS) || (isBoth && (departing || isWithin(left, INBOUND_GONE_MS)));
-      if (isShown) counts[id] = { inbound: count, departing: isBoth ? departing : 0, filed: { star: filed?.star, dp: isBoth ? filed?.dp : undefined } };
+      if (isShown) counts[id] = { inbound: count, departing: isBoth ? departing : 0 };
     }
     return counts;
   }
   // How many aircraft filed each procedure of the open airport: { star: { LAWGR4: 2 }, dp: { BAYLR6: 1 } }. Empty while unknown.
-  const filedProcedures = () => trafficCounts()?.[airportId]?.filed ?? {};
+  // Read apart from the numbers of the row, because a departure can be filed by an aircraft in the air, which the row leaves out.
+  function filedProcedures() {
+    if (!airportId || !trafficCounts() || !isInSession(airportId, savedSession().positions)) return {};
+    const filed = readInbound().airports[airportId]?.filed;
+    return { star: filed?.star, dp: inboundSetting() === "both" ? filed?.dp : undefined };
+  }
   // The end of the airport row: what the numbers in brackets are and when VATSIM gave them, or what went wrong. It is a
   // button that asks VATSIM again.
   byId("inbound-note").onclick = () => {
